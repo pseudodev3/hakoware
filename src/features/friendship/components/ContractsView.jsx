@@ -3,10 +3,12 @@ import { Check, Clock3, Dice5, Mail, Plus, Search, Swords, X } from 'lucide-reac
 import { Button } from '../../../shared/components/Button';
 import { FriendCard } from './FriendCard';
 import { PageHeading } from '../../../shared/components/PageHeading';
+import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { respondToInvitation } from '../../../services/friendshipService';
-import { getBankruptPartner } from '../contractState';
+import { getBankruptPartner, getContractSides } from '../contractState';
 import { circleRoster, filterCircleRoster } from '../../../lib/circleRoster';
 import './ContractsView.css';
+import './DuoCare.css';
 
 const FALLBACK_NAMES = {
   DONT_GHOST: "Don't Ghost Me",
@@ -91,6 +93,51 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
         {chaosContracts > 0 && <span><b>{chaosContracts}</b> Chaos</span>}
       </div>
       <button type="button" className="people-text-button" onClick={() => onNavigate('arena', { section: 'duels' })}>Meet someone at the table</button>
+
+      <section className="your-table-card" aria-label="Seats at your table">
+        <div className="your-table-head">
+          <div>
+            <h2>Your table</h2>
+            <p>Small by design so every person counts. Keep the people you actually want to show up for.</p>
+          </div>
+          <span className="your-table-count">
+            {friendships.length <= 8 ? `${friendships.length} of 8 seats` : `${friendships.length} at your table`}
+          </span>
+        </div>
+        <div className="your-table-seats">
+          {Array.from({ length: Math.max(8, friendships.length) }).map((_, index) => {
+            const seatFriend = friendships[index];
+            if (seatFriend) {
+              const { partner } = getContractSides(seatFriend, userId);
+              const firstName = (partner?.displayName || 'Friend').trim().split(/\s+/)[0];
+              return (
+                <button
+                  type="button"
+                  key={seatFriend._id || seatFriend.id}
+                  className="table-seat is-filled"
+                  aria-label={`Open your space with ${partner?.displayName || 'your friend'}`}
+                  onClick={() => onOpenFriend(seatFriend)}
+                >
+                  <UserAvatar person={partner} size="sm" decorative />
+                  <span>{firstName}</span>
+                </button>
+              );
+            }
+            return (
+              <button
+                type="button"
+                key={`open-seat-${index}`}
+                className="table-seat is-open"
+                aria-label={`Invite someone to seat ${index + 1}`}
+                onClick={onAddFriend}
+              >
+                <span className="table-seat-plus" aria-hidden="true"><Plus size={15} /></span>
+                <span>Open seat</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
 
       {waitingOnThem > 0 && (

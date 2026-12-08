@@ -66,6 +66,26 @@ const ClaimStateSchema = new mongoose.Schema({
   user2LastFlareAt: { type: Date, default: null }
 }, { _id: false });
 
+const KeepsakeSchema = new mongoose.Schema({
+  eventId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  authorName: { type: String, required: true, maxlength: 80 },
+  text: { type: String, required: true, maxlength: 600 },
+  kind: { type: String, enum: ['MESSAGE', 'VOICE', 'POSTCARD', 'NOTE'], default: 'MESSAGE' },
+  style: { type: String, default: null, maxlength: 24 },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const CapsuleSchema = new mongoose.Schema({
+  senderId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  senderName: { type: String, required: true, maxlength: 80 },
+  title: { type: String, required: true, maxlength: 80 },
+  text: { type: String, required: true, maxlength: 800 },
+  unlockAt: { type: Date, required: true },
+  createdAt: { type: Date, default: Date.now },
+  openedAt: { type: Date, default: null }
+});
+
 const FriendshipSchema = new mongoose.Schema({
   user1: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   user2: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -85,6 +105,8 @@ const FriendshipSchema = new mongoose.Schema({
   claimState: { type: ClaimStateSchema, default: () => ({}) },
   flareReceipts: { type: [new mongoose.Schema({ eventId: mongoose.Schema.Types.ObjectId, senderId: mongoose.Schema.Types.ObjectId, targetId: mongoose.Schema.Types.ObjectId, createdAt: Date, done: { type: Boolean, default: false } }, { _id: false })], default: [], select: false },
   identity: { type: new mongoose.Schema({ name: { type: String, default: '', maxlength: 64 }, palette: { type: String, enum: ['citron', 'clay', 'iris', 'sky', 'rose', 'sand'], default: 'citron' }, cover: { type: String, enum: ['orbits', 'waves', 'rays'], default: 'orbits' } }, { _id: false }), default: () => ({}) },
+  keepsakes: { type: [KeepsakeSchema], default: [] },
+  capsules: { type: [CapsuleSchema], default: [] },
   user1Perspective: { type: PerspectiveSchema, default: () => ({}) },
   user2Perspective: { type: PerspectiveSchema, default: () => ({}) }
 }, { timestamps: true });

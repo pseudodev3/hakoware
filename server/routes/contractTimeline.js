@@ -7,6 +7,7 @@ const ContractEvent = require('../models/ContractEvent');
 const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage } = require('../services/contractTimeline');
+const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard } = require('../services/duoCare');
 const { sendRouteError } = require('../services/httpError');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const messageLimiter = createRateLimiter({ name: 'contract-message', windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip, message: 'Give your friend a moment. Try again shortly.' });
@@ -40,5 +41,29 @@ router.post('/:id/timeline/read', auth, activeParticipant, async (req, res) => {
 router.post('/:id/messages', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await sendMessage(req.friendship, req.user.id, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not send this message'); }
+});
+router.get('/:id/story', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await getStory(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not load your shared story'); }
+});
+router.post('/:id/keepsakes', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await saveKeepsake(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not save this keepsake'); }
+});
+router.delete('/:id/keepsakes/:keepsakeId', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await removeKeepsake(req.friendship, req.user.id, req.params.keepsakeId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not remove this keepsake'); }
+});
+router.post('/:id/capsules', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await createCapsule(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not seal this note'); }
+});
+router.post('/:id/capsules/:capsuleId/open', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await openCapsule(req.friendship, req.user.id, req.params.capsuleId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not open this sealed note'); }
+});
+router.post('/:id/postcards', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await sendPostcard(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not send this postcard'); }
 });
 module.exports = router;

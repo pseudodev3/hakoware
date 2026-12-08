@@ -37,7 +37,8 @@
     "check:after-hours-social": "node scripts/checkAfterHoursSocial.js",
     "check:chat-links": "node scripts/checkChatLinks.js",
     "check:arena-polish": "node scripts/checkArenaPolish.js",
-    "check:quiet-identity": "node scripts/checkQuietIdentity.js"
+    "check:quiet-identity": "node scripts/checkQuietIdentity.js",
+    "check:duo-care": "node scripts/checkDuoCare.js"
   },
   "engines": {
     "node": ">=20"

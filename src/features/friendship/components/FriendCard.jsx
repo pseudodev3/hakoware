@@ -1,8 +1,9 @@
 import React from 'react';
-import { Check, MessageCircle } from 'lucide-react';
+import { Bookmark, Check, LockOpen, MessageCircle } from 'lucide-react';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { canCheckin, friendSummary, getContractSides } from '../contractState';
 import './FriendCard.css';
+import './DuoCare.css';
 import { duoStyle } from '../../../lib/duoIdentity';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
 
@@ -38,6 +39,8 @@ export const FriendCard = ({ friendship, currentUserId, socialState, socialStatu
   const moment = socialState?.moment;
   const momentLabel = moment?.type === 'SPLIT_DECISION' ? 'Split Decision' : moment?.type === 'DOUBLE_DARE' ? 'Double Dare' : 'Hot Seat';
   const shared = socialState?.firstMutualCheckin;
+  const story = friendship.story;
+  const hasStoryPills = Boolean(story && (story.daysTogether > 1 || story.keepsakeCount > 0 || story.readyCapsuleCount > 0));
   const checkinLabel = available ? 'Check in' : friendship.status === 'ACTIVE' && ownPerspective ? 'Checked in' : 'Unavailable';
   return (
     <article
@@ -68,8 +71,24 @@ export const FriendCard = ({ friendship, currentUserId, socialState, socialStatu
             <span id={`friend-preview-${id}`} className={`friend-card-preview ${!latest && !activity ? 'is-empty' : ''}`}>
               {preview}
             </span>
-
           </span>
+          {hasStoryPills && (
+            <span className="friend-card-story-pills">
+              {story.daysTogether > 1 && <span className="friend-story-pill">Day {story.daysTogether}</span>}
+              {story.keepsakeCount > 0 && (
+                <span className="friend-story-pill">
+                  <Bookmark size={11} aria-hidden="true" />
+                  {story.keepsakeCount} keepsake{story.keepsakeCount === 1 ? '' : 's'}
+                </span>
+              )}
+              {story.readyCapsuleCount > 0 && (
+                <span className="friend-story-pill is-ready">
+                  <LockOpen size={11} aria-hidden="true" />
+                  {story.readyCapsuleCount} sealed note{story.readyCapsuleCount === 1 ? '' : 's'} ready
+                </span>
+              )}
+            </span>
+          )}
         </span>
       </button>
       <div className="friend-card-footer">

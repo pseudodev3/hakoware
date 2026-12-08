@@ -91,6 +91,31 @@ const chaosView = (value) => {
   };
 };
 
+const storySummary = (data) => {
+  const started = data.season?.startedAt || data.createdAt || null;
+  const daysTogether = started
+    ? Math.max(1, Math.floor((Date.now() - new Date(started).getTime()) / 86400000) + 1)
+    : 1;
+  const keepsakes = Array.isArray(data.keepsakes) ? data.keepsakes : [];
+  const capsules = Array.isArray(data.capsules) ? data.capsules : [];
+  const now = Date.now();
+  let sealedCapsuleCount = 0;
+  let readyCapsuleCount = 0;
+  for (const capsule of capsules) {
+    if (!capsule.openedAt) {
+      if (new Date(capsule.unlockAt).getTime() <= now) readyCapsuleCount += 1;
+      else sealedCapsuleCount += 1;
+    }
+  }
+  return {
+    daysTogether,
+    seasonsCount: Number(data.season?.number) || 1,
+    keepsakeCount: keepsakes.length,
+    sealedCapsuleCount,
+    readyCapsuleCount
+  };
+};
+
 const contractView = (value) => {
   const data = toPlain(value);
   return {
@@ -106,6 +131,7 @@ const contractView = (value) => {
     duoLevel: Number(data.duoLevel) || 1,
     duoTitle: data.duoTitle || 'New Contract',
     identity: { name: data.identity?.name || '', palette: data.identity?.palette || 'citron', cover: data.identity?.cover || 'orbits' },
+    story: storySummary(data),
     season: seasonView(data.season),
     chaos: chaosView(data.chaos),
     user1Perspective: perspectiveView(data.user1Perspective),
