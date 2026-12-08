@@ -53,12 +53,16 @@
 .duo-care-error { padding:12px 14px; border-radius:12px; background:var(--aura-red-glow); color:var(--aura-red); font-size:.8125rem; font-weight:580; }
 
 /* Inline Care Postcard in FriendSpace timeline */
-.friend-postcard { width:min(100%, 400px); padding:18px 20px; border-radius:20px; border:1px solid var(--border-active); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:10px; }
+.friend-postcard { position:relative; width:min(100%, 408px); padding:18px 20px; border-radius:20px; border:1px solid var(--border-active); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:10px; }
 .friend-postcard.tone-tangerine { border-color:color-mix(in srgb,var(--accent) 40%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--accent-soft), transparent 72%), var(--surface-card); }
 .friend-postcard.tone-matcha { border-color:color-mix(in srgb,var(--aura-green) 40%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--aura-green-glow), transparent 72%), var(--surface-card); }
 .friend-postcard.tone-berry { border-color:color-mix(in srgb,var(--play-violet) 40%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--play-violet-soft), transparent 72%), var(--surface-card); }
 .friend-postcard.tone-honey { border-color:color-mix(in srgb,var(--aura-gold) 44%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--aura-gold-soft), transparent 72%), var(--surface-card); }
-.friend-postcard-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.friend-postcard::after { content:''; position:absolute; top:12px; right:14px; width:28px; height:28px; border-radius:8px; border:1.5px dashed color-mix(in srgb,var(--accent-text) 34%,transparent); pointer-events:none; opacity:.75; }
+.friend-postcard.tone-matcha::after { border-color:color-mix(in srgb,var(--aura-green) 38%,transparent); }
+.friend-postcard.tone-berry::after { border-color:color-mix(in srgb,var(--play-violet) 38%,transparent); }
+.friend-postcard.tone-honey::after { border-color:color-mix(in srgb,var(--aura-gold) 44%,transparent); }
+.friend-postcard-top { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-right:34px; }
 .friend-postcard-stamp { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:.75rem; font-weight:660; background:var(--accent-soft); color:var(--accent-text); }
 .friend-postcard.tone-matcha .friend-postcard-stamp { background:var(--aura-green-glow); color:var(--aura-green); }
 .friend-postcard.tone-berry .friend-postcard-stamp { background:var(--play-violet-soft); color:var(--play-violet); }
@@ -67,7 +71,7 @@
 .friend-postcard-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid var(--border-subtle); font-size:.75rem; color:var(--text-muted); }
 
 /* Keep bookmark action on chat bubbles & postcards */
-.friend-bubble-row { display:flex; align-items:flex-end; gap:6px; max-width:100%; }
+.friend-bubble-row { display:flex; align-items:flex-end; gap:8px; width:100%; }
 .friend-event.mine .friend-bubble-row { flex-direction:row-reverse; }
 .friend-keep-btn { width:40px; height:40px; flex:0 0 40px; display:grid; place-items:center; border-radius:12px; color:var(--text-muted); opacity:.58; transition:opacity 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .friend-keep-btn:active { transform:scale(.92); }
