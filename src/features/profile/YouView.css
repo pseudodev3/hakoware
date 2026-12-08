@@ -85,4 +85,9 @@
 @media(max-width:680px) { .you-style-area,.you-play-area { padding-top:24px; } .you-section-heading.you-duo-heading { align-items:flex-start; flex-wrap:wrap; gap:6px; } .you-duo-summary { gap:12px; } .you-duo-summary dd { font-size:1.35rem; } .you-duo-summary dt { font-size:.75rem; } .you-wallet-area { gap:24px; } }
 .you-season-note { color:var(--text-muted); font-size:.8125rem; line-height:1.75; margin-top:18px; max-width:64ch; }
 .game-sound-note { color:var(--text-muted); font-size:.8125rem; line-height:1.65; margin:8px 0; }
+.quiet-identity-card { display:flex; align-items:flex-start; gap:16px; padding:18px 20px; margin:0 0 12px; border:1px solid var(--border-subtle); border-radius:var(--radius-lg); background:var(--surface-card); box-shadow:var(--shadow-sm); }
+.quiet-identity-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+.quiet-identity-label { font-size:.75rem; font-weight:580; color:var(--accent-text); }
+.quiet-identity-copy strong { font-family:var(--font-display); font-variation-settings:'SOFT' 40,'opsz' 48; font-size:1.125rem; font-weight:560; letter-spacing:-.02em; color:var(--text-primary); }
+.quiet-identity-copy small { font-size:.8125rem; line-height:1.6; color:var(--text-secondary); max-width:56ch; }
 @media(prefers-reduced-motion:reduce) { .grudge-card:hover { transform:none; } .privacy-switch i { transition:none; } }

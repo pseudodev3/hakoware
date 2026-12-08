@@ -7,6 +7,7 @@ const Report = require('../models/CommunityReport');
 const Notification = require('../models/Notification');
 const DuelRoom = require('../models/DuelRoom');
 const GroupTable = require('../models/GroupTable');
+const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quietIdentity');
 const FIELDS = 'displayName username usernameNormalized avatar avatarFrame isTestAccount testOwnerId';
 const id = value => String(value?._id || value || '');
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -45,7 +46,14 @@ const byUsername = async (userId, username, { allowOwnBlock = false } = {}) => {
   if ((!connection || !['CONNECTED', 'PENDING'].includes(connection.status)) && !await DuelRoom.exists({ _id: pairId(actor, other), 'state.current.id': { $exists: true } }) && !await metAtTable(actor, other)) fail(404, 'Meet at an open table first.');
   return { actor, other, connection };
 };
-const view = (connection, other, userId) => ({ id: id(connection), revision: connection.revision, status: connection.status, requestedByMe: connection.requestedBy === userId, partner: publicPerson(other), updatedAt: connection.updatedAt });
+const view = (connection, other, userId, revealed = false) => ({
+  id: id(connection),
+  revision: connection.revision,
+  status: connection.status,
+  requestedByMe: connection.requestedBy === userId,
+  partner: personFor(other, { revealed: Boolean(revealed || connection?.status === 'CONNECTED') }),
+  updatedAt: connection.updatedAt
+});
 const closeCasualDuel = async key => {
   const connection = await Connection.findById(key).lean();
   if (connection) {
@@ -82,7 +90,29 @@ const flush = async connection => {
 };
 const getPerson = async (userId, username) => {
   const context = await byUsername(userId, username);
-  return { person: publicPerson(context.other), connection: context.connection ? view(context.connection, context.other, userId) : null };
+  const revealed = context.connection?.status === 'CONNECTED' || await isActiveFriend(context.actor, context.other);
+  return { person: personFor(context.other, { revealed }), connection: context.connection ? view(context.connection, context.other, userId, revealed) : null };
+};
+const getConnection = async (userId, key) => {
+  const { connection, actor, other } = await visibleRelation(userId, key);
+  const revealed = connection.status === 'CONNECTED' || await isActiveFriend(actor, other);
+  return { person: personFor(other, { revealed }), connection: view(connection, other, userId, revealed) };
+};
+const byTablePeer = async (userId, code, peerId, { allowOwnBlock = false } = {}) => {
+  if (typeof code !== 'string' || !/^[A-F0-9]{12}$/i.test(code) || !mongoose.isValidObjectId(peerId) || String(peerId) === String(userId)) fail(404, 'Person unavailable.');
+  const [actor, other] = await Promise.all([User.findById(userId).select(FIELDS).lean(), User.findById(peerId).select(FIELDS).lean()]);
+  if (!sameScope(actor, other)) fail(404, 'Person unavailable.');
+  const tableKey = code.toUpperCase();
+  const atThisTable = await GroupTable.exists({ _id: tableKey, $or: [{ members: { $all: [id(actor), id(other)] } }, { 'state.history': { $elemMatch: { players: { $all: [id(actor), id(other)] } } } }] });
+  if (!atThisTable) fail(404, 'Meet at a table first.');
+  const connection = await read(pairId(actor, other));
+  if (connection?.blockedBy.length && !(allowOwnBlock && connection.blockedBy.includes(userId))) fail(404, 'Person unavailable.');
+  return { actor, other, connection };
+};
+const getTablePeer = async (userId, code, peerId) => {
+  const { actor, other, connection } = await byTablePeer(userId, code, peerId);
+  const revealed = connection?.status === 'CONNECTED' || await isActiveFriend(actor, other);
+  return { person: personFor(other, { revealed }), connection: connection ? view(connection, other, userId, revealed) : null };
 };
 const prepareDuel = async (userId, username) => {
   const { actor, other, connection } = await byUsername(userId, username);
@@ -92,13 +122,16 @@ const prepareDuel = async (userId, username) => {
 const listConnections = async userId => {
   const actor = await User.findById(userId).select(FIELDS).lean();
   if (!actor) fail(404, 'Account unavailable.');
-  const connections = await Connection.find({ participants: userId, status: { $in: ['CONNECTED', 'PENDING'] } }).select('+blockedBy +outbox').sort({ updatedAt: -1 }).limit(100).lean();
+  const [connections, known] = await Promise.all([
+    Connection.find({ participants: userId, status: { $in: ['CONNECTED', 'PENDING'] } }).select('+blockedBy +outbox').sort({ updatedAt: -1 }).limit(100).lean(),
+    knownUserIdsFor(userId)
+  ]);
   const users = await User.find({ _id: { $in: connections.flatMap(value => value.participants) } }).select(FIELDS).lean();
   const result = [];
   for (const connection of connections) {
     const other = users.find(value => connection.participants.some(part => id(part) === id(value)) && id(value) !== userId);
     if (connection.blockedBy.length || !sameScope(actor, other)) continue;
-    await flush(connection); result.push(view(connection, other, userId));
+    await flush(connection); result.push(view(connection, other, userId, known.has(id(other))));
   }
   return { connections: result };
 };
@@ -111,7 +144,8 @@ const mutate = async (userId, key, action, body) => {
   await flush(initial);
   const connection = await read(key);
   const prior = connection.receipts.find(value => value.userId === userId && value.key === body.clientId);
-  if (prior) { if (prior.signature !== signature) fail(409, 'This retry key belongs to another action.'); return { success: true, connection: view(connection, other, userId) }; }
+  const friendAlready = await isActiveFriend(actor, other);
+  if (prior) { if (prior.signature !== signature) fail(409, 'This retry key belongs to another action.'); return { success: true, connection: view(connection, other, userId, friendAlready) }; }
   if (connection.revision !== body.revision) fail(409, 'This connection changed. Refresh and try again.');
   const stamp = new Date(); let status = connection.status, requestedBy = connection.requestedBy;
   let blockedBy = [...connection.blockedBy], sequence = connection.sequence;
@@ -137,21 +171,43 @@ const mutate = async (userId, key, action, body) => {
     outbox.push({ key: `message:${sequence}`, kind: 'message', data: { _id: digest(`message:${key}:${userId}:${body.clientId}`).slice(0, 24), connectionId: key, senderId: userId, sequence, text, createdAt: stamp } });
   } else fail(400, 'Choose a valid connection action.');
   if (['REQUEST', 'ACCEPT', 'MESSAGE'].includes(action)) {
-    const notification = { _id: digest(`connection:${key}:${connection.revision + 1}`).slice(0, 24), toUserId: id(other), fromUserId: userId, type: action === 'MESSAGE' ? 'CONNECTION_MESSAGE' : action === 'REQUEST' ? 'CONNECTION_INVITE' : 'CONNECTION_ACCEPTED', title: action === 'MESSAGE' ? 'A new message' : action === 'REQUEST' ? 'Let’s connect' : 'You’re connected', message: action === 'MESSAGE' ? `${actor.displayName} sent you a message.` : action === 'REQUEST' ? `${actor.displayName} would like to connect. Chat opens if you accept.` : `${actor.displayName} accepted your connection.`, connectionId: key, connectionRevision: connection.revision + 1, createdAt: stamp };
+    const maskLabel = maskFor(actor).displayName;
+    const senderLabel = friendAlready ? actor.displayName : maskLabel;
+    const notification = {
+      _id: digest(`connection:${key}:${connection.revision + 1}`).slice(0, 24),
+      toUserId: id(other),
+      fromUserId: userId,
+      type: action === 'MESSAGE' ? 'CONNECTION_MESSAGE' : action === 'REQUEST' ? 'CONNECTION_INVITE' : 'CONNECTION_ACCEPTED',
+      title: action === 'MESSAGE' ? 'A new message' : action === 'REQUEST' ? 'Stay in touch?' : 'You’re connected',
+      message: action === 'MESSAGE'
+        ? `${actor.displayName} sent you a message.`
+        : action === 'REQUEST'
+          ? `${senderLabel} would like to stay in touch. Accept to reveal identities and open chat.`
+          : `${maskLabel} revealed themselves as ${actor.displayName}. You can talk now.`,
+      connectionId: key,
+      connectionRevision: connection.revision + 1,
+      createdAt: stamp
+    };
     outbox.push({ key: `notice:${connection.revision + 1}`, kind: 'notice', revision: connection.revision + 1, data: notification });
   }
   const receipt = { userId, key: body.clientId, signature };
   const result = await Connection.updateOne({ _id: key, revision: connection.revision, blockedBy: connection.blockedBy }, { $set: { status, requestedBy, blockedBy, sequence, ...(action === 'REQUEST' ? { requestedAt: stamp } : {}) }, $inc: { revision: 1 }, $push: { receipts: { $each: [receipt], $slice: -64 }, outbox: { $each: outbox } } });
   if (!result.matchedCount) {
     const latest = await read(key), replay = latest.receipts.find(value => value.userId === userId && value.key === body.clientId);
-    if (replay?.signature === signature && !latest.blockedBy.length) { await flush(latest); return { success: true, connection: view(latest, other, userId) }; }
+    if (replay?.signature === signature && !latest.blockedBy.length) { await flush(latest); return { success: true, connection: view(latest, other, userId, friendAlready) }; }
     fail(409, 'This connection changed. Refresh and try again.');
   }
   const committed = await read(key); await flush(committed);
-  return { success: true, connection: view(committed, other, userId) };
+  return { success: true, connection: view(committed, other, userId, friendAlready) };
 };
 const requestConnection = async (userId, username, body) => {
   const { actor, other, connection } = await byUsername(userId, username);
+  const row = connection || await ensure(actor, other);
+  return mutate(userId, id(row), 'REQUEST', body);
+};
+const requestByConnection = async (userId, key, body) => mutate(userId, key, 'REQUEST', body);
+const requestTablePeer = async (userId, code, peerId, body) => {
+  const { actor, other, connection } = await byTablePeer(userId, code, peerId);
   const row = connection || await ensure(actor, other);
   return mutate(userId, id(row), 'REQUEST', body);
 };
@@ -163,7 +219,7 @@ const getChat = async (userId, key, before) => {
   const messages = await Message.find({ connectionId: key, ...(before ? { sequence: { $lt: Number(before) } } : {}) }).sort({ sequence: -1 }).limit(31).lean();
   // Recheck consent after I/O. A concurrent block prevents the response too.
   await visibleRelation(userId, key);
-  return { connection: view(connection, other, userId), messages: messages.slice(0, 30).reverse().map(value => ({ id: id(value), sequence: value.sequence, fromMe: value.senderId === userId, text: value.text, createdAt: value.createdAt })), next: messages.length > 30 ? messages[29].sequence : null };
+  return { connection: view(connection, other, userId, true), messages: messages.slice(0, 30).reverse().map(value => ({ id: id(value), sequence: value.sequence, fromMe: value.senderId === userId, text: value.text, createdAt: value.createdAt })), next: messages.length > 30 ? messages[29].sequence : null };
 };
 const seen = async (userId, key, revision) => {
   const { connection } = await visibleRelation(userId, key);
@@ -176,18 +232,40 @@ const blockPerson = async (userId, username, body) => {
   const row = connection || await ensure(actor, other);
   return mutate(userId, id(row), 'BLOCK', body);
 };
-const reportPerson = async (userId, username, body) => {
-  const { actor, other } = await byUsername(userId, username);
+const blockTablePeer = async (userId, code, peerId, body) => {
+  const { actor, other, connection } = await byTablePeer(userId, code, peerId, { allowOwnBlock: true });
+  const row = connection || await ensure(actor, other);
+  return mutate(userId, id(row), 'BLOCK', body);
+};
+const saveReport = async (userId, actor, other, body) => {
   if (!['SPAM', 'HARASSMENT', 'INAPPROPRIATE', 'OTHER'].includes(body?.reason) || typeof body.note !== 'string' || body.note.trim().length > 500) fail(400, 'Choose a reason and keep your note under 500 characters.');
   const key = digest(`report:${userId}:${id(other)}:${new Date().toISOString().slice(0, 10)}`).slice(0, 24);
   await Report.updateOne({ _id: key }, { $setOnInsert: { reporterId: userId, targetId: other._id, reason: body.reason, note: body.note.trim(), status: 'OPEN', isTestReport: Boolean(actor.isTestAccount) } }, { upsert: true });
   return { success: true };
 };
+const reportPerson = async (userId, username, body) => {
+  const { actor, other } = await byUsername(userId, username);
+  return saveReport(userId, actor, other, body);
+};
+const reportByConnection = async (userId, key, body) => {
+  const { actor, other } = await visibleRelation(userId, key);
+  return saveReport(userId, actor, other, body);
+};
+const reportTablePeer = async (userId, code, peerId, body) => {
+  const { actor, other } = await byTablePeer(userId, code, peerId);
+  return saveReport(userId, actor, other, body);
+};
 const blocked = async (a, b) => Boolean(await Connection.exists({ _id: pairId(a, b), 'blockedBy.0': { $exists: true } }));
 const listBlocked = async userId => {
-  const rows = await Connection.find({ participants: userId, blockedBy: userId }).select('+blockedBy +outbox').limit(100).lean();
+  const [rows, known] = await Promise.all([
+    Connection.find({ participants: userId, blockedBy: userId }).select('+blockedBy +outbox').limit(100).lean(),
+    knownUserIdsFor(userId)
+  ]);
   for (const row of rows) await flush(row);
   const users = await User.find({ _id: { $in: rows.flatMap(value => value.participants) } }).select(FIELDS).lean();
-  return { connections: rows.map(value => view(value, users.find(person => id(person) !== userId && value.participants.some(part => id(part) === id(person))) || { displayName: 'Unavailable account' }, userId)) };
+  return { connections: rows.map(value => {
+    const other = users.find(person => id(person) !== userId && value.participants.some(part => id(part) === id(person)));
+    return view(value, other || { displayName: 'Unavailable account' }, userId, other ? known.has(id(other)) : true);
+  }) };
 };
-module.exports = { ensure, getPerson, prepareDuel, listConnections, listBlocked, mutate, requestConnection, getChat, seen, blockPerson, reportPerson, visibleRelation, blocked, pairId, publicPerson, sameScope };
+module.exports = { ensure, getPerson, getConnection, getTablePeer, prepareDuel, listConnections, listBlocked, mutate, requestConnection, requestByConnection, requestTablePeer, getChat, seen, blockPerson, blockTablePeer, reportPerson, reportByConnection, reportTablePeer, visibleRelation, blocked, pairId, publicPerson, sameScope };

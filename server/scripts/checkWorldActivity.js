@@ -46,7 +46,8 @@ async function run(){
     notificationUnavailable=false;Notification.create=createNotification;
     await Promise.all([reconcileWorldActivity(),reconcileWorldActivity()]);assert.equal(await World.countDocuments({type:'SIGNAL_FLARE'}),1);assert.equal(await Notification.countDocuments({toUserId:maya._id,type:'SIGNAL_FLARE'}),1);
     assert.equal((await Friendship.findById(contract._id).select('+flareReceipts')).flareReceipts[0].done,true,'concurrent recovery completes once');
-    const publicFlare=(await request(sol,'/world-activity')).data.events.find(event=>event.type==='SIGNAL_FLARE');assert.equal(publicFlare.actor.username,'ari');assert.equal(JSON.stringify(publicFlare).includes('Maya'),false);
+    const publicFlare=(await request(sol,'/world-activity')).data.events.find(event=>event.type==='SIGNAL_FLARE');assert.equal(publicFlare.actor.masked,true);assert.equal(publicFlare.actor.username,null);assert.equal(JSON.stringify(publicFlare).includes('Ari'),false);assert.equal(JSON.stringify(publicFlare).includes('Maya'),false);
+    const duoFlare=(await request(maya,'/world-activity')).data.events.find(event=>event.type==='SIGNAL_FLARE');assert.equal(duoFlare.actor.masked,false);assert.equal(duoFlare.actor.username,'ari');
     const before=(await worldFeed(sol._id)).unreadCount;assert.ok(before>0);await markWorldRead(testOne._id,[publicFlare.id]);assert.equal((await worldFeed(sol._id)).unreadCount,before,'another scope cannot clear your badge');
     await markWorldRead(sol._id,(await worldFeed(sol._id)).events.map(event=>event.id));assert.equal((await worldFeed(sol._id)).unreadCount,0);
     assert.equal((await request(sol,'/world-activity?before=bad')).status,400);assert.equal((await request(sol,'/world-activity/read',{eventIds:['bad']})).status,400);

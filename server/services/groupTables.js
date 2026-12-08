@@ -11,6 +11,7 @@ const { rewardJobs, flushRewards, rewardView } = require('./gameRewards');
 const { atTable, touchSeat } = require('./tablePresence');
 const { effectiveBack } = require('./gameStyles');
 const { auraMoments } = require('./auraMoments');
+const { personFor, knownUserIdsFor } = require('./quietIdentity');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const id = value => String(value?._id || value || '');
@@ -64,9 +65,11 @@ const view = async (room, users, userId, { summary = false } = {}) => {
   const member = room.members.includes(userId);
   if (!member) return { id: room._id, status: room.status, canJoin: true, count: room.members.length, maxPlayers: 4 };
   const finished = room.status === 'FINISHED';
+  const known = await knownUserIdsFor(userId);
   const players = room.members.map(playerId => {
     const user = users.find(person => id(person) === playerId);
-    return { ...people.publicPerson(user), cardBack: effectiveBack(user), atTable: atTable(room, playerId), id: playerId, me: playerId === userId, host: room.hostId === playerId,
+    const identity = personFor(user, { revealed: playerId === userId || known.has(playerId) });
+    return { ...identity, cardBack: effectiveBack(user), atTable: atTable(room, playerId), id: playerId, me: playerId === userId, host: room.hostId === playerId,
       ready: room.state.ready.includes(playerId), eliminated: game?.eliminated.includes(playerId) || false,
       forfeited: game?.forfeited.includes(playerId) || false, protected: game?.protected.includes(playerId) || false,
       winner: finished && game.winnerIds.includes(playerId),

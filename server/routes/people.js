@@ -18,12 +18,19 @@ const run = action => async (req, res) => {
 router.all(['/profile', '/discover'], (_req, res) => res.status(410).json({ msg: 'Discover has closed. Meet new opponents at an open table in Arena.' }));
 router.get('/connections', run(req => people.listConnections(req.user.id)));
 router.get('/blocked', run(req => people.listBlocked(req.user.id)));
+router.get('/connections/:id', run(req => people.getConnection(req.user.id, req.params.id)));
+router.post('/connections/:id/connect', invitations, run(req => people.requestByConnection(req.user.id, req.params.id, req.body)));
+router.post('/connections/:id/report', edits, run(req => people.reportByConnection(req.user.id, req.params.id, req.body)));
 router.get('/connections/:id/messages', run(req => people.getChat(req.user.id, req.params.id, req.query.before)));
 router.post('/connections/:id/seen', run(req => people.seen(req.user.id, req.params.id, req.body?.revision)));
 router.post('/connections/:id/action', chat, run(req => {
   if (!['ACCEPT', 'DECLINE', 'CANCEL', 'BLOCK', 'UNBLOCK', 'MESSAGE'].includes(req.body?.action)) throw Object.assign(new Error('Choose a valid connection action.'), { status: 400 });
   return people.mutate(req.user.id, req.params.id, req.body.action, req.body);
 }));
+router.get('/tables/:code/peers/:peerId', run(req => people.getTablePeer(req.user.id, req.params.code, req.params.peerId)));
+router.post('/tables/:code/peers/:peerId/connect', invitations, run(req => people.requestTablePeer(req.user.id, req.params.code, req.params.peerId, req.body)));
+router.post('/tables/:code/peers/:peerId/block', edits, run(req => people.blockTablePeer(req.user.id, req.params.code, req.params.peerId, req.body)));
+router.post('/tables/:code/peers/:peerId/report', edits, run(req => people.reportTablePeer(req.user.id, req.params.code, req.params.peerId, req.body)));
 router.get('/reports', founder, run(() => Report.find({ status: 'OPEN', isTestReport: { $ne: true } }).sort({ createdAt: -1 }).limit(50).populate('reporterId targetId', 'displayName username').lean()));
 router.post('/reports/:id/review', founder, run(async req => { const result = await Report.updateOne({ _id: req.params.id, status: 'OPEN' }, { $set: { status: 'REVIEWED' } }); return { success: result.matchedCount === 1 }; }));
 router.get('/:username', run(req => people.getPerson(req.user.id, req.params.username)));

@@ -41,6 +41,46 @@
 .user-avatar-round {
   border-radius: 50%;
 }
+.user-avatar-masked {
+  position: relative;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-active);
+}
+.user-avatar-masked .masked-sigil {
+  width: 76%;
+  height: 76%;
+  display: block;
+}
+.sigil-tone-0 {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent-text) 10%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 28%, var(--border-subtle));
+}
+.sigil-tone-1 {
+  color: var(--aura-gold);
+  background: color-mix(in srgb, var(--aura-gold) 10%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aura-gold) 28%, var(--border-subtle));
+}
+.sigil-tone-2 {
+  color: var(--aura-blue);
+  background: color-mix(in srgb, var(--aura-blue) 10%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aura-blue) 28%, var(--border-subtle));
+}
+.sigil-tone-3 {
+  color: var(--aura-green);
+  background: color-mix(in srgb, var(--aura-green) 10%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aura-green) 28%, var(--border-subtle));
+}
+.sigil-tone-4 {
+  color: var(--play-violet);
+  background: color-mix(in srgb, var(--play-violet) 10%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--play-violet) 28%, var(--border-subtle));
+}
+.sigil-tone-5 {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
 .avatar-frame-linked { outline:2px solid var(--accent-text); outline-offset:2px; }
 .avatar-frame-orbit { outline:2px solid #b9a6ed; outline-offset:3px; box-shadow:0 0 0 6px color-mix(in srgb,#b9a6ed 15%,transparent),inset 0 0 0 1px var(--border-active); }
 .avatar-frame-crown { outline:2px solid var(--aura-gold); outline-offset:3px; box-shadow:0 0 0 6px color-mix(in srgb,var(--aura-gold) 17%,transparent),inset 0 0 0 2px var(--aura-gold); }

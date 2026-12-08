@@ -3,6 +3,7 @@ const ContractEvent = require('../models/ContractEvent');
 const WorldActivity = require('../models/WorldActivity');
 const { scopeFor } = require('./afterHours');
 const { TYPES, publishWorldEvent } = require('./worldEventPublisher');
+const { personFor, knownUserIdsFor } = require('./quietIdentity');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 let recovery = null;
 const reconcileWorldActivity = async ({ prune = false } = {}) => {
@@ -28,14 +29,22 @@ const worldFeed = async (userId, { before, limit = 20 } = {}) => {
     if (!cursor) fail(400, 'That activity page is unavailable');
     query.$or = [{ createdAt: { $lt: cursor.createdAt } }, { createdAt: cursor.createdAt, _id: { $lt: cursor._id } }];
   }
-  const [rows, unreadCount] = await Promise.all([
+  const [rows, unreadCount, known] = await Promise.all([
     WorldActivity.find(query).select('+actorId').sort({ createdAt: -1, _id: -1 }).limit(size + 1).populate('actorId', 'displayName username avatar avatarFrame privacySettings').lean(),
-    WorldActivity.countDocuments({ scopeKey, createdAt: { $gt: seenSince } })
+    WorldActivity.countDocuments({ scopeKey, createdAt: { $gt: seenSince } }),
+    knownUserIdsFor(userId)
   ]);
   const page = rows.slice(0, size);
   const events = page.map(row => {
     const actor = row.type === 'SIGNAL_FLARE' || row.type === 'BOUNTY_REWARD' && row.actorId?.privacySettings?.optOutPublicBankruptcy !== true ? row.actorId : null;
-    return { id: row.publicId, type: row.type, value: row.value, createdAt: row.createdAt, unread: new Date(row.createdAt) > seenSince, actor: actor ? { displayName: actor.displayName, username: actor.username || null, avatar: actor.avatar || null, avatarFrame: actor.avatarFrame || 'plain' } : null };
+    return {
+      id: row.publicId,
+      type: row.type,
+      value: row.value,
+      createdAt: row.createdAt,
+      unread: new Date(row.createdAt) > seenSince,
+      actor: actor ? personFor(actor, { revealed: known.has(String(actor._id)) }) : null
+    };
   });
   return { events, unreadCount, hasMore: rows.length > size, nextCursor: rows.length > size ? page.at(-1).publicId : null };
 };

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { partnerEscrowAmount, wantedStateFor } = require('./wantedBounty');
+const { maskFor } = require('./quietIdentity');
 
 const toPlain = (value) => {
   if (!value) return {};
@@ -30,6 +31,7 @@ const currentUserView = (value) => {
     auraBalance: Number(data.auraBalance) || 0,
     plusInterestAt: data.plusInterestAt || null,
     isTestAccount: Boolean(data.isTestAccount),
+    publicMask: data._id ? maskFor(data._id) : null,
     privacySettings: {
       optOutPublicBankruptcy: Boolean(data.privacySettings?.optOutPublicBankruptcy)
     }
@@ -222,6 +224,8 @@ const bountyArenaView = (value, viewerId) => {
     _id: data._id,
     targetName: data.targetName,
     targetAvatar: data.targetAvatar || null,
+    targetMasked: Boolean(data.targetMasked),
+    targetMaskSeed: data.targetMaskSeed || null,
     amount: Number(data.amount) || 0,
     source,
     chaosAmount,
@@ -232,6 +236,7 @@ const bountyArenaView = (value, viewerId) => {
     message: data.message || '',
     status: data.status,
     hunterName: data.hunterName || null,
+    hunterMasked: Boolean(data.hunterMasked),
     huntExpiresAt: data.huntExpiresAt || null,
     viewerRole
   };
@@ -250,10 +255,14 @@ const publicGrudgeView = (friendship, identities = {}) => {
   const grudge = data.grudge || {};
   return {
     friendshipId: publicKey(data._id, 'grudge'),
-    claimantName: grudge.claimantName,
+    claimantName: identities.claimantName || grudge.claimantName,
     claimantAvatar: identities.claimantAvatar || null,
-    victimName: grudge.victimName,
+    claimantMasked: Boolean(identities.claimantMasked),
+    claimantMaskSeed: identities.claimantMaskSeed || null,
+    victimName: identities.victimName || grudge.victimName,
     victimAvatar: identities.victimAvatar || null,
+    victimMasked: Boolean(identities.victimMasked),
+    victimMaskSeed: identities.victimMaskSeed || null,
     createdAt: grudge.createdAt,
     expiresAt: grudge.expiresAt,
     originalClaimAmount: Number(grudge.originalClaimAmount) || 0

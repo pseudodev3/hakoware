@@ -4,18 +4,30 @@ import { useAuth } from '../../contexts/AuthContext';
 import { ActionSheet } from '../../shared/components/ActionSheet';
 import { people, connectionAction } from '../../services/peopleService';
 
-export const PersonActions = ({ person, onBlocked }) => {
+export const PersonActions = ({ person, connectionId = null, tableCode = null, peerId = null, onBlocked }) => {
   const { user } = useAuth();
   const [open, setOpen] = useState(false), [mode, setMode] = useState('menu'), [reason, setReason] = useState('SPAM'), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const alive = useRef(true);
   const blockContext = useRef(null);
-  useEffect(() => { alive.current = true; blockContext.current = null; return () => { alive.current = false; }; }, [person.username]);
+  const identityKey = connectionId || (tableCode && peerId ? `${tableCode}:${peerId}` : person?.username || person?.displayName);
+  useEffect(() => { alive.current = true; blockContext.current = null; return () => { alive.current = false; }; }, [identityKey]);
   const submit = async () => {
     if (busy) return; setBusy(true); setError('');
     try {
-      if (mode === 'report') { await people.report(person.username, reason, note); if (alive.current) setMode('reported'); }
-      else {
-        if (!blockContext.current) { const data = await people.person(person.username); blockContext.current = data.connection || { revision: 0, partner: person }; }
+      if (mode === 'report') {
+        if (connectionId) await people.reportConnection(connectionId, reason, note);
+        else if (tableCode && peerId) await people.reportTablePeer(tableCode, peerId, reason, note);
+        else await people.report(person.username, reason, note);
+        if (alive.current) setMode('reported');
+      } else {
+        if (!blockContext.current) {
+          const data = connectionId
+            ? await people.connection(connectionId)
+            : tableCode && peerId
+              ? await people.tablePeer(tableCode, peerId)
+              : await people.person(person.username);
+          blockContext.current = data.connection || { revision: 0, partner: person, tableCode, peerId };
+        }
         await connectionAction(String(user._id || user.id || user.uid), blockContext.current, 'BLOCK');
         if (alive.current) { setOpen(false); onBlocked?.(); }
       }

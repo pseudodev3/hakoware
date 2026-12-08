@@ -2,6 +2,7 @@ const Friendship = require('../models/Friendship');
 const User = require('../models/User');
 const { publicKey } = require('./clientViews');
 const { DAY } = require('./debtState');
+const { maskFor, knownUserIdsFor } = require('./quietIdentity');
 
 const numeric = (field, fallback) => ({ $let: {
   vars: { value: { $convert: { input: field, to: 'double', onError: fallback, onNull: fallback } } },
@@ -39,13 +40,30 @@ const debtLeaderboard = async (actor, now = new Date()) => {
     { $limit: 50 },
     { $project: { totalDebt: 1, person: 1 } }
   ]);
-  return rows.map(row => ({
-    _id: publicKey(row._id, 'shame'),
-    displayName: row.person.displayName,
-    username: row.person.username || null,
-    avatar: row.person.avatar || null,
-    totalDebt: row.totalDebt
-  }));
+  const known = await knownUserIdsFor(actor._id);
+  return rows.map(row => {
+    const revealed = known.has(String(row._id));
+    if (revealed) {
+      return {
+        _id: publicKey(row._id, 'shame'),
+        displayName: row.person.displayName,
+        username: row.person.username || null,
+        avatar: row.person.avatar || null,
+        masked: false,
+        totalDebt: row.totalDebt
+      };
+    }
+    const mask = maskFor(row._id);
+    return {
+      _id: publicKey(row._id, 'shame'),
+      displayName: mask.displayName,
+      username: null,
+      avatar: null,
+      masked: true,
+      maskSeed: mask.maskSeed,
+      totalDebt: row.totalDebt
+    };
+  });
 };
 
 module.exports = { debtLeaderboard };

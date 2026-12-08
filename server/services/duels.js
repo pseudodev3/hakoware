@@ -12,6 +12,7 @@ const { rewardJobs, flushRewards, rewardView } = require('./gameRewards');
 const { atTable, touchSeat } = require('./tablePresence');
 const { backViews } = require('./gameStyles');
 const { auraMoments } = require('./auraMoments');
+const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quietIdentity');
 const WEEK = 7 * 86400000;
 const LIVE = ['INVITED', 'ACTIVE'];
 const id = value => String(value?._id || value || '');
@@ -25,7 +26,8 @@ const relation = async (userId, roomId) => {
     .populate('user1 user2', 'displayName username avatar avatarFrame isTestAccount testOwnerId').lean();
   if (!friendship?.user1 || !friendship.user2) {
     const { connection, actor, other } = await people.visibleRelation(userId, roomId);
-    return { _id: connection._id, user1: actor, user2: other, casual: true, connectionStatus: connection.status };
+    const revealed = connection.status === 'CONNECTED' || await isActiveFriend(actor, other);
+    return { _id: connection._id, user1: actor, user2: other, casual: true, connectionStatus: connection.status, revealed };
   }
   const [a, b] = [friendship.user1, friendship.user2];
   if (id(a) === id(b) || Boolean(a.isTestAccount) !== Boolean(b.isTestAccount) || a.isTestAccount && id(a.testOwnerId) !== id(b.testOwnerId)) fail(404, 'Duo not found.');
@@ -58,8 +60,9 @@ const flushNotices = async room => {
 const summary = (room, friendship, userId) => {
   const current = room?.state.current;
   const partner = id(friendship.user1) === userId ? friendship.user2 : friendship.user1;
+  const revealed = !friendship.casual || friendship.connectionStatus === 'CONNECTED' || Boolean(friendship.revealed);
   return {
-    id: id(friendship), contractKey: friendship.casual ? null : publicKey(friendship._id, 'contract'), casual: Boolean(friendship.casual), connectionId: friendship.casual ? id(friendship) : null, connectionStatus: friendship.connectionStatus || null, partner: person(partner), revision: room?.revision || 0,
+    id: id(friendship), contractKey: friendship.casual ? null : publicKey(friendship._id, 'contract'), casual: Boolean(friendship.casual), connectionId: friendship.casual ? id(friendship) : null, connectionStatus: friendship.connectionStatus || null, partner: personFor(partner, { revealed }), revision: room?.revision || 0,
     matchId: current?.id || null, status: current?.status || 'NONE', invitedByMe: current?.inviterId === userId,
     myTurn: current?.status === 'ACTIVE' && current.currentPlayerId === userId,
     turn: current?.turn || 0, updatedAt: current?.updatedAt || null, expiresAt: current?.expiresAt || null,
@@ -97,15 +100,16 @@ const listDuels = async userId => {
     .populate('user1 user2', 'displayName username avatar avatarFrame isTestAccount testOwnerId').lean();
   let allowed = friendships.filter(f => f.user1 && f.user2 && id(f.user1) !== id(f.user2) && Boolean(f.user1.isTestAccount) === Boolean(f.user2.isTestAccount)
     && (!f.user1.isTestAccount || id(f.user1.testOwnerId) === id(f.user2.testOwnerId)));
-  const [connections, blocks] = await Promise.all([
+  const [connections, blocks, known] = await Promise.all([
     Connection.find({ participants: userId, 'blockedBy.0': { $exists: false } }).populate('participants', 'displayName username avatar avatarFrame isTestAccount testOwnerId').sort({ updatedAt: -1 }).limit(100).lean(),
     Connection.find({ participants: userId, 'blockedBy.0': { $exists: true } }).select('_id').lean(),
+    knownUserIdsFor(userId)
   ]);
   const blockedPairs = new Set(blocks.map(value => id(value)));
   allowed = allowed.filter(value => !blockedPairs.has(people.pairId(value.user1, value.user2)));
   for (const connection of connections) {
     const actor = connection.participants.find(value => id(value) === userId), other = connection.participants.find(value => id(value) !== userId);
-    if (people.sameScope(actor, other)) allowed.push({ _id: connection._id, user1: actor, user2: other, casual: true, connectionStatus: connection.status });
+    if (people.sameScope(actor, other)) allowed.push({ _id: connection._id, user1: actor, user2: other, casual: true, connectionStatus: connection.status, revealed: connection.status === 'CONNECTED' || known.has(id(other)) });
   }
   const rooms = await DuelRoom.find({ _id: { $in: allowed.map(f => f._id) } }).select('+state +noticeQueue +rewardQueue +presence').lean();
   const byId = new Map();
@@ -179,7 +183,9 @@ const mutateDuel = async (userId, roomId, kind, body) => {
     }
     state.receipts = [...state.receipts, { userId, key: body.clientId, signature }].slice(-64);
     const actor = id(friendship.user1) === userId ? friendship.user1 : friendship.user2;
-    const jobs = notices(roomId, room.revision + 1, state.current, userId, otherId, actor.displayName || 'Your friend', kind);
+    const revealed = !friendship.casual || friendship.connectionStatus === 'CONNECTED' || Boolean(friendship.revealed);
+    const actorLabel = revealed ? (actor.displayName || 'Your friend') : maskFor(actor).displayName;
+    const jobs = notices(roomId, room.revision + 1, state.current, userId, otherId, actorLabel, kind);
     const result = await DuelRoom.updateOne({ _id: roomId, revision: room.revision }, { $set: { state }, $inc: { revision: 1 }, $push: { noticeQueue: { $each: jobs, $slice: -24 }, rewardQueue: { $each: rewards } } });
     if (result.matchedCount) { const committed = await readRoom(roomId); await flushNotices(committed); return detail(committed, friendship, userId); }
   }
@@ -202,9 +208,11 @@ const startOpenTable = async match => {
     const starterId = state.lastStarterId ? match.players.find(player => player !== state.lastStarterId) : match.players[parseInt(match.id.slice(-1), 16) % 2];
     state.current = { ...deal(match.players, starterId), id: match.id, openTable: true, inviterId: match.players[0], starterId, createdAt: stamp, updatedAt: stamp, expiresAt: new Date(+now + WEEK).toISOString() };
     state.lastStarterId = starterId;
+    const alreadyRevealed = connection.status === 'CONNECTED' || await isActiveFriend(one, two);
     const jobs = match.players.map(player => {
       const other = users.find(user => id(user) !== player);
-      return { _id: new mongoose.Types.ObjectId(hash(`duel:${match.roomId}:${match.id}:${room.revision + 1}:${player}`).slice(0, 24)), toUserId: player, fromUserId: id(other), type: player === starterId ? 'DUEL_TURN' : 'DUEL_UPDATE', title: 'Your open table is ready', message: `You’re playing ${other.displayName}. ${player === starterId ? 'Take the first turn.' : 'They have the first turn.'}`, duelId: match.roomId, duelMatchId: match.id, duelRevision: room.revision + 1, createdAt: now };
+      const otherLabel = alreadyRevealed ? other.displayName : maskFor(other).displayName;
+      return { _id: new mongoose.Types.ObjectId(hash(`duel:${match.roomId}:${match.id}:${room.revision + 1}:${player}`).slice(0, 24)), toUserId: player, fromUserId: id(other), type: player === starterId ? 'DUEL_TURN' : 'DUEL_UPDATE', title: 'Your open table is ready', message: `You’re playing ${otherLabel}. ${player === starterId ? 'Take the first turn.' : 'They have the first turn.'}`, duelId: match.roomId, duelMatchId: match.id, duelRevision: room.revision + 1, createdAt: now };
     });
     const result = await DuelRoom.updateOne({ _id: match.roomId, revision: room.revision }, { $set: { state }, $inc: { revision: 1 }, $push: { noticeQueue: { $each: jobs, $slice: -24 } } });
     if (result.matchedCount) { await flushNotices(await readRoom(match.roomId)); await people.visibleRelation(match.players[0], match.roomId); return { id: match.roomId }; }
