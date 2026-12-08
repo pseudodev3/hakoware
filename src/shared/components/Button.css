@@ -1,7 +1,7 @@
 /* One tactile action language across the app. Cards, tabs and navigation keep their own shapes. */
 button:is(.btn,.duel-primary,.people-primary,.next-move-action,.lp-action,.lp-demo-play,.card-primary-action) {
-  display:inline-flex; align-items:center; justify-content:center; gap:10px;
-  min-height:48px; max-width:100%; padding:12px 22px; border:1px solid transparent; border-radius:var(--radius-sm);
+  display:inline-flex; align-items:center; justify-content:center; gap:9px;
+  min-height:46px; max-width:100%; padding:11px 22px; border:1px solid transparent; border-radius:12px;
   font-size:.875rem; line-height:1.4; font-weight:620; letter-spacing:-.01em; text-align:center;
   cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent;
   transition:background-color 150ms var(--ease-out),border-color 150ms var(--ease-out),color 150ms var(--ease-out),box-shadow 150ms var(--ease-out),transform var(--duration-micro) var(--ease-out);
@@ -9,7 +9,7 @@ button:is(.btn,.duel-primary,.people-primary,.next-move-action,.lp-action,.lp-de
 button.btn-primary { background:var(--text-primary); color:var(--bg-dark); }
 button:is(.btn-aura,.duel-primary,.people-primary,.lp-action-primary,.lp-demo-play,.card-primary-action),.next-move.is-first button.next-move-action { background:var(--accent); color:var(--accent-ink); }
 button:is(.btn-primary,.btn-aura,.duel-primary,.people-primary,.lp-action-primary,.lp-demo-play,.card-primary-action),.next-move.is-first button.next-move-action { border-color:rgba(0,0,0,.08); box-shadow:inset 0 1px 0 rgba(255,255,255,.28),var(--shadow-sm); }
-button:is(.btn-secondary,.next-move-action,.lp-action-secondary) { color:var(--text-primary); background:transparent; border-color:var(--border-active); text-decoration:none; box-shadow:none; }
+button:is(.btn-secondary,.next-move-action,.lp-action-secondary) { color:var(--text-primary); background:var(--surface-card); border-color:var(--border-active); text-decoration:none; box-shadow:var(--surface-highlight), var(--shadow-sm); }
 button.btn-danger { color:var(--aura-red); background:var(--aura-red-glow); border-color:color-mix(in srgb,var(--aura-red) 30%,transparent); box-shadow:none; }
 button:is(.duel-primary,.people-primary).is-danger { background:var(--aura-red); color:var(--bg-dark); }
 button.btn-ghost { color:var(--text-secondary); background:transparent; box-shadow:none; }

@@ -1,6 +1,6 @@
-.page-heading { display:flex; justify-content:space-between; align-items:center; gap:24px; padding:12px 0 24px; margin-bottom:4px; }
+.page-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; padding:8px 0 22px; margin-bottom:2px; }
 .page-heading-copy { min-width:0; }
-.page-heading h1 { font-size:clamp(2.25rem,4vw,3.25rem); font-weight:750; letter-spacing:-.045em; line-height:1.06; overflow-wrap:anywhere; }
-.page-heading-description { margin-top:10px; max-width:48ch; color:var(--text-secondary); font-size:.875rem; line-height:1.65; }
+.page-heading h1 { font-family:var(--font-display); font-variation-settings:'SOFT' 35,'opsz' 72; font-size:clamp(2.125rem,3.6vw,3rem); font-weight:520; letter-spacing:-.035em; line-height:1.05; overflow-wrap:anywhere; }
+.page-heading-description { margin-top:8px; max-width:52ch; color:var(--text-secondary); font-size:.875rem; line-height:1.6; }
 .page-heading-action { flex:0 0 auto; }
-@media(max-width:600px) { .page-heading { padding:4px 0 20px; gap:16px; } .page-heading h1 { font-size:clamp(2.125rem,8vw,2.5rem); } }
+@media(max-width:600px) { .page-heading { align-items:center; padding:2px 0 18px; gap:14px; } .page-heading h1 { font-size:clamp(1.875rem,7.5vw,2.375rem); } }

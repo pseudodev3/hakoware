@@ -141,11 +141,11 @@
   .auth-back { width: 42px; padding: 0; }
 }
 
-.auth-container { width:100%; padding:calc(100px + var(--safe-area-top)) 24px calc(40px + var(--safe-area-bottom)); background:var(--bg-dark); overflow:visible; }
+.auth-container { width:100%; padding:calc(100px + var(--safe-area-top)) 24px calc(40px + var(--safe-area-bottom)); background:var(--canvas-glow), var(--bg-dark); overflow:visible; }
 .auth-orbit { display:none; }
 .auth-layout { position:relative; width:100%; max-width:1000px; display:flex; justify-content:center; gap:80px; align-items:center; }
 .auth-layout.is-signup { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,448px); }
-.auth-card { width:100%; max-width:448px; background:var(--surface-card); border:1px solid var(--border-active); box-shadow:none; border-radius:24px; }
+.auth-card { width:100%; max-width:448px; background:var(--surface-card); border:1px solid var(--border-active); box-shadow:var(--surface-highlight), var(--shadow-float); border-radius:var(--radius-xl); }
 .auth-eyebrow { color:var(--accent-text); }
 .auth-header h1 { line-height:1.15; }
 .auth-header p { font-size:.875rem; }

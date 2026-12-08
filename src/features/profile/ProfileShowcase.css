@@ -2,8 +2,8 @@
 .profile-showcase h2 { font-size:1.4rem; letter-spacing:-.035em; margin-top:6px; }
 .showcase-toolbar { display:flex; flex-wrap:wrap; gap:8px; }
 .profile-showcase > header button { display:flex; align-items:center; gap:7px; min-height:44px; padding:0 13px; border:1px solid var(--border-active); border-radius:12px; font-size:.75rem; }
-.profile-style-preview { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
-.profile-style-person,.profile-style-finish { min-width:0; display:flex; align-items:center; gap:20px; padding:20px 0; }
+.profile-style-preview { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.profile-style-person,.profile-style-finish { min-width:0; display:flex; align-items:center; gap:16px; padding:18px; border:1px solid var(--border-subtle); border-radius:var(--radius-lg); background:var(--surface-1); box-shadow:var(--surface-highlight); }
 .profile-style-person[data-profile-decoration]:not([data-profile-decoration='none']) { padding:20px; }
 .profile-style-person > span,.profile-style-finish > span { min-width:0; }
 .profile-style-preview strong { display:block; font-size:.9375rem; font-weight:600; overflow-wrap:anywhere; }

@@ -161,21 +161,25 @@
   line-height: 1.6;
 }
 
-/* Hangout three-column editorial strip */
+/* Hangout three-column modern Bento strip */
 .lp-hangout-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
-  margin-top: 28px;
+  gap: 18px;
+  margin-top: 32px;
 }
 
 .lp-hangout-card {
   min-width: 0;
-  padding: 24px 16px 24px 0;
-  border-top: 1px solid var(--border-subtle);
+  padding: 26px 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+  box-shadow: var(--surface-highlight), var(--shadow-card);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  transition: transform var(--duration-std) var(--ease-out), border-color 140ms var(--ease-out), box-shadow var(--duration-std) var(--ease-out);
 }
 
 .lp-hangout-card > svg { color: var(--accent-text); }
@@ -231,14 +235,14 @@
 .lp-mode-card {
   position: relative;
   min-height: 310px;
-  padding: 22px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--surface-2);
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--surface-highlight), var(--shadow-card);
   transition: transform var(--duration-std) var(--ease-out), box-shadow var(--duration-std) var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
 }
 
@@ -618,8 +622,9 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .lp-hangout-card:hover { transform: translateY(-2px); border-color: var(--border-active); box-shadow: var(--surface-highlight), var(--shadow-md); }
   .lp-loop-row:hover { background: var(--surface-soft); }
-  .lp-mode-card:hover { transform: translateY(-2px); background-color: var(--bg-card-hover); border-color: var(--border-active); box-shadow: var(--shadow-md); }
+  .lp-mode-card:hover { transform: translateY(-2px); background-color: var(--bg-card-hover); border-color: var(--border-active); box-shadow: var(--surface-highlight), var(--shadow-md); }
   .lp-mode-card.featured:hover { background-color: var(--accent-soft); }
   .lp-footer-links a:hover { color: var(--text-primary); }
 }
@@ -645,7 +650,7 @@
   .lp-hangout-section, .lp-loop-section, .lp-modes-section, .lp-pressure-section, .lp-final-section, .lp-world-strip, .lp-faq, .lp-footer { width: calc(100% - 36px); }
   .lp-hangout-section { padding: 44px 0; }
   .lp-hangout-grid { grid-template-columns: 1fr; gap: 16px; }
-  .lp-hangout-card { padding: 20px 0; }
+  .lp-hangout-card { padding: 20px; }
   .lp-loop-section, .lp-modes-section, .lp-pressure-section { padding: 52px 0; }
   .lp-section-intro, .lp-section-intro.compact, .lp-pressure-copy { grid-template-columns: 1fr; gap: 14px; }
   .lp-section-intro > p, .lp-pressure-copy > p { justify-self: start; }

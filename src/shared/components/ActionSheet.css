@@ -6,17 +6,19 @@
   width: min(520px, calc(100% - 32px));
   max-height: 88dvh;
   border: 1px solid var(--border-active);
-  border-radius: 22px;
+  border-radius: 24px;
   color: var(--text-primary);
   background: var(--surface-modal);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--surface-highlight), var(--shadow-float);
 }
 .action-sheet[open] {
   display: flex;
   flex-direction: column;
 }
 .action-sheet::backdrop {
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .action-sheet > header {
   display: flex;

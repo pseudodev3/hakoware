@@ -2,8 +2,8 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  padding: calc(108px + var(--safe-area-top)) 32px 68px;
-  background: var(--bg-dark);
+  padding: calc(112px + var(--safe-area-top)) 32px 76px;
+  background: var(--canvas-glow), var(--bg-dark);
 }
 
 .lp-hero-atmosphere {
@@ -153,11 +153,11 @@
 }
 
 .lp-contract-demo .duo-identity {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-card));
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface-card));
   border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-xl);
+  padding: 24px;
+  box-shadow: var(--surface-highlight), var(--shadow-lg);
 }
 
 .lp-contract-demo .duo-identity-people .user-avatar {
