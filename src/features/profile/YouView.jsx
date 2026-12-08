@@ -292,6 +292,16 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
 
       <section className="you-section you-secondary-section you-privacy-area" aria-label="Privacy and safety">
         <div className="you-section-heading"><div><h2>Privacy &amp; safety</h2></div></div>
+        {user.publicMask && (
+          <div className="quiet-identity-card" aria-label="Your public veil">
+            <UserAvatar person={user.publicMask} size="md" decorative />
+            <div className="quiet-identity-copy">
+              <span className="quiet-identity-label">Your public veil</span>
+              <strong>{user.publicMask.displayName}</strong>
+              <small>Outside your Circle, strangers on Open Tables, Arena, and Around Hakoware see this codename and sigil. Your real name and photo unlock only for accepted connections and Duos.</small>
+            </div>
+          </div>
+        )}
         <button className="privacy-row" type="button" onClick={toggleShameBoard} disabled={savingPrivacy} aria-pressed={appearsOnShameBoard}>
           <span className="privacy-icon">{appearsOnShameBoard ? <Eye size={18} strokeWidth={1.6} /> : <EyeOff size={18} strokeWidth={1.6} />}</span>
           <span className="privacy-copy"><strong>Appear on the Shame Board</strong><small>{appearsOnShameBoard ? 'If you become bankrupt, the Arena can show your public debt total.' : 'Your bankruptcy stays out of the public ranking.'}</small></span>

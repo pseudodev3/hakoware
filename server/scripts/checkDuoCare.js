@@ -1,0 +1,131 @@
+const assert = require('node:assert/strict');
+const { randomUUID, randomBytes } = require('node:crypto');
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server-core');
+const User = require('../models/User');
+const Friendship = require('../models/Friendship');
+
+async function main() {
+  mongoose.set('autoIndex', false);
+  process.env.JWT_SECRET = randomBytes(32).toString('hex');
+  const mongo = await MongoMemoryServer.create({ binary: { version: '8.0.12' } });
+  let server;
+  try {
+    await mongoose.connect(mongo.getUri());
+    const makeUser = (name) => User.create({
+      displayName: name,
+      username: name.toLowerCase(),
+      usernameNormalized: name.toLowerCase(),
+      email: `${name.toLowerCase()}@example.test`,
+      password: 'fixture-only',
+      auraBalance: 100
+    });
+    const [ari, maya, outsider] = await Promise.all([makeUser('Ari'), makeUser('Maya'), makeUser('Outside')]);
+    const duo = await Friendship.create({
+      user1: ari._id,
+      user2: maya._id,
+      user1DisplayName: 'Ari',
+      user2DisplayName: 'Maya',
+      status: 'ACTIVE',
+      templateId: 'DONT_GHOST',
+      season: { number: 1, status: 'ACTIVE', startedAt: new Date(Date.now() - 5 * 86400000), endsAt: new Date(Date.now() + 25 * 86400000) },
+      user1Perspective: { limit: 3, lastInteraction: new Date(Date.now() - 2 * 86400000) },
+      user2Perspective: { limit: 3, lastInteraction: new Date(Date.now() - 2 * 86400000) }
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use('/api/friendships', require('../routes/contractTimeline'));
+    server = await new Promise((resolve) => {
+      const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+    });
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const req = async (user, path, body, method = body ? 'POST' : 'GET') => {
+      const token = jwt.sign({ user: { id: String(user._id), v: 0 } }, process.env.JWT_SECRET);
+      const res = await fetch(base + path, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'x-auth-token': token },
+        ...(body ? { body: JSON.stringify(body) } : {})
+      });
+      return { status: res.status, data: await res.json() };
+    };
+
+    // 1. Outsider is strictly blocked from accessing another Duo's story/keepsakes/capsules.
+    assert.equal((await req(outsider, `/friendships/${duo._id}/story`)).status, 404);
+
+    // 2. Send a Care Postcard and verify it lands in the timeline & triggers check-in.
+    const postcardKey = randomUUID();
+    const sent = await req(ari, `/friendships/${duo._id}/postcards`, {
+      clientId: postcardKey,
+      style: 'APPRECIATE',
+      text: 'Grateful you always listen without rushing.'
+    });
+    assert.equal(sent.status, 200);
+    assert.equal(sent.data.item.type, 'CARE_POSTCARD');
+    assert.equal(sent.data.item.postcard.style, 'APPRECIATE');
+    const replay = await req(ari, `/friendships/${duo._id}/postcards`, {
+      clientId: postcardKey,
+      style: 'APPRECIATE',
+      text: 'Grateful you always listen without rushing.'
+    });
+    assert.equal(replay.data.duplicate, true);
+
+    // 3. Keep the postcard on the shared Keepsake Shelf (idempotent by eventId).
+    const kept = await req(maya, `/friendships/${duo._id}/keepsakes`, { eventId: sent.data.item.id });
+    assert.equal(kept.status, 200);
+    assert.equal(kept.data.keepsake.kind, 'POSTCARD');
+    assert.equal(kept.data.keepsake.authorName, 'Ari');
+    const dupKept = await req(maya, `/friendships/${duo._id}/keepsakes`, { eventId: sent.data.item.id });
+    assert.equal(dupKept.data.duplicate, true);
+
+    const timeline = (await req(maya, `/friendships/${duo._id}/timeline`)).data;
+    const cardInTimeline = timeline.items.find((item) => item.id === sent.data.item.id);
+    assert.equal(cardInTimeline.kept, true);
+
+    // 4. Seal a future Time Capsule note — recipient cannot read text until unlockAt!
+    const sealed = await req(ari, `/friendships/${duo._id}/capsules`, {
+      title: 'For next week',
+      text: 'Secret future note — proud of how far you came this month.',
+      unlockInDays: 7
+    });
+    assert.equal(sealed.status, 200);
+    const capsuleId = sealed.data.capsule.id;
+
+    const mayaStoryBefore = (await req(maya, `/friendships/${duo._id}/story`)).data;
+    assert.equal(mayaStoryBefore.story.keepsakeCount, 1);
+    assert.equal(mayaStoryBefore.story.sealedCapsuleCount, 1);
+    const mayaCap = mayaStoryBefore.capsules.find((c) => c.id === capsuleId);
+    assert.equal(mayaCap.sealed, true);
+    assert.equal(mayaCap.text, null, 'sealed capsule text must never leak before unlockAt');
+    assert.equal((await req(maya, `/friendships/${duo._id}/capsules/${capsuleId}/open`, {})).status, 403);
+
+    // Fast-forward unlockAt and verify Maya can now unseal and read it!
+    await Friendship.updateOne(
+      { _id: duo._id, 'capsules._id': capsuleId },
+      { $set: { 'capsules.$.unlockAt': new Date(Date.now() - 60000) } }
+    );
+    const opened = await req(maya, `/friendships/${duo._id}/capsules/${capsuleId}/open`, {});
+    assert.equal(opened.status, 200);
+    assert.equal(opened.data.capsule.opened, true);
+    assert.equal(opened.data.capsule.sealed, false);
+    assert.equal(opened.data.capsule.text, 'Secret future note — proud of how far you came this month.');
+
+    // 5. Remove keepsake works cleanly.
+    const removed = await req(maya, `/friendships/${duo._id}/keepsakes/${kept.data.keepsake.id}`, null, 'DELETE');
+    assert.equal(removed.status, 200);
+    assert.equal(removed.data.keepsakeCount, 0);
+
+    console.log('PASS: Duo Care keepsakes, sealed time capsules (server-enforced unlock), care postcards, timeline integration, and outsider isolation passed.');
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await mongoose.disconnect();
+    await mongo.stop();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

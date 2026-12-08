@@ -1,7 +1,7 @@
 .modal-root { --modal-edge-gap:24px; position:fixed; inset:0; top:var(--modal-viewport-top,0px); height:var(--modal-viewport-height,100dvh); bottom:auto; display:flex; align-items:center; justify-content:center; z-index:3000; padding:var(--modal-edge-gap); }
 .modal-backdrop { position:absolute; inset:0; background:rgba(0,0,0,.56); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
 :root[data-theme='light'] .modal-backdrop { background:rgba(46,37,23,.32); }
-.modal-content { position:relative; width:100%; max-height:min(88dvh,800px,calc(var(--modal-viewport-height,100dvh) - var(--modal-edge-gap) - var(--modal-edge-gap))); display:flex; flex-direction:column; border-radius:var(--radius-xl); background:var(--surface-modal); overflow:hidden; box-shadow:inset 0 0 0 1px var(--border-active), var(--shadow-float); }
+.modal-content { position:relative; width:100%; max-height:min(88dvh,800px,calc(var(--modal-viewport-height,100dvh) - var(--modal-edge-gap) - var(--modal-edge-gap))); display:flex; flex-direction:column; border-radius:var(--radius-xl); background:var(--surface-modal); overflow:hidden; box-shadow:var(--surface-highlight), inset 0 0 0 1px var(--border-active), var(--shadow-float); }
 .modal-header { min-height:80px; flex:0 0 auto; padding:20px 20px 12px 28px; display:flex; justify-content:space-between; align-items:center; gap:16px; background:var(--surface-modal); }
 .modal-title { min-width:0; }
 .modal-title h3 { overflow-wrap:anywhere; font-size:1.125rem; line-height:1.4; letter-spacing:-.025em; font-weight:650; color:var(--text-primary); }

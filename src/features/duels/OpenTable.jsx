@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { EyeOff } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { CardArtwork } from '../cards/CardArtwork';
 import { enterOpenTable, getOpenTable, leaveOpenTable } from '../../services/duelService';
@@ -49,7 +50,16 @@ export const OpenTable = ({ onNavigate }) => {
   };
   const waiting = data?.status === 'WAITING', ready = data?.status === 'MATCHED' && ['ACTIVE', 'INVITED'].includes(data.roundStatus);
   return <section className={`open-table ${waiting ? 'is-waiting' : ''}`} aria-label="Open table">
-    <div className="open-table-copy"><h2>{waiting ? 'Waiting for a player' : ready ? 'Your round is ready' : 'Open table'}</h2><p className="open-table-description">{waiting ? 'Keep this screen open to meet the next player. Inactive seats close automatically.' : ready ? 'Pick up the round you started at the open table.' : 'Get matched for a one-on-one round. Connect afterward if you both want.'}</p><div className="open-table-actions">{ready ? <button type="button" className="duel-primary" onClick={() => onNavigate('arena', { section: 'duels', duelId: data.duelId })}>Open your round</button> : <button type="button" className={waiting ? 'duel-text-action' : 'duel-primary'} disabled={!data || busy} onClick={() => void act(waiting)}>{busy ? waiting ? 'Leaving…' : 'Taking a seat…' : waiting ? 'Leave table' : 'Play someone new'}</button>}<span role="status">{!data ? error ? 'Table unavailable' : 'Checking the table…' : waiting ? 'Matching you…' : 'Free deck · No Aura at stake'}</span></div>{error && <div className="duel-error" role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={() => void load()}>Check table</button></div>}</div>
+    <div className="open-table-copy">
+      <span className="open-table-veil-tag"><EyeOff size={13} aria-hidden="true" /><span>Veiled play</span></span>
+      <h2>{waiting ? 'Waiting for a player' : ready ? 'Your round is ready' : 'Meet through play, not profiles'}</h2>
+      <p className="open-table-description">{waiting ? 'Keep this screen open to meet the next player. Inactive seats close automatically.' : ready ? 'Pick up the veiled round you started at the open table.' : 'Play a veiled one-on-one card round with someone new. Real names stay private unless you both choose to stay in touch.'}</p>
+      <div className="open-table-actions">
+        {ready ? <button type="button" className="duel-primary" onClick={() => onNavigate('arena', { section: 'duels', duelId: data.duelId })}>Open your round</button> : <button type="button" className={waiting ? 'duel-text-action' : 'duel-primary'} disabled={!data || busy} onClick={() => void act(waiting)}>{busy ? waiting ? 'Leaving…' : 'Taking a seat…' : waiting ? 'Leave table' : 'Play someone new'}</button>}
+        <span className="open-table-meta" role="status">{!data ? error ? 'Table unavailable' : 'Checking the table…' : waiting ? 'Matching you quietly…' : 'Free deck, no Aura at stake'}</span>
+      </div>
+      {error && <div className="duel-error" role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={() => void load()}>Check table</button></div>}
+    </div>
     <div className="open-table-art" aria-hidden="true"><CardArtwork cardId="WATCHER" size={78} /><CardArtwork cardId="ORBIT" size={90} /><CardArtwork cardId="GHOST" size={78} /></div>
   </section>;
 };

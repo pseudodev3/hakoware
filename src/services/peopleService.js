@@ -5,9 +5,13 @@ const pendingInMemory = new Map();
 
 export const people = {
   person: username => api.get(`/people/${encodeURIComponent(username)}`),
+  connection: id => api.get(`/people/connections/${encodeURIComponent(id)}`),
+  tablePeer: (code, peerId) => api.get(`/people/tables/${encodeURIComponent(code)}/peers/${encodeURIComponent(peerId)}`),
   connections: () => api.get('/people/connections'),
   chat: (id, before) => api.get(`/people/connections/${id}/messages${before ? `?before=${before}` : ''}`),
   report: (username, reason, note) => api.post(`/people/${encodeURIComponent(username)}/report`, { reason, note }),
+  reportConnection: (id, reason, note) => api.post(`/people/connections/${encodeURIComponent(id)}/report`, { reason, note }),
+  reportTablePeer: (code, peerId, reason, note) => api.post(`/people/tables/${encodeURIComponent(code)}/peers/${encodeURIComponent(peerId)}/report`, { reason, note }),
 };
 export const refreshConnections = () => {
   invalidateResource(RESOURCE_KEYS.notifications);
@@ -19,9 +23,20 @@ export const seeConnection = async connection => {
   refreshConnections();
 };
 export const connectionAction = async (userId, connection, action, values = {}) => {
-  const username = connection.partner.username;
-  const endpoint = action === 'REQUEST' ? `/people/${encodeURIComponent(username)}/connect` : action === 'BLOCK' && !connection.id ? `/people/${encodeURIComponent(username)}/block` : `/people/connections/${connection.id}/action`;
-  const storageKey = `hakoware:connection-pending:${userId}:${connection.id || username}:${action}`;
+  const username = connection.partner?.username;
+  const endpoint = action === 'REQUEST'
+    ? connection.id
+      ? `/people/connections/${encodeURIComponent(connection.id)}/connect`
+      : connection.tableCode && connection.peerId
+        ? `/people/tables/${encodeURIComponent(connection.tableCode)}/peers/${encodeURIComponent(connection.peerId)}/connect`
+        : `/people/${encodeURIComponent(username)}/connect`
+    : action === 'BLOCK' && !connection.id
+      ? connection.tableCode && connection.peerId
+        ? `/people/tables/${encodeURIComponent(connection.tableCode)}/peers/${encodeURIComponent(connection.peerId)}/block`
+        : `/people/${encodeURIComponent(username)}/block`
+      : `/people/connections/${connection.id}/action`;
+  const targetKey = connection.id || (connection.tableCode && connection.peerId ? `table:${connection.tableCode}:${connection.peerId}` : username);
+  const storageKey = `hakoware:connection-pending:${userId}:${targetKey}:${action}`;
   const intent = JSON.stringify([action, values]);
   let saved = pendingInMemory.get(storageKey);
   try { saved = JSON.parse(sessionStorage.getItem(storageKey)) || saved; } catch { /* Keep the in-memory retry when storage is full or denied. */ }

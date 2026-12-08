@@ -11,6 +11,7 @@ const { calculateDebtState } = require('../services/debtState');
 const { refundBankruptcyBountiesForTarget } = require('../services/bountyEscrow');
 const { buildAuraSummary } = require('../services/auraSummary');
 const { publicGrudgeView } = require('../services/clientViews');
+const { maskFor, knownUserIdsFor } = require('../services/quietIdentity');
 const { createNotification } = require('../services/notificationDelivery');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -74,15 +75,32 @@ router.get('/grudges/public', auth, async (req, res) => {
       String(friendship.grudge?.claimantId || ''),
       String(friendship.grudge?.victimId || '')
     ]).filter(Boolean))];
-    const participants = participantIds.length
-      ? await User.find({ _id: { $in: participantIds } }).select('_id avatar').lean()
-      : [];
+    const [participants, known] = await Promise.all([
+      participantIds.length
+        ? User.find({ _id: { $in: participantIds } }).select('_id avatar').lean()
+        : Promise.resolve([]),
+      knownUserIdsFor(req.user.id)
+    ]);
     const avatarById = new Map(participants.map((person) => [String(person._id), person.avatar || null]));
 
-    return res.json(friendships.map((friendship) => publicGrudgeView(friendship, {
-      claimantAvatar: avatarById.get(String(friendship.grudge?.claimantId || '')) || null,
-      victimAvatar: avatarById.get(String(friendship.grudge?.victimId || '')) || null
-    })));
+    return res.json(friendships.map((friendship) => {
+      const claimantId = String(friendship.grudge?.claimantId || '');
+      const victimId = String(friendship.grudge?.victimId || '');
+      const claimantRevealed = known.has(claimantId);
+      const victimRevealed = known.has(victimId);
+      const claimantMask = claimantRevealed ? null : maskFor(claimantId);
+      const victimMask = victimRevealed ? null : maskFor(victimId);
+      return publicGrudgeView(friendship, {
+        claimantName: claimantRevealed ? friendship.grudge?.claimantName : claimantMask.displayName,
+        claimantAvatar: claimantRevealed ? (avatarById.get(claimantId) || null) : null,
+        claimantMasked: !claimantRevealed,
+        claimantMaskSeed: claimantMask?.maskSeed || null,
+        victimName: victimRevealed ? friendship.grudge?.victimName : victimMask.displayName,
+        victimAvatar: victimRevealed ? (avatarById.get(victimId) || null) : null,
+        victimMasked: !victimRevealed,
+        victimMaskSeed: victimMask?.maskSeed || null
+      });
+    }));
   } catch (err) {
     console.error('Load public grudges failed:', err.message);
     return res.status(500).json({ msg: 'Could not load grudges' });

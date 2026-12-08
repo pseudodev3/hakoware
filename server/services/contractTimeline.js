@@ -11,7 +11,7 @@ const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -28,7 +28,7 @@ const actorName = (actorId, friendship, viewerId) => {
 };
 
 // This projection deliberately excludes raw event metadata and unrevealed moment answers.
-const timelineView = (event, friendship, viewerId, voice = null, moment = null) => {
+const timelineView = (event, friendship, viewerId, voice = null, moment = null, keptEventIds = null) => {
   if (!event || !TIMELINE_TYPES.includes(event.type)) return null;
   const meta = event.metadata || {};
   const actor = actorName(event.userId, friendship, viewerId);
@@ -36,6 +36,9 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null) 
   let text = '';
   switch (event.type) {
     case 'MESSAGE': text = meta.kind === 'VOICE' ? 'Voice message' : String(meta.text || ''); break;
+    case 'CARE_POSTCARD': text = String(meta.text || ''); break;
+    case 'KEEPSAKE_SAVED': text = `${actor} kept a moment on your shared shelf`; break;
+    case 'CAPSULE_SEALED': text = `${actor} sealed “${String(meta.title || 'a note')}” for later`; break;
     case 'SIGNAL_FLARE': text = `${actor} sent a Signal Flare`; break;
     case 'DUO_IDENTITY_CHANGED': text = meta.name ? `${actor} named your Duo ${meta.name}` : `${actor} refreshed your Duo’s look`; break;
     case 'CARD_TRADE_ACCEPTED': {
@@ -76,9 +79,16 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null) 
     id: id(event._id), type: event.type, mine, actorName: actor, text,
     milestone: event.type === 'DUO_LEVEL_UP' ? { level: Number(meta.level) || 1, title: String(meta.title || '') } : event.type === 'SEASON_COMPLETED' ? { season: Number(meta.season) || 1 } : null,
     xp: Number(event.xp) || 0, createdAt: event.createdAt,
-    kind: event.type === 'MESSAGE' ? (meta.kind === 'VOICE' ? 'VOICE' : 'TEXT') : null,
+    kind: event.type === 'MESSAGE' ? (meta.kind === 'VOICE' ? 'VOICE' : 'TEXT') : event.type === 'CARE_POSTCARD' ? 'POSTCARD' : null,
+    kept: Boolean(keptEventIds?.has(id(event._id))),
+    postcard: event.type === 'CARE_POSTCARD' ? {
+      style: String(meta.style || 'THINKING'),
+      label: String(meta.styleLabel || 'Thinking of you'),
+      stamp: String(meta.stamp || 'Warm note'),
+      tone: String(meta.tone || 'tangerine')
+    } : null,
     receipt: event.type === 'MESSAGE' && mine ? { status: meta.readAt ? 'READ' : 'SENT', readAt: meta.readAt || null } : null,
-    checkin: event.type === 'MESSAGE' && meta.checkin?.status ? {
+    checkin: ['MESSAGE', 'CARE_POSTCARD'].includes(event.type) && meta.checkin?.status ? {
       status: meta.checkin.status,
       xp: Number(meta.checkin.xp) || 0,
       reason: String(meta.checkin.reason || '')
@@ -106,7 +116,8 @@ const enrichEvents = async (events, friendship, viewerId) => {
   ]);
   const voiceById = new Map(voices.map((voice) => [id(voice._id), voice]));
   const momentById = new Map(moments.map((moment) => [id(moment._id), moment]));
-  return events.map((event) => timelineView(event, friendship, viewerId, voiceById.get(id(event.metadata?.voiceNoteId)), momentById.get(id(event.metadata?.momentId)))).filter(Boolean);
+  const keptEventIds = new Set((friendship.keepsakes || []).map((item) => item.eventId ? id(item.eventId) : null).filter(Boolean));
+  return events.map((event) => timelineView(event, friendship, viewerId, voiceById.get(id(event.metadata?.voiceNoteId)), momentById.get(id(event.metadata?.momentId)), keptEventIds)).filter(Boolean);
 };
 
 const checkinState = async (friendship, viewerId, source = 'TEXT') => {
@@ -226,4 +237,4 @@ const sendMessage = async (friendship, viewerId, body) => {
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   return { success: true, item: items[0], duplicate: !isNew };
 };
-module.exports = { loadTimeline, sendMessage, timelineView, normalizeMessage, TIMELINE_TYPES, checkinState };
+module.exports = { loadTimeline, sendMessage, timelineView, enrichEvents, normalizeMessage, TIMELINE_TYPES, checkinState };

@@ -36,7 +36,7 @@ export const VoiceMessage = ({ voice }) => {
     } catch { if (aliveRef.current) setError('Couldn’t play this note. Try again.'); }
     finally { if (aliveRef.current) setLoading(false); }
   };
-  return <div className="friend-voice-message"><button onClick={() => void toggle()} disabled={loading} aria-label={playing ? 'Pause voice message' : 'Play voice message'}>{playing ? <Pause size={18} /> : <Play size={18} />}</button><span><strong>{loading ? 'Loading voice…' : 'Voice message'}</strong><small>{Math.floor((voice.duration || 0) / 60)}:{String(Math.floor((voice.duration || 0) % 60)).padStart(2, '0')}</small></span>{error && <p role="status">{error}</p>}</div>;
+  return <div className={`friend-voice-message ${playing ? 'is-playing' : ''}`}><button type="button" onClick={() => void toggle()} disabled={loading} aria-label={playing ? 'Pause voice message' : 'Play voice message'}>{playing ? <Pause size={17} /> : <Play size={17} />}</button><div className="friend-voice-body"><div className="friend-voice-wave" aria-hidden="true">{[36, 72, 54, 92, 48, 84, 62, 100, 52, 78, 40, 66].map((h, i) => <i key={i} style={{ '--bar-h': `${h}%`, '--bar-d': `${i * 75}ms` }} />)}</div><span><strong>{loading ? 'Loading voice…' : 'Voice note'}</strong><small>{Math.floor((voice.duration || 0) / 60)}:{String(Math.floor((voice.duration || 0) % 60)).padStart(2, '0')}</small></span></div>{error && <p role="status">{error}</p>}</div>;
 };
 
 export const VoiceMessageComposer = ({ friendshipId, onSend, onCancel }) => {

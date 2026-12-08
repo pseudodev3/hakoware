@@ -128,7 +128,7 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
 
 
       {!['cards', 'duels'].includes(tab) && <div className="arena-meta-line" aria-label="Arena summary">
-        <span><b>{hunterProfile.rank || 'Rookie Hunter'}</b> · {hunterProfile.rep || 0} Rep</span>
+        <span><b>{hunterProfile.rank || 'Rookie Hunter'}</b> ({hunterProfile.rep || 0} Rep)</span>
         <span><b>{openTargets}</b> open target{openTargets === 1 ? '' : 's'}</span>
         <span><b>{bountyPool}</b> Aura on the board</span>
         {grudges.length > 0 && <span><b>{grudges.length}</b> grudge{grudges.length === 1 ? '' : 's'}</span>}
@@ -157,14 +157,14 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
               const bond = hunterBondFor(bounty.amount);
               const isPartner = bounty.viewerRole === 'PARTNER';
               const wantedLabel = bounty.wantedState === 'MOST_WANTED'
-                ? 'MOST WANTED'
+                ? 'Most wanted'
                 : bounty.wantedState === 'WANTED'
-                  ? 'WANTED'
+                  ? 'Wanted'
                   : null;
               const exposureLabel = wantedLabel
-                ? `${wantedLabel}${bounty.targetBankrupt ? ' · BANKRUPT' : ''}`
+                ? `${wantedLabel}${bounty.targetBankrupt ? ', Bankrupt' : ''}`
                 : bounty.targetBankrupt
-                  ? 'BANKRUPT'
+                  ? 'Bankrupt'
                   : null;
               const fundingBreakdown = bounty.chaosAmount > 0
                 ? `${bounty.chaosAmount} Chaos${bounty.partnerAmount > 0 ? ` + ${bounty.partnerAmount} Partner` : ''}`
@@ -173,7 +173,7 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
               return (
                 <article className={`arena-target-card ${proofArmed ? 'proof-armed-item' : hunting ? 'hunting-item' : ''} ${wantedLabel ? 'wanted-item' : ''}`} key={bounty._id || bounty.id}>
                   <UserAvatar
-                    person={{ displayName: bounty.targetName, avatar: bounty.targetAvatar }}
+                    person={{ displayName: bounty.targetName, avatar: bounty.targetAvatar, masked: bounty.targetMasked, maskSeed: bounty.targetMaskSeed }}
                     size="lg"
                     className="arena-target-avatar"
                     decorative
@@ -183,15 +183,16 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
                     <div className="arena-target-title">
                       <strong>{bounty.targetName}</strong>
                       <span className={`bounty-status ${proofArmed ? 'proof' : hunting ? 'hunting' : wantedLabel ? 'wanted' : 'open'}`}>
-                        {proofArmed ? 'PROOF ARMED' : hunting ? 'HUNTER ASSIGNED' : exposureLabel || 'OPEN'}
+                        {proofArmed ? 'Proof armed' : hunting ? 'Hunter assigned' : exposureLabel || 'Open'}
                       </span>
                     </div>
 
                     <p>{bounty.message || (wantedLabel ? 'Check in to escape.' : 'Public bounty is live.')}</p>
 
                     <div className="arena-target-meta">
+                      {bounty.targetMasked && <span>Veiled player</span>}
                       {fundingBreakdown && <span>{fundingBreakdown}</span>}
-                      {hunting && <span><Clock3 size={12} /> {bounty.hunterName || 'Hunter'} · {window || `${meta.huntWindowHours || 12}h window`}</span>}
+                      {hunting && <span><Clock3 size={12} /> {bounty.hunterName || 'Hunter'} ({window || `${meta.huntWindowHours || 12}h window`})</span>}
                     </div>
                   </div>
 
@@ -205,7 +206,7 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
                     {bounty.status === 'ACTIVE' && !isTarget && !isSender && !isPartner ? (
                       <button className="arena-target-cta danger" onClick={() => hunt(bounty)} aria-label={`Hunt ${bounty.targetName} for ${bounty.amount} Aura`}>
                         <Sword size={15} strokeWidth={1.8} />
-                        <span>Hunt · {bond}</span>
+                        <span>Hunt ({bond})</span>
                       </button>
                     ) : isHunter && bounty.status === 'HUNTING' ? (
                       <button className="arena-target-cta" onClick={() => setPressureBounty(bounty)}>
@@ -231,19 +232,19 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
         </section>
       ) : tab === 'grudges' ? (
         <section className="arena-panel">
-          <div className="arena-panel-head"><div><Flame size={18} strokeWidth={1.8} /><strong>Public grudges</strong></div><span className="arena-privacy-note">Claims are public until settled or expired</span></div>
+          <div className="arena-panel-head"><div><Flame size={18} strokeWidth={1.8} /><strong>Public grudges</strong></div><span className="arena-privacy-note">Strangers stay veiled until you connect</span></div>
           <div className="arena-list">
             {loading ? <div className="arena-empty">Loading beef…</div> : grudges.length === 0 ? <div className="arena-empty">No public Grudges.</div> : grudges.map((grudge) => (
-              <article className="arena-grudge-card" key={`${grudge.claimantName}:${grudge.victimName}:${grudge.createdAt}`}>
+              <article className="arena-grudge-card" key={`${grudge.friendshipId || grudge.claimantName}:${grudge.createdAt}`}>
                 <div className="arena-grudge-avatars" aria-hidden="true">
                   <UserAvatar
-                    person={{ displayName: grudge.victimName, avatar: grudge.victimAvatar }}
+                    person={{ displayName: grudge.victimName, avatar: grudge.victimAvatar, masked: grudge.victimMasked, maskSeed: grudge.victimMaskSeed }}
                     size="lg"
                     className="arena-grudge-avatar victim"
                     decorative
                   />
                   <UserAvatar
-                    person={{ displayName: grudge.claimantName, avatar: grudge.claimantAvatar }}
+                    person={{ displayName: grudge.claimantName, avatar: grudge.claimantAvatar, masked: grudge.claimantMasked, maskSeed: grudge.claimantMaskSeed }}
                     size="sm"
                     className="arena-grudge-avatar claimant"
                     decorative
@@ -253,10 +254,10 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
                 <div className="arena-grudge-main">
                   <div className="arena-target-title">
                     <strong>{grudge.victimName}</strong>
-                    <span className="bounty-status proof">GRUDGE</span>
+                    <span className="bounty-status proof">Grudge</span>
                   </div>
                   <p><b>{grudge.claimantName}</b> took {grudge.originalClaimAmount} Aura.</p>
-                  <span><Clock3 size={12} /> {grudgeTimeLeft(grudge.expiresAt)} · revenge if {grudge.claimantName} goes bankrupt</span>
+                  <span><Clock3 size={12} /> {grudgeTimeLeft(grudge.expiresAt)} — revenge if {grudge.claimantName} goes bankrupt</span>
                 </div>
 
                 <div className="arena-grudge-amount">
@@ -270,13 +271,13 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
         </section>
       ) : (
         <section className="arena-panel">
-          <div className="arena-panel-head"><div><Target size={18} strokeWidth={1.8} /><strong>Most overdue</strong></div><span className="arena-privacy-note">Top 50 · Opt-out respected</span></div>
+          <div className="arena-panel-head"><div><Target size={18} strokeWidth={1.8} /><strong>Most overdue</strong></div><span className="arena-privacy-note">Top 50, strangers veiled by default</span></div>
           <div className="arena-list shame-list-new">
             {loading ? <div className="arena-empty">Loading board…</div> : shame.length === 0 ? <div className="arena-empty">Nobody is bankrupt right now.</div> : shame.map((person, index) => (
-              <article className="shame-item-new" key={person.username || `${person.displayName}:${index}`}>
+              <article className="shame-item-new" key={person._id || person.username || `${person.displayName}:${index}`}>
                 <span className="shame-rank">{String(index + 1).padStart(2, '0')}</span>
                 <UserAvatar person={person} size="sm" className="bounty-avatar user-avatar-round" decorative />
-                <div className="bounty-copy"><strong>{person.displayName}</strong><span>{person.username ? `@${person.username}` : 'Hakoware player'}</span></div>
+                <div className="bounty-copy"><strong>{person.displayName}</strong><span>{person.masked ? 'Veiled player' : (person.username ? `@${person.username}` : 'Hakoware player')}</span></div>
                 <strong className="shame-debt">{person.totalDebt} debt</strong>
               </article>
             ))}

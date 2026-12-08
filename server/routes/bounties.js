@@ -19,6 +19,7 @@ const { bountyArenaView } = require('../services/clientViews');
 const { createNotification } = require('../services/notificationDelivery');
 const { sendRouteError } = require('../services/httpError');
 const { MAX_BOUNTY, partnerEscrowAmount, wantedStateFor } = require('../services/wantedBounty');
+const { maskFor, knownUserIdsFor } = require('../services/quietIdentity');
 
 const HOUR = 60 * 60 * 1000;
 const BOUNTY_COOLDOWN_HOURS = 24;
@@ -295,7 +296,7 @@ router.get('/active', auth, async (req, res) => {
 
     const friendshipIds = [...new Set(bounties.map((bounty) => String(bounty.friendshipId)).filter(Boolean))];
     const targetIds = [...new Set(bounties.map((bounty) => String(bounty.targetId)).filter(Boolean))];
-    const [friendships, targets] = await Promise.all([
+    const [friendships, targets, known] = await Promise.all([
       friendshipIds.length
         ? Friendship.find({ _id: { $in: friendshipIds } })
           .select('user1 user2 user1Perspective user2Perspective')
@@ -303,7 +304,8 @@ router.get('/active', auth, async (req, res) => {
         : Promise.resolve([]),
       targetIds.length
         ? User.find({ _id: { $in: targetIds } }).select('_id avatar').lean()
-        : Promise.resolve([])
+        : Promise.resolve([]),
+      knownUserIdsFor(req.user.id)
     ]);
     const friendshipById = new Map(friendships.map((friendship) => [String(friendship._id), friendship]));
     const targetAvatarById = new Map(targets.map((target) => [String(target._id), target.avatar || null]));
@@ -319,9 +321,20 @@ router.get('/active', auth, async (req, res) => {
         targetBankrupt = Boolean(calculateDebtState(perspective)?.isBankrupt);
         viewerIsPartner = String(partnerId) === String(req.user.id);
       }
+      const targetId = String(bounty.targetId || '');
+      const hunterId = String(bounty.hunterId || '');
+      const targetRevealed = known.has(targetId);
+      const hunterRevealed = !hunterId || known.has(hunterId);
+      const targetMask = targetRevealed ? null : maskFor(targetId);
+      const hunterMask = hunterRevealed ? null : maskFor(hunterId);
       return bountyArenaView({
         ...bounty,
-        targetAvatar: targetAvatarById.get(String(bounty.targetId)) || null,
+        targetName: targetRevealed ? bounty.targetName : targetMask.displayName,
+        targetAvatar: targetRevealed ? (targetAvatarById.get(targetId) || null) : null,
+        targetMasked: !targetRevealed,
+        targetMaskSeed: targetMask?.maskSeed || null,
+        hunterName: hunterId ? (hunterRevealed ? bounty.hunterName : hunterMask.displayName) : null,
+        hunterMasked: Boolean(hunterId && !hunterRevealed),
         targetBankrupt,
         viewerIsPartner
       }, req.user.id);
@@ -350,6 +363,8 @@ router.get('/contract/:friendshipId', auth, async (req, res) => {
       status: { $in: ['ACTIVE', 'HUNTING', 'PRESSURE_SENT'] }
     }).sort({ createdAt: -1 });
     if (!bounty) return res.json(null);
+    const known = bounty.hunterId ? await knownUserIdsFor(req.user.id) : null;
+    const hunterRevealed = !bounty.hunterId || known.has(String(bounty.hunterId));
     return res.json({
       _id: bounty._id,
       amount: bounty.amount,
@@ -358,7 +373,8 @@ router.get('/contract/:friendshipId', auth, async (req, res) => {
       partnerAmount: partnerEscrowAmount(bounty),
       wantedState: Number(bounty.chaosAmount) > 0 ? wantedStateFor(bounty.wantedUntil) : null,
       status: bounty.status,
-      hunterName: bounty.hunterName || null
+      hunterName: bounty.hunterId ? (hunterRevealed ? (bounty.hunterName || null) : maskFor(bounty.hunterId).displayName) : null,
+      hunterMasked: Boolean(bounty.hunterId && !hunterRevealed)
     });
   } catch (err) {
     console.error('Load contract bounty failed:', err.message);
@@ -450,11 +466,16 @@ router.post('/:id/hunt', auth, async (req, res) => {
       return res.status(409).json({ msg: 'Another hunter already picked up this bounty' });
     }
 
+    const targetKnown = await knownUserIdsFor(bounty.targetId);
+    const hunterPublicName = targetKnown.has(String(hunter._id)) ? hunter.displayName : maskFor(hunter._id).displayName;
+    const hunterKnown = await knownUserIdsFor(hunter._id);
+    const targetLabelForHunter = hunterKnown.has(String(bounty.targetId)) ? bounty.targetName : maskFor(bounty.targetId).displayName;
+
     await AuraTransaction.create({
       userId: hunter._id,
       amount: -bond,
       type: 'HUNTER_BOND',
-      description: `Hunter Bond on ${bounty.targetName}`,
+      description: `Hunter Bond on ${targetLabelForHunter}`,
       metadata: { bountyId: bounty._id, friendshipId: bounty.friendshipId }
     });
     await recordEvent(bounty.friendshipId, 'BOUNTY_HUNTING', {
@@ -467,7 +488,7 @@ router.post('/:id/hunt', auth, async (req, res) => {
       fromUserId: hunter._id,
       type: 'BOUNTY_HUNTING',
       title: 'Hunter assigned',
-      message: `${hunter.displayName} picked up your bounty. They have ${HUNT_WINDOW_HOURS} hours to prove they got you back.`,
+      message: `${hunterPublicName} picked up your bounty. They have ${HUNT_WINDOW_HOURS} hours to prove they got you back.`,
       friendshipId: bounty.friendshipId
     });
 
@@ -503,11 +524,13 @@ router.post('/:id/pressure', auth, async (req, res) => {
       userId: req.user.id,
       metadata: { bountyId: bounty._id, moveId: move.id, targetId: bounty.targetId, huntExpiresAt: bounty.huntExpiresAt }
     });
+    const targetKnownForPressure = await knownUserIdsFor(bounty.targetId);
+    const pressureHunterLabel = targetKnownForPressure.has(String(req.user.id)) ? bounty.hunterName : maskFor(req.user.id).displayName;
     await createNotification({
       toUserId: bounty.targetId,
       fromUserId: req.user.id,
       type: 'BOUNTY_PRESSURE',
-      title: `${bounty.hunterName} sent pressure`,
+      title: `${pressureHunterLabel} sent pressure`,
       message: `${move.message} If they actually got you here, credit them when you check in.`,
       friendshipId: bounty.friendshipId
     });

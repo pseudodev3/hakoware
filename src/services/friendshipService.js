@@ -113,3 +113,36 @@ export const markContractTimelineRead = async (friendshipId, eventIds) => {
   invalidateResource(RESOURCE_KEYS.bootstrap);
   window.dispatchEvent(new Event('hakoware-notifications-read'));
 };
+
+export const getDuoStory = (friendshipId) => api.get(`/friendships/${friendshipId}/story`);
+
+export const saveDuoKeepsake = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/keepsakes`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const removeDuoKeepsake = async (friendshipId, keepsakeId) => {
+  const result = await api.delete(`/friendships/${friendshipId}/keepsakes/${keepsakeId}`);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const sealDuoCapsule = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/capsules`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const openDuoCapsule = async (friendshipId, capsuleId) => {
+  const result = await api.post(`/friendships/${friendshipId}/capsules/${capsuleId}/open`, {});
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const sendCarePostcard = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/postcards`, payload);
+  invalidateContractBounty(friendshipId);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
