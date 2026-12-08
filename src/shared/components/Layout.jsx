@@ -66,11 +66,14 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
+              data-nav={item.id}
               className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
               onClick={() => onTabChange(item.id)}
               aria-current={activeTab === item.id ? 'page' : undefined}
             >
-              <item.icon size={19} strokeWidth={1.8} />
+              <span className="nav-icon-badge" aria-hidden="true">
+                <item.icon size={18} strokeWidth={2} />
+              </span>
               <span>{item.label}<small>{item.description}</small></span>
 
               {item.id === 'contracts' && pendingInvitations.length > 0 && <b className="nav-count">{pendingInvitations.length}</b>}
@@ -134,6 +137,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
         {NAV_ITEMS.map((item) => (
           <button
             key={item.id}
+            data-nav={item.id}
             className={`mobile-nav-item ${activeTab === item.id ? 'active' : ''}`}
             onClick={() => onTabChange(item.id)}
             aria-current={activeTab === item.id ? 'page' : undefined}

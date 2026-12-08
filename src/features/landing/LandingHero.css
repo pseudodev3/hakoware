@@ -46,11 +46,11 @@
 
 .lp-hero h1 {
   font-family: var(--font-display);
-  font-variation-settings: 'SOFT' 40, 'opsz' 96;
+  font-variation-settings: 'opsz' 96;
   font-size: clamp(3rem, 5.4vw, 4.95rem);
-  font-weight: 560;
-  line-height: 1.03;
-  letter-spacing: -.03em;
+  font-weight: 760;
+  line-height: 1.01;
+  letter-spacing: -.035em;
 }
 
 .lp-hero h1 > span {
