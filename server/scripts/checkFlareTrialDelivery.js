@@ -51,8 +51,12 @@ async function run() {
     await Promise.all([reconcileWorldActivity(), reconcileWorldActivity()]);
     const outsider = await request(2, '/world-activity');
     assert.equal(outsider.status, 200); assert.equal(outsider.data.events.length, 2); assert.equal(outsider.data.unreadCount, 2);
-    assert.ok(outsider.data.events.every(event => event.type === 'SIGNAL_FLARE' && event.actor.username === 'ari'));
+    assert.ok(outsider.data.events.every(event => event.type === 'SIGNAL_FLARE' && event.actor.masked === true && event.actor.username === null && Boolean(event.actor.displayName)));
     assert.equal(JSON.stringify(outsider.data).includes('Maya'), false);
+    assert.equal(JSON.stringify(outsider.data).includes('"ari"'), false);
+    const partnerFeed = await request(1, '/world-activity');
+    assert.equal(partnerFeed.status, 200);
+    assert.ok(partnerFeed.data.events.every(event => event.type === 'SIGNAL_FLARE' && event.actor.username === 'ari' && event.actor.masked === false));
     assert.equal(await Notification.countDocuments({ toUserId: users[1]._id, type: 'SIGNAL_FLARE' }), 2);
     assert.equal(await Notification.countDocuments({ toUserId: users[2]._id }), 0, 'other accounts see the shared board, without private recipient details');
     await request(2, '/world-activity/read', { eventIds: outsider.data.events.map(event => event.id) });
