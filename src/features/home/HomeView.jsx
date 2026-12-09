@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Clock3, LockOpen, UserPlus } from 'lucide-react';
+import { Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../shared/components/Button';
 import { respondToInvitation } from '../../services/friendshipService';
 import { FriendCard } from '../friendship/components/FriendCard';
 import { HomePlay } from './HomePlay';
 import { NextMove } from './NextMove';
+import { InstallAppBanner } from '../../shared/components/InstallAppBanner';
 import { getBankruptPartner, getContractSides } from '../friendship/contractState';
 import './HomeView.css';
 import { HomeReunion } from './HomeReunion';
@@ -195,7 +196,15 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
   const readySealedDuos = sorted.filter((item) => (item.story?.readyCapsuleCount || 0) > 0);
   return (
     <div className="home-view circle-first-home crew-home">
-      <div className="home-return-heading"><h1>Good to see you, {user.displayName || user.username}.</h1><p>{hot.length ? 'Your people are waiting.' : hasNewUpdates ? 'Pick up where you left off.' : 'Keep a little time for your people.'}</p></div>
+      <div className="home-top-bar">
+        <div className="home-return-heading"><h1>Good to see you, {user.displayName || user.username}.</h1><p>{hot.length ? 'Your people are waiting.' : hasNewUpdates ? 'Pick up where you left off.' : 'Keep a little time for your people.'}</p></div>
+        <div className="home-quick-actions" role="group" aria-label="Quick actions">
+          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>Invite to table</span></button>
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>Table ({friendships.length}/8)</span></button>
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('arena', { section: 'duels' })}><Swords size={14} aria-hidden="true" /><span>Card table</span></button>
+        </div>
+      </div>
+      <InstallAppBanner />
       {readySealedDuos.length > 0 && (() => {
         const firstReady = readySealedDuos[0];
         const { partner } = getContractSides(firstReady, userId);

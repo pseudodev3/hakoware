@@ -166,3 +166,15 @@ export const pinWeeklyReflection = async (friendshipId) => {
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };
+
+export const sendDuoGift = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/gifts`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  invalidateResource(RESOURCE_KEYS.aura);
+  return result;
+};
+
+export const leaveCoffeeOnTable = async (friendshipId) => {
+  const result = await api.post(`/friendships/${friendshipId}/coffee`, {});
+  return result;
+};

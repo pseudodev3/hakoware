@@ -106,6 +106,21 @@ const WeeklyReflectionSchema = new mongoose.Schema({
   pinned: { type: Boolean, default: false }
 }, { _id: false });
 
+const DuoGiftSchema = new mongoose.Schema({
+  giftId: { type: String, required: true, maxlength: 32 },
+  senderId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  senderName: { type: String, required: true, maxlength: 80 },
+  label: { type: String, required: true, maxlength: 64 },
+  cost: { type: Number, default: 0, min: 0 },
+  note: { type: String, default: '', maxlength: 160 },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const CoffeeStateSchema = new mongoose.Schema({
+  user1At: { type: Date, default: null },
+  user2At: { type: Date, default: null }
+}, { _id: false });
+
 const FriendshipSchema = new mongoose.Schema({
   user1: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   user2: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -129,6 +144,8 @@ const FriendshipSchema = new mongoose.Schema({
   capsules: { type: [CapsuleSchema], default: [] },
   moods: { type: MoodsSchema, default: () => ({}) },
   weeklyReflection: { type: WeeklyReflectionSchema, default: () => ({}) },
+  duoGifts: { type: [DuoGiftSchema], default: [] },
+  lastCoffeeBy: { type: CoffeeStateSchema, default: () => ({}) },
   user1Perspective: { type: PerspectiveSchema, default: () => ({}) },
   user2Perspective: { type: PerspectiveSchema, default: () => ({}) }
 }, { timestamps: true });

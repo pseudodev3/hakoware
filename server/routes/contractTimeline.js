@@ -7,7 +7,7 @@ const ContractEvent = require('../models/ContractEvent');
 const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage } = require('../services/contractTimeline');
-const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection } = require('../services/duoCare');
+const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
 const { sendRouteError } = require('../services/httpError');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const messageLimiter = createRateLimiter({ name: 'contract-message', windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip, message: 'Give your friend a moment. Try again shortly.' });
@@ -81,5 +81,13 @@ router.post('/:id/reflection', auth, messageLimiter, activeParticipant, async (r
 router.post('/:id/reflection/pin', auth, activeParticipant, async (req, res) => {
   try { return res.json(await pinWeeklyReflection(req.friendship, req.user.id)); }
   catch (error) { return sendRouteError(res, error, 'Could not pin this reflection'); }
+});
+router.post('/:id/gifts', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await sendDuoGift(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not send this Duo gift'); }
+});
+router.post('/:id/coffee', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await leaveCoffee(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not leave a coffee'); }
 });
 module.exports = router;

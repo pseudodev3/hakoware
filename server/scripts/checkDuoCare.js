@@ -160,7 +160,23 @@ async function main() {
     assert.equal(pinned.data.weeklyReflection.pinned, true);
     assert.equal((await req(ari, `/friendships/${duo._id}/story`)).data.story.keepsakeCount, 1);
 
-    console.log('PASS: Duo Care keepsakes, sealed time capsules, care postcards, warm reactions, mood coaster, weekly unlock-together reflection, and outsider isolation passed.');
+    // 9. Aura -> Duo Gift (atomic Aura spend + Duo XP + insufficient balance rejection).
+    await User.updateOne({ _id: ari._id }, { $set: { auraBalance: 40 } });
+    const tooExpensive = await req(ari, `/friendships/${duo._id}/gifts`, { giftId: 'ESPRESSO_BOOTH' });
+    assert.equal(tooExpensive.status, 400);
+    const gifted = await req(ari, `/friendships/${duo._id}/gifts`, { giftId: 'MATCHA_DROP', note: 'For getting through Monday!' });
+    assert.equal(gifted.status, 200);
+    assert.equal(gifted.data.auraBalance, 15);
+    assert.equal(gifted.data.item.type, 'DUO_GIFT');
+
+    // 10. Leave a Coffee warm knock + 6h cooldown protection.
+    const coffee1 = await req(maya, `/friendships/${duo._id}/coffee`, {});
+    assert.equal(coffee1.status, 200);
+    assert.equal(coffee1.data.item.type, 'COFFEE_LEFT');
+    const coffee2 = await req(maya, `/friendships/${duo._id}/coffee`, {});
+    assert.equal(coffee2.status, 429);
+
+    console.log('PASS: Duo Care keepsakes, sealed capsules, postcards, warm reactions, mood coaster, weekly reflection, Aura Duo gifts, Leave a Coffee, and outsider isolation passed.');
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     await mongoose.disconnect();

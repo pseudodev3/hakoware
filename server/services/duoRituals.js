@@ -12,6 +12,13 @@ const MOOD_OPTIONS = Object.freeze([
   { id: 'UP_FOR_COFFEE', label: 'Up to chat', emoji: '🌿', tone: 'matcha' }
 ]);
 
+const DUO_GIFTS = Object.freeze([
+  { id: 'MATCHA_DROP', label: 'Matcha & Pastry Drop', description: 'Drop a warm cafe treat straight into your chat.', cost: 25, xp: 15, tone: 'matcha' },
+  { id: 'GOLD_WAX_SEAL', label: 'Gold Wax Seal', description: 'Stamp a collector seal onto your shared shelf.', cost: 35, xp: 20, tone: 'honey' },
+  { id: 'POLAROID_PACK', label: 'Polaroid Stamp Pack', description: 'Celebrate your friendship story together.', cost: 40, xp: 25, tone: 'berry' },
+  { id: 'ESPRESSO_BOOTH', label: 'Candlelit Booth Treat', description: 'Treat your Duo to an evening booth moment.', cost: 50, xp: 30, tone: 'tangerine' }
+]);
+
 const WEEKLY_PROMPTS = Object.freeze([
   'Highlight of your week in one line?',
   'What’s one small thing you’re quietly grateful for right now?',
@@ -100,6 +107,7 @@ const serializeWeeklyReflection = (friendship, viewerId, now = new Date()) => {
 module.exports = {
   REACTION_EMOJIS,
   MOOD_OPTIONS,
+  DUO_GIFTS,
   WEEKLY_PROMPTS,
   isoWeekKey,
   weeklyPromptFor,

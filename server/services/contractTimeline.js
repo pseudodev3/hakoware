@@ -12,7 +12,7 @@ const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -41,6 +41,8 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     case 'KEEPSAKE_SAVED': text = `${actor} kept a moment on your shared shelf`; break;
     case 'CAPSULE_SEALED': text = `${actor} sealed “${String(meta.title || 'a note')}” for later`; break;
     case 'WEEKLY_REFLECTION_UNLOCKED': text = 'This week’s reflection unlocked — both answers are open'; break;
+    case 'DUO_GIFT': text = `${actor} gifted ${String(meta.label || 'a Duo treat')}${meta.note ? ` — “${meta.note}”` : ''}`; break;
+    case 'COFFEE_LEFT': text = `${actor} left a warm coffee on the table — no reply needed`; break;
     case 'SIGNAL_FLARE': text = `${actor} sent a Signal Flare`; break;
     case 'DUO_IDENTITY_CHANGED': text = meta.name ? `${actor} named your Duo ${meta.name}` : `${actor} refreshed your Duo’s look`; break;
     case 'CARD_TRADE_ACCEPTED': {
@@ -89,6 +91,13 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
       label: String(meta.styleLabel || 'Thinking of you'),
       stamp: String(meta.stamp || 'Warm note'),
       tone: String(meta.tone || 'tangerine')
+    } : null,
+    gift: event.type === 'DUO_GIFT' ? {
+      id: String(meta.giftId || ''),
+      label: String(meta.label || 'Duo treat'),
+      tone: String(meta.tone || 'tangerine'),
+      note: String(meta.note || ''),
+      cost: Number(meta.cost) || 0
     } : null,
     receipt: event.type === 'MESSAGE' && mine ? { status: meta.readAt ? 'READ' : 'SENT', readAt: meta.readAt || null } : null,
     checkin: ['MESSAGE', 'CARE_POSTCARD'].includes(event.type) && meta.checkin?.status ? {

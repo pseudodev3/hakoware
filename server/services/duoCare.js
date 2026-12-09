@@ -1,12 +1,15 @@
 const mongoose = require('mongoose');
+const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
 const { checkinState, enrichEvents } = require('./contractTimeline');
 const { performContractCheckin } = require('./contractCheckin');
+const { sendWarmRitualEmail } = require('./emailService');
 const {
   REACTION_EMOJIS,
   MOOD_OPTIONS,
+  DUO_GIFTS,
   isoWeekKey,
   weeklyPromptFor,
   serializeReactions,
@@ -16,6 +19,8 @@ const {
 
 const MAX_KEEPSAKES = 40;
 const MAX_CAPSULES = 12;
+const MAX_GIFTS = 30;
+const COFFEE_COOLDOWN_MS = 6 * 3600000;
 const DAY_MS = 86400000;
 
 const POSTCARD_STYLES = Object.freeze([
@@ -46,6 +51,16 @@ const actorLabel = (friendship, viewerId) => (
 const partnerIdFor = (friendship, viewerId) => (
   id(friendship.user1) === id(viewerId) ? friendship.user2 : friendship.user1
 );
+
+const maybeSendWarmEmail = async (recipientId, payload) => {
+  try {
+    const user = await User.findById(recipientId).select('email displayName notificationPreferences').lean();
+    if (!user?.email || user.notificationPreferences?.email === false) return;
+    await sendWarmRitualEmail(user.email, user.displayName, payload);
+  } catch {
+    // Email delivery is best-effort and must never block Duo rituals.
+  }
+};
 
 const serializeKeepsake = (item, viewerId) => ({
   id: id(item._id),
@@ -105,6 +120,16 @@ const getStory = async (friendship, viewerId) => {
     },
     keepsakes,
     capsules,
+    gifts: (fresh.duoGifts || []).slice().reverse().map((g) => ({
+      id: id(g._id),
+      giftId: g.giftId,
+      senderName: id(g.senderId) === id(viewerId) ? 'You' : g.senderName,
+      label: g.label,
+      cost: g.cost,
+      note: g.note || '',
+      createdAt: g.createdAt
+    })),
+    giftCatalog: DUO_GIFTS,
     moods: serializeMoods(fresh, viewerId, now),
     weeklyReflection: serializeWeeklyReflection(fresh, viewerId, now),
     prompts: CARE_PROMPTS,
@@ -323,6 +348,14 @@ const sendPostcard = async (friendship, viewerId, body = {}) => {
     message: `${style.label}: ${text.slice(0, 110)}`
   }).catch(() => {});
 
+  void maybeSendWarmEmail(recipientId, {
+    eyebrow: 'Care postcard',
+    title: `${sender} sent you a postcard`,
+    message: `${style.label} — “${text.slice(0, 180)}”`,
+    actionLabel: 'Read postcard',
+    path: `/circle/${id(friendship._id)}`
+  });
+
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   return { success: true, duplicate: false, item: items[0] };
 };
@@ -434,6 +467,14 @@ const answerWeeklyReflection = async (friendship, viewerId, body = {}) => {
       title: 'Weekly reflection unlocked',
       message: `${sender} answered this week’s prompt — both answers are open now.`
     }).catch(() => {});
+
+    void maybeSendWarmEmail(recipientId, {
+      eyebrow: 'Weekly reflection',
+      title: `Your weekly reflection with ${sender} unlocked`,
+      message: `Both of you answered “${prompt}”. Open your Duo booth to read them side-by-side.`,
+      actionLabel: 'Read both answers',
+      path: `/circle/${id(fresh._id)}`
+    });
   }
 
   return {
@@ -479,11 +520,130 @@ const pinWeeklyReflection = async (friendship, viewerId) => {
   };
 };
 
+const sendDuoGift = async (friendship, viewerId, body = {}) => {
+  const giftId = String(body.giftId || '').trim().toUpperCase();
+  const gift = DUO_GIFTS.find((item) => item.id === giftId);
+  if (!gift) fail(400, 'Choose a valid Duo gift.');
+  const note = typeof body.note === 'string' ? body.note.trim().slice(0, 160) : '';
+
+  const debited = await User.findOneAndUpdate(
+    { _id: viewerId, auraBalance: { $gte: gift.cost } },
+    { $inc: { auraBalance: -gift.cost } },
+    { returnDocument: 'after' }
+  ).select('auraBalance').lean();
+  if (!debited) fail(400, `You need ${gift.cost} Aura for ${gift.label}.`);
+
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) {
+    await User.updateOne({ _id: viewerId }, { $inc: { auraBalance: gift.cost } }).catch(() => {});
+    fail(404, 'Contract not found');
+  }
+
+  const now = new Date();
+  const senderName = actorLabel(fresh, viewerId);
+  if ((fresh.duoGifts || []).length >= MAX_GIFTS) {
+    fresh.duoGifts.shift();
+  }
+  fresh.duoGifts.push({
+    giftId: gift.id,
+    senderId: viewerId,
+    senderName,
+    label: gift.label,
+    cost: gift.cost,
+    note,
+    createdAt: now
+  });
+  fresh.duoXP = (Number(fresh.duoXP) || 0) + gift.xp;
+  await fresh.save();
+
+  const event = await ContractEvent.create({
+    friendshipId: fresh._id,
+    userId: viewerId,
+    type: 'DUO_GIFT',
+    xp: gift.xp,
+    metadata: { giftId: gift.id, label: gift.label, tone: gift.tone, cost: gift.cost, note }
+  });
+
+  const recipientId = partnerIdFor(fresh, viewerId);
+  await Notification.create({
+    toUserId: recipientId,
+    fromUserId: viewerId,
+    friendshipId: fresh._id,
+    contractEventId: event._id,
+    type: 'CONTRACT_MESSAGE',
+    title: `${senderName} gifted your Duo`,
+    message: `${gift.label}${note ? ` — “${note}”` : ''} (+${gift.xp} Duo XP)`
+  }).catch(() => {});
+
+  void maybeSendWarmEmail(recipientId, {
+    eyebrow: 'Duo gift',
+    title: `${senderName} treated your Duo to ${gift.label}`,
+    message: note ? `They added: “${note}” (+${gift.xp} Duo XP together).` : `You both earned +${gift.xp} Duo XP together.`,
+    actionLabel: 'Open your Duo',
+    path: `/circle/${id(fresh._id)}`
+  });
+
+  const items = await enrichEvents([event.toObject()], fresh, viewerId);
+  return {
+    success: true,
+    item: items[0],
+    gift: { id: gift.id, label: gift.label, cost: gift.cost, xp: gift.xp, tone: gift.tone, note },
+    auraBalance: debited.auraBalance,
+    duoXP: fresh.duoXP
+  };
+};
+
+const leaveCoffee = async (friendship, viewerId) => {
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  const now = new Date();
+  const isUser1 = id(fresh.user1) === id(viewerId);
+  const lastAt = isUser1 ? fresh.lastCoffeeBy?.user1At : fresh.lastCoffeeBy?.user2At;
+  if (lastAt && now.getTime() - new Date(lastAt).getTime() < COFFEE_COOLDOWN_MS) {
+    fail(429, 'You already left a coffee recently — give it a few hours.');
+  }
+  if (!fresh.lastCoffeeBy) fresh.lastCoffeeBy = {};
+  if (isUser1) fresh.lastCoffeeBy.user1At = now;
+  else fresh.lastCoffeeBy.user2At = now;
+  await fresh.save();
+
+  const senderName = actorLabel(fresh, viewerId);
+  const event = await ContractEvent.create({
+    friendshipId: fresh._id,
+    userId: viewerId,
+    type: 'COFFEE_LEFT',
+    metadata: { note: 'No reply needed — just thinking of you.' }
+  });
+
+  const recipientId = partnerIdFor(fresh, viewerId);
+  await Notification.create({
+    toUserId: recipientId,
+    fromUserId: viewerId,
+    friendshipId: fresh._id,
+    contractEventId: event._id,
+    type: 'CONTRACT_MESSAGE',
+    title: `${senderName} left a coffee on your table`,
+    message: 'No reply needed — just thinking of you.'
+  }).catch(() => {});
+
+  void maybeSendWarmEmail(recipientId, {
+    eyebrow: 'Warm knock',
+    title: `${senderName} left a warm coffee on your table`,
+    message: 'No pressure to reply right now — they just wanted you to know you’re on their mind.',
+    actionLabel: 'Visit your table',
+    path: `/circle/${id(fresh._id)}`
+  });
+
+  const items = await enrichEvents([event.toObject()], fresh, viewerId);
+  return { success: true, item: items[0] };
+};
+
 module.exports = {
   POSTCARD_STYLES,
   CARE_PROMPTS,
   REACTION_EMOJIS,
   MOOD_OPTIONS,
+  DUO_GIFTS,
   getStory,
   saveKeepsake,
   removeKeepsake,
@@ -493,5 +653,7 @@ module.exports = {
   toggleMessageReaction,
   setDuoMood,
   answerWeeklyReflection,
-  pinWeeklyReflection
+  pinWeeklyReflection,
+  sendDuoGift,
+  leaveCoffee
 };
