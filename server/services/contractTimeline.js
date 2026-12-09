@@ -44,7 +44,13 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     case 'WEEKLY_REFLECTION_UNLOCKED': text = 'This week’s reflection unlocked — both answers are open'; break;
     case 'DUO_GIFT': text = `${actor} gifted ${String(meta.label || 'a Duo treat')}${meta.note ? ` — “${meta.note}”` : ''}`; break;
     case 'COFFEE_LEFT': text = `${actor} left a warm coffee on the table — no reply needed`; break;
-    case 'MINIGAME_COMPLETED': text = `${String(meta.label || 'Mini-game')} finished — ${Number(meta.score) || 0}% in sync`; break;
+    case 'MINIGAME_COMPLETED':
+      text = meta.outcome === 'DRAW'
+        ? `${String(meta.label || 'Quick game')} ended in a draw`
+        : meta.outcome === 'WIN'
+          ? `${actor} won ${String(meta.label || 'a quick game')}${meta.scoreSummary ? ` (${meta.scoreSummary})` : ''}`
+          : `${String(meta.label || 'Mini-game')} finished`;
+      break;
     case 'SIGNAL_FLARE': text = `${actor} sent a Signal Flare`; break;
     case 'DUO_IDENTITY_CHANGED': text = meta.name ? `${actor} named your Duo ${meta.name}` : `${actor} refreshed your Duo’s look`; break;
     case 'CARD_TRADE_ACCEPTED': {

@@ -60,7 +60,7 @@ export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, 
     }
   };
 
-  if (!hub) return null;
+  if (!hub || !Array.isArray(hub.perks)) return null;
   const activePerk = hub.perks.find((item) => item.id === hub.equippedCharm);
 
   return (

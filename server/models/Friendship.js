@@ -123,14 +123,21 @@ const CoffeeStateSchema = new mongoose.Schema({
 
 const DuoMiniGameSchema = new mongoose.Schema({
   roundId: { type: String, default: '' },
-  kind: { type: String, enum: ['THIS_OR_THAT', 'SAME_PAGE', null], default: null },
-  promptIndex: { type: Number, default: 0 },
+  kind: { type: String, enum: ['CONNECT_FOUR', 'TIC_TAC_TOE', 'RPS', null], default: null },
   startedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-  user1Answers: { type: [mongoose.Schema.Types.Mixed], default: [] },
-  user2Answers: { type: [mongoose.Schema.Types.Mixed], default: [] },
-  user1DoneAt: { type: Date, default: null },
-  user2DoneAt: { type: Date, default: null },
-  score: { type: Number, default: null },
+  turn: { type: Number, default: 1 },
+  board: { type: [Number], default: [] },
+  p1Trail: { type: [Number], default: [] },
+  p2Trail: { type: [Number], default: [] },
+  lastMove: { type: Number, default: null },
+  winLine: { type: [Number], default: [] },
+  rpsRound: { type: Number, default: 1 },
+  p1Wins: { type: Number, default: 0 },
+  p2Wins: { type: Number, default: 0 },
+  p1Choice: { type: String, default: null },
+  p2Choice: { type: String, default: null },
+  rpsHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  winner: { type: String, enum: ['P1', 'P2', 'DRAW', null], default: null },
   completedAt: { type: Date, default: null },
   createdAt: { type: Date, default: null }
 }, { _id: false });
