@@ -5,6 +5,7 @@ import { respondToInvitation } from '../../services/friendshipService';
 import { FriendCard } from '../friendship/components/FriendCard';
 import { HomePlay } from './HomePlay';
 import { NextMove } from './NextMove';
+import { DailyCoasterHub } from '../cards/DailyCoasterHub';
 import { InstallAppBanner } from '../../shared/components/InstallAppBanner';
 import { getBankruptPartner, getContractSides } from '../friendship/contractState';
 import './HomeView.css';
@@ -285,6 +286,7 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
 
         <aside className="home-side">
           <NextMove friendships={sorted} userId={userId} socialContracts={socialContracts} handledContractId={sorted[0]?._id || sorted[0]?.id} onOpenFriend={onOpenFriend} onAction={onAction} />
+          <DailyCoasterHub compact showToast={showToast} />
           <HomePlay user={user} onNavigate={onNavigate} />
         </aside>
       </div>

@@ -33,8 +33,13 @@
 .shop-pack h3 { font-size:1.5rem; letter-spacing:-.04em; font-weight:600; margin-top:8px; }
 .shop-pack > p { font-size:.8125rem; color:var(--text-secondary); line-height:1.6; margin-top:8px; }
 .shop-pack-includes { display:block; font-size:.6875rem; color:var(--text-muted); line-height:1.6; margin-top:11px; }
-.shop-pack-price { color:var(--text-primary)!important; font-size:1.125rem!important; font-weight:600; }
-.shop-pack-price small { font-size:.625rem; font-weight:400; color:var(--text-muted); margin-left:6px; }
+.shop-pack-price { display:inline-flex; align-items:center; gap:5px; color:var(--aura-gold)!important; font-size:1.0625rem!important; font-weight:700; font-variant-numeric:tabular-nums; margin-top:10px; }
+.shop-pack-price small { font-size:.75rem; font-weight:500; color:var(--text-muted); margin-left:4px; }
+.shop-aura-unlock-box { display:flex; flex-direction:column; gap:10px; padding:18px 20px; border-radius:16px; border:1px solid var(--border-active); background:var(--surface-card); box-shadow:0 2px 0 var(--control-lip); margin-bottom:20px; }
+.shop-aura-unlock-meta { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.shop-aura-unlock-meta > span { font-size:.8125rem; font-weight:600; color:var(--text-secondary); }
+.shop-aura-unlock-meta > strong { display:inline-flex; align-items:center; gap:5px; font-size:1.125rem; font-weight:750; color:var(--aura-gold); font-variant-numeric:tabular-nums; }
+.shop-aura-unlock-box > small { font-size:.75rem; color:var(--text-muted); font-variant-numeric:tabular-nums; }
 .shop-pack-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; border-top:1px solid var(--border-subtle); padding-top:10px; margin-top:16px; }
 .shop-pack-actions > button:first-child { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--text-primary); font-size:.75rem; }
 .shop-save { display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px; color:var(--text-secondary); font-size:.75rem; }

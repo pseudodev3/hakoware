@@ -178,3 +178,14 @@ export const leaveCoffeeOnTable = async (friendshipId) => {
   const result = await api.post(`/friendships/${friendshipId}/coffee`, {});
   return result;
 };
+
+export const startDuoMiniGame = async (friendshipId, kind) => (
+  api.post(`/friendships/${friendshipId}/minigame/start`, { kind })
+);
+
+export const submitDuoMiniGame = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/minigame/submit`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  invalidateResource(RESOURCE_KEYS.aura);
+  return result;
+};

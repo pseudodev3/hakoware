@@ -19,6 +19,14 @@ import { GroupLobby } from './GroupLobby';
 import { GroupTableSpace } from './GroupTableSpace';
 import { PlayRewards, RoundReward } from './PlayRewards';
 import './Duels.css';
+import '../cards/CozyGames.css';
+
+const TABLE_BANTER = [
+  { emoji: '👀', label: 'Watching closely…' },
+  { emoji: '😬', label: 'Sweating a little.' },
+  { emoji: '🔥', label: 'Bold play!' },
+  { emoji: '💀', label: 'Oh no…' }
+];
 
 const time = value => value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
 const stateCopy = room => room.status === 'INVITED' ? room.invitedByMe ? 'Invitation sent' : 'Invited you' : room.status === 'ACTIVE' ? room.myTurn ? 'Your turn' : 'Their turn' : room.status === 'FINISHED' ? room.winner === 'YOU' ? 'You won' : room.winner === 'PARTNER' ? 'They won' : 'A draw' : { DECLINED: 'Invitation declined', CANCELLED: 'Invitation cancelled', ABANDONED: 'Round ended', EXPIRED: 'Round expired' }[room.status] || 'Start a round';
@@ -41,6 +49,7 @@ const FriendDuelSpace = ({ focusDuelId, onNavigate }) => {
   const [data, setData] = useState(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false), [selected, setSelected] = useState(null), [guess, setGuess] = useState(''), [target, setTarget] = useState('');
   const [synced, setSynced] = useState(false);
+  const [banter, setBanter] = useState(null);
   const [rules, setRules] = useState(false), [leaving, setLeaving] = useState(false);
   const alive = useRef(false), sequence = useRef(0), busyRef = useRef(false), acknowledged = useRef(''), title = useRef(null), context = useRef(''), root = useRef(null), controls = useRef(null);
   const soundView = useRef(null);
@@ -156,10 +165,44 @@ const FriendDuelSpace = ({ focusDuelId, onNavigate }) => {
     {active && <>
       {data.moves.length > 0 && <div className={`duel-last-move ${data.moves.at(-1).blocked ? 'is-blocked' : ''}`} key={`${data.matchId}:${data.moves.at(-1).turn}`}><CardArtwork cardId={data.moves.at(-1).cardId} size={36} /><div><p>{moveCopy(data.moves.at(-1), cards, partner)}</p><AuraMoment moment={data.auraMoments?.find(moment => moment.turn === data.moves.at(-1).turn)} /></div></div>}
       <div className="duel-table">
+        {data.cards?.length > 0 && (() => {
+          const seen = {};
+          for (const move of data.moves || []) {
+            if (move.cardId) seen[move.cardId] = (seen[move.cardId] || 0) + 1;
+            if (move.discardedCardId) seen[move.discardedCardId] = (seen[move.discardedCardId] || 0) + 1;
+          }
+          for (const held of data.hand || []) {
+            seen[held] = (seen[held] || 0) + 1;
+          }
+          return (
+            <div className="duel-deck-tracker" aria-label="Unseen cards remaining in deck or opponent hand">
+              <span className="duel-deck-tracker-label">Still unseen (deck + their hand)</span>
+              {data.cards.map((entry) => {
+                const left = Math.max(0, Number(entry.copies || 0) - (seen[entry.id] || 0));
+                return (
+                  <span key={entry.id} className={`duel-deck-chip ${left === 0 ? 'is-empty' : ''}`}>
+                    <span>{entry.name}</span>
+                    <b>{left}/{entry.copies}</b>
+                  </span>
+                );
+              })}
+            </div>
+          );
+        })()}
         <div className="duel-opponent-hand"><PlayingCardBack backId={data.partner.cardBack} size={68} /><p>{partner}<small>{data.protected.partner ? <><Shield size={12} />Protected by Ghost</> : 'One card kept secret'}</small></p></div>
         {data.peek && <aside className={`duel-peek ${data.peek.stale ? 'is-stale' : ''}`}><Eye size={15} aria-hidden="true" /><div><strong>You saw {cards[data.peek.cardId]?.name}</strong><small>Turn {data.peek.turn} · {data.peek.stale ? 'Their hand may have changed since.' : 'A memory, not a live view of their hand.'}</small></div></aside>}
         <div className="duel-hand-label"><span>{data.myTurn ? 'Choose a card to play' : 'Your hidden card'}</span>{data.protected.you && <small><Shield size={12} />Protected by Ghost</small>}</div>
         <div key={`${data.matchId}:${data.turn}:${data.myTurn}`} className="duel-hand" role="group" aria-label="Your duel hand">{data.hand.map((value, index) => <button type="button" key={`${value}-${index}`} className={`duel-hand-card ${selected === index ? 'is-selected' : selected !== null ? 'is-kept' : ''}`} aria-pressed={selected === index} aria-label={`Play ${cards[value].name}, rank ${cards[value].rank}`} disabled={!data.myTurn || !canAct} onClick={() => { setSelected(index); setGuess(''); setTarget(''); }}><span className="duel-card-label"><small>{selected === null ? 'Your hand' : selected === index ? 'Playing' : 'Keeping'}</small><b>{cards[value].rank}</b></span><CardArtwork cardId={value} size={112} /><strong>{cards[value].name}</strong></button>)}</div>
+        <div className="duel-banter-bar">
+          <div className="duel-banter-chips" role="group" aria-label="Table reactions">
+            {TABLE_BANTER.map((item) => (
+              <button type="button" key={item.emoji} aria-label={item.label} title={item.label} onClick={() => setBanter(`${item.emoji} ${item.label}`)}>
+                {item.emoji}
+              </button>
+            ))}
+          </div>
+          <span className="duel-banter-echo" role="status">{banter || 'Plays earn Aura toward themes & Duo gifts'}</span>
+        </div>
       </div>
       {data.myTurn && <div ref={controls} className="duel-move-controls">
         {card ? <><div className="duel-chosen-effect"><strong>{card.name}</strong><p>{card.effect}</p></div>

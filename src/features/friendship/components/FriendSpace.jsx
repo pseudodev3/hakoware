@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Check, CheckCheck, ChevronDown, Coffee, Gift, Heart, LoaderCircle, Lock, LockOpen, Mail, MessageCircle, Mic, Palette, RefreshCw, ScrollText, Send, Smile, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Check, CheckCheck, ChevronDown, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, LockOpen, Mail, MessageCircle, Mic, Palette, RefreshCw, ScrollText, Send, Smile, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { answerWeeklyReflection, getContractTimeline, leaveCoffeeOnTable, markContractTimelineRead, pinWeeklyReflection, reactToContractMessage, saveDuoKeepsake, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
@@ -9,6 +9,7 @@ import { ContractDetails } from './ContractDetails';
 import { DuoStoryDrawer } from './DuoStoryDrawer';
 import { CarePostcardSheet } from './CarePostcardSheet';
 import { DuoGiftSheet } from './DuoGiftSheet';
+import { DuoMiniGameCard } from './DuoMiniGameCard';
 import { canCheckin, friendSummary, getContractSides } from '../contractState';
 import { VoiceMessage, VoiceMessageComposer } from './VoiceMessage';
 import './FriendSpace.css';
@@ -26,7 +27,7 @@ const dateLabel = (value) => {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
 };
 const messageTypes = new Set(['MESSAGE', 'CHECKIN_REPLY']);
-const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT']);
+const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'MINIGAME_COMPLETED']);
 const messagesTogether = (first, second) => {
   if (!first || !second || !messageTypes.has(first.type) || !messageTypes.has(second.type) || first.mine !== second.mine) return false;
   const earlier = new Date(first.createdAt), later = new Date(second.createdAt);
@@ -76,9 +77,10 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [moodBusy, setMoodBusy] = useState(false);
   const [reflectionOpen, setReflectionOpen] = useState(false);
+  const [miniGameOpen, setMiniGameOpen] = useState(false);
   const [reflectionDraft, setReflectionDraft] = useState('');
   const [reflectionBusy, setReflectionBusy] = useState(false);
-  const [room, setRoom] = useState({ items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, weeklyReflection: null });
+  const [room, setRoom] = useState({ items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, weeklyReflection: null, miniGame: null });
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
@@ -580,26 +582,43 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               <span>{room.moods?.mine ? `You: ${room.moods.mine.label}` : 'Mood coaster'}</span>
             </button>
           </div>
-          {room.weeklyReflection && (
+          <div className="friend-mood-group">
+            {room.weeklyReflection && (
+              <button
+                type="button"
+                className={`friend-reflection-toggle ${room.weeklyReflection.unlocked ? 'is-unlocked' : room.weeklyReflection.partnerAnswered && !room.weeklyReflection.myAnswer ? 'is-waiting-you' : ''}`}
+                aria-expanded={reflectionOpen}
+                onClick={() => { setMoodPickerOpen(false); setMiniGameOpen(false); setReflectionOpen((v) => !v); }}
+              >
+                {room.weeklyReflection.unlocked ? <LockOpen size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
+                <span>
+                  {room.weeklyReflection.unlocked
+                    ? 'Weekly reflection open'
+                    : room.weeklyReflection.myAnswer
+                      ? `Waiting on ${(partner?.displayName || 'them').trim().split(/\s+/)[0]}`
+                      : room.weeklyReflection.partnerAnswered
+                        ? `${(partner?.displayName || 'Friend').trim().split(/\s+/)[0]} answered — unlock`
+                        : 'Weekly prompt'}
+                </span>
+                <ChevronDown size={13} className={reflectionOpen ? 'is-rotated' : ''} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
-              className={`friend-reflection-toggle ${room.weeklyReflection.unlocked ? 'is-unlocked' : room.weeklyReflection.partnerAnswered && !room.weeklyReflection.myAnswer ? 'is-waiting-you' : ''}`}
-              aria-expanded={reflectionOpen}
-              onClick={() => { setMoodPickerOpen(false); setReflectionOpen((v) => !v); }}
+              className={`friend-reflection-toggle ${room.miniGame?.unlocked ? 'is-unlocked' : room.miniGame?.partnerDone && !room.miniGame?.myDone ? 'is-waiting-you' : ''}`}
+              aria-expanded={miniGameOpen}
+              onClick={() => { setMoodPickerOpen(false); setReflectionOpen(false); setMiniGameOpen((v) => !v); }}
             >
-              {room.weeklyReflection.unlocked ? <LockOpen size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
+              <Gamepad2 size={13} aria-hidden="true" />
               <span>
-                {room.weeklyReflection.unlocked
-                  ? 'Weekly reflection open'
-                  : room.weeklyReflection.myAnswer
-                    ? `Waiting on ${(partner?.displayName || 'them').trim().split(/\s+/)[0]}`
-                    : room.weeklyReflection.partnerAnswered
-                      ? `${(partner?.displayName || 'Friend').trim().split(/\s+/)[0]} answered — unlock`
-                      : 'Weekly prompt'}
+                {room.miniGame?.unlocked
+                  ? `${room.miniGame.score}% sync`
+                  : room.miniGame?.partnerDone && !room.miniGame?.myDone
+                    ? 'Your turn (1-tap)'
+                    : 'Quick game'}
               </span>
-              <ChevronDown size={13} className={reflectionOpen ? 'is-rotated' : ''} aria-hidden="true" />
             </button>
-          )}
+          </div>
         </div>
         {moodPickerOpen && (
           <div className="friend-mood-picker" role="group" aria-label="Choose your mood coaster">
@@ -621,6 +640,21 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               </button>
             )}
           </div>
+        )}
+        {miniGameOpen && (
+          <DuoMiniGameCard
+            friendshipId={id}
+            partnerName={partner?.displayName || 'your friend'}
+            miniGame={room.miniGame}
+            onClose={() => setMiniGameOpen(false)}
+            onUpdated={(nextGame, rewards) => {
+              setRoom((previous) => ({ ...previous, miniGame: nextGame }));
+              if (rewards) {
+                void load();
+                void callbacks.current.onRefresh?.();
+              }
+            }}
+          />
         )}
         {reflectionOpen && room.weeklyReflection && (
           <div className="friend-reflection-card">

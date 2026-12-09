@@ -38,7 +38,8 @@
     "check:chat-links": "node scripts/checkChatLinks.js",
     "check:arena-polish": "node scripts/checkArenaPolish.js",
     "check:quiet-identity": "node scripts/checkQuietIdentity.js",
-    "check:duo-care": "node scripts/checkDuoCare.js"
+    "check:duo-care": "node scripts/checkDuoCare.js",
+    "check:cozy-games": "node scripts/checkCozyGames.js"
   },
   "engines": {
     "node": ">=20"

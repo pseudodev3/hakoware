@@ -121,6 +121,20 @@ const CoffeeStateSchema = new mongoose.Schema({
   user2At: { type: Date, default: null }
 }, { _id: false });
 
+const DuoMiniGameSchema = new mongoose.Schema({
+  roundId: { type: String, default: '' },
+  kind: { type: String, enum: ['THIS_OR_THAT', 'SAME_PAGE', null], default: null },
+  promptIndex: { type: Number, default: 0 },
+  startedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  user1Answers: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  user2Answers: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  user1DoneAt: { type: Date, default: null },
+  user2DoneAt: { type: Date, default: null },
+  score: { type: Number, default: null },
+  completedAt: { type: Date, default: null },
+  createdAt: { type: Date, default: null }
+}, { _id: false });
+
 const FriendshipSchema = new mongoose.Schema({
   user1: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   user2: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -146,6 +160,7 @@ const FriendshipSchema = new mongoose.Schema({
   weeklyReflection: { type: WeeklyReflectionSchema, default: () => ({}) },
   duoGifts: { type: [DuoGiftSchema], default: [] },
   lastCoffeeBy: { type: CoffeeStateSchema, default: () => ({}) },
+  miniGame: { type: DuoMiniGameSchema, default: () => ({}) },
   user1Perspective: { type: PerspectiveSchema, default: () => ({}) },
   user2Perspective: { type: PerspectiveSchema, default: () => ({}) }
 }, { timestamps: true });

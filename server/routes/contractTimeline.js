@@ -8,6 +8,7 @@ const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage } = require('../services/contractTimeline');
 const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
+const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
 const { sendRouteError } = require('../services/httpError');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const messageLimiter = createRateLimiter({ name: 'contract-message', windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip, message: 'Give your friend a moment. Try again shortly.' });
@@ -89,5 +90,13 @@ router.post('/:id/gifts', auth, messageLimiter, activeParticipant, async (req, r
 router.post('/:id/coffee', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await leaveCoffee(req.friendship, req.user.id)); }
   catch (error) { return sendRouteError(res, error, 'Could not leave a coffee'); }
+});
+router.post('/:id/minigame/start', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await startDuoMiniGame(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not start this mini-game'); }
+});
+router.post('/:id/minigame/submit', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await submitDuoMiniGame(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not save your picks'); }
 });
 module.exports = router;

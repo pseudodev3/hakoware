@@ -21,3 +21,8 @@ export const respondToCardOffer = async (id, action) =>
   changed(await api.post(`/cards/trades/${id}/respond`, { action }));
 export const activateCollectionCard = async (cardId, targetFriendshipId) =>
   changed(await api.post('/aura/use-card', { cardId, targetFriendshipId }));
+export const getPlayHub = () => api.get('/cards/play-hub');
+export const equipCollectibleCharm = async (cardId) =>
+  changed(await api.post('/cards/charm', { cardId }));
+export const flipDailyCoaster = async (slot) =>
+  changed(await api.post('/cards/coaster/flip', { slot }));

@@ -1,0 +1,91 @@
+/* Flat, Zero-Gradient Cozy Games: Daily Coaster Flip, Collectible Charms, 1-Tap Duo Mini-Games & Duel Intel */
+.coaster-hub { display:flex; flex-direction:column; gap:20px; }
+.coaster-section,.charm-section { display:flex; flex-direction:column; gap:12px; }
+.coaster-hub:not(.is-compact) .coaster-section,.coaster-hub:not(.is-compact) .charm-section { padding:22px 24px; border-radius:var(--radius-xl); border:1px solid var(--border-subtle); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
+.coaster-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.coaster-head h3 { display:inline-flex; align-items:center; gap:7px; font-family:var(--font-display); font-size:1.05rem; font-weight:720; letter-spacing:-.02em; }
+.coaster-head p { margin-top:3px; font-size:.8125rem; color:var(--text-muted); line-height:1.45; }
+.coaster-ready-pill { padding:3px 9px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-size:.6875rem; font-weight:700; white-space:nowrap; }
+.coaster-count-pill { padding:3px 9px; border-radius:999px; background:var(--surface-soft-strong); color:var(--text-secondary); font-size:.75rem; font-weight:660; font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+.coaster-trio { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.coaster-tile { display:flex; flex-direction:column; align-items:center; gap:5px; padding:14px 8px; border-radius:16px; border:1px solid var(--border-active); background:var(--surface-1); box-shadow:0 3px 0 var(--control-lip); text-align:center; transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), box-shadow 120ms var(--ease-out); }
+.coaster-tile:active { transform:translateY(2px) scale(.97); box-shadow:none; }
+.coaster-mark { width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:var(--accent-soft); color:var(--accent-text); }
+.coaster-tile strong { font-size:.75rem; font-weight:700; color:var(--text-primary); }
+.coaster-tile small { font-size:.6875rem; color:var(--text-muted); }
+
+.coaster-reward-card { padding:14px 16px; border-radius:14px; border:1px solid color-mix(in srgb,var(--aura-gold) 42%,var(--border-subtle)); background:color-mix(in srgb,var(--aura-gold-soft) 50%,var(--surface-card)); display:flex; flex-direction:column; gap:6px; }
+.coaster-reward-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.coaster-reward-top strong { font-size:.875rem; font-weight:720; color:var(--text-primary); }
+.coaster-reward-top span { display:inline-flex; align-items:center; gap:4px; font-size:.75rem; font-weight:700; color:var(--aura-gold); font-variant-numeric:tabular-nums; }
+.coaster-reward-perk { font-size:.8125rem; color:var(--text-secondary); }
+.coaster-reward-card small { font-size:.75rem; color:var(--text-muted); font-style:italic; }
+
+.charm-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.charm-card { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; border:1px solid var(--border-subtle); background:var(--surface-1); text-align:left; transition:border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.charm-card.is-locked { opacity:.52; }
+.charm-card.is-owned:active { transform:scale(.98); }
+.charm-card.is-equipped { border-color:var(--accent-text); background:var(--surface-card); box-shadow:0 2px 0 var(--control-lip); }
+.charm-card-copy { min-width:0; flex:1; }
+.charm-card-copy strong { display:flex; align-items:center; gap:6px; font-size:.8125rem; font-weight:700; color:var(--text-primary); }
+.charm-active-tag { display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; background:var(--aura-green-glow); color:var(--aura-green); font-size:.6875rem; font-weight:700; }
+.charm-card-copy small { display:block; margin-top:2px; font-size:.75rem; color:var(--text-muted); line-height:1.35; }
+
+/* 1-Tap Duo Mini-Games Card */
+.duo-minigame-card { padding:16px 18px; border-radius:18px; border:1px solid color-mix(in srgb,var(--accent) 36%,var(--border-subtle)); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:12px; }
+.duo-minigame-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.duo-minigame-kicker { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-size:.75rem; font-weight:700; }
+.duo-minigame-head-actions { display:inline-flex; align-items:center; gap:4px; }
+.duo-minigame-head-actions button { min-height:30px; padding:0 8px; display:inline-flex; align-items:center; gap:5px; border-radius:9px; font-size:.75rem; font-weight:620; color:var(--text-muted); }
+.duo-minigame-picker > p,.duo-minigame-sub { font-size:.875rem; font-weight:620; color:var(--text-primary); line-height:1.45; }
+.duo-minigame-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+.duo-minigame-choices > button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:12px 14px; border-radius:14px; border:1px solid var(--border-subtle); background:var(--surface-1); text-align:left; box-shadow:0 2px 0 var(--control-lip); transition:border-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.duo-minigame-choices > button:active { transform:translateY(1px) scale(.98); box-shadow:none; }
+.duo-minigame-choices svg { color:var(--accent-text); }
+.duo-minigame-choices strong { font-size:.875rem; font-weight:700; color:var(--text-primary); }
+.duo-minigame-choices small { font-size:.75rem; color:var(--text-muted); line-height:1.35; }
+
+.duo-tot-play,.duo-sp-play,.duo-minigame-result { display:flex; flex-direction:column; gap:10px; align-items:flex-start; }
+.duo-tot-list { width:100%; display:flex; flex-direction:column; gap:6px; }
+.duo-tot-pair { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.duo-tot-pair > button { min-height:38px; padding:6px 10px; border-radius:11px; border:1px solid var(--border-subtle); background:var(--surface-1); color:var(--text-secondary); font-size:.8125rem; font-weight:620; transition:border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.duo-tot-pair > button:active { transform:scale(.97); }
+.duo-tot-pair > button[aria-pressed='true'] { border-color:var(--accent-text); background:var(--accent-soft); color:var(--accent-text); font-weight:700; }
+
+.duo-minigame-score-row { width:100%; display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+.duo-minigame-score-row strong { font-family:var(--font-display); font-size:1.4rem; font-weight:760; color:var(--aura-green); font-variant-numeric:tabular-nums; }
+.duo-minigame-score-row span { font-size:.75rem; font-weight:680; color:var(--aura-gold); }
+.duo-tot-results { width:100%; display:flex; flex-direction:column; gap:6px; }
+.duo-tot-res-row { display:flex; justify-content:space-between; gap:10px; padding:8px 12px; border-radius:11px; border:1px solid var(--border-subtle); background:var(--surface-1); font-size:.8125rem; color:var(--text-secondary); }
+.duo-tot-res-row.is-match { border-color:color-mix(in srgb,var(--aura-green) 38%,var(--border-subtle)); background:color-mix(in srgb,var(--aura-green-glow) 45%,var(--surface-1)); }
+.duo-tot-res-row b { color:var(--text-primary); }
+
+.duo-sync-slider { width:100%; accent-color:var(--accent); cursor:pointer; }
+.duo-sync-labels { width:100%; display:flex; justify-content:space-between; font-size:.75rem; font-weight:600; color:var(--text-muted); }
+.duo-sync-bar-wrap { width:100%; display:flex; flex-direction:column; gap:8px; padding-top:24px; }
+.duo-sync-track { position:relative; height:10px; border-radius:999px; background:var(--surface-inset); border:1px solid var(--border-subtle); }
+.duo-sync-pin { position:absolute; top:-24px; transform:translateX(-50%); padding:2px 8px; border-radius:999px; font-size:.6875rem; font-weight:700; white-space:nowrap; }
+.duo-sync-pin.is-mine { background:var(--accent); color:var(--accent-ink); }
+.duo-sync-pin.is-partner { background:var(--aura-green); color:var(--bg-dark); top:14px; }
+.duo-minigame-waiting { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:12px; background:var(--surface-1); color:var(--text-secondary); font-size:.8125rem; }
+
+/* Card Duel Deck Deduction Tracker & Table Banter Chips */
+.duel-deck-tracker { display:flex; flex-wrap:wrap; gap:6px; padding:10px 12px; border-radius:14px; border:1px solid var(--border-subtle); background:var(--surface-1); margin-bottom:14px; }
+.duel-deck-tracker-label { width:100%; font-size:.6875rem; font-weight:700; color:var(--text-muted); margin-bottom:2px; }
+.duel-deck-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; border:1px solid var(--border-subtle); background:var(--surface-card); font-size:.75rem; font-weight:620; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+.duel-deck-chip b { color:var(--text-primary); }
+.duel-deck-chip.is-empty { opacity:.42; text-decoration:line-through; }
+
+.duel-banter-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid var(--border-subtle); }
+.duel-banter-chips { display:inline-flex; align-items:center; gap:6px; }
+.duel-banter-chips > button { width:38px; height:38px; display:grid; place-items:center; border-radius:12px; border:1px solid var(--border-subtle); background:var(--surface-1); font-size:1.1rem; box-shadow:0 2px 0 var(--control-lip); transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out); }
+.duel-banter-chips > button:active { transform:translateY(1px) scale(.94); box-shadow:none; }
+.duel-banter-echo { font-size:.75rem; font-weight:640; color:var(--accent-text); }
+
+@media(hover:hover) and (pointer:fine) {
+  .coaster-tile:hover,.duo-minigame-choices > button:hover,.charm-card.is-owned:hover,.duel-banter-chips > button:hover { border-color:var(--accent-text); }
+}
+@media(max-width:700px) {
+  .charm-grid,.duo-minigame-choices { grid-template-columns:1fr; }
+}
