@@ -1,6 +1,6 @@
 /* One-of-One Duo Story, Keepsake Shelf, Sealed Notes & Care Postcards */
 .duo-story-panel { display:flex; flex-direction:column; gap:24px; max-width:760px; margin:0 auto; }
-.duo-story-hero { padding:26px 28px; border:1px solid color-mix(in srgb,var(--accent) 26%,var(--border-subtle)); border-radius:var(--radius-xl); background:radial-gradient(460px 240px at 95% 10%, color-mix(in srgb,var(--accent) 14%,transparent), transparent 68%), radial-gradient(320px 200px at 5% 100%, color-mix(in srgb,var(--aura-green) 10%,transparent), transparent 68%), var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
+.duo-story-hero { padding:26px 28px; border:1px solid color-mix(in srgb,var(--accent) 28%,var(--border-subtle)); border-radius:var(--radius-xl); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
 .duo-story-kicker { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-size:.75rem; font-weight:660; }
 .duo-story-hero h2 { margin-top:12px; font-family:var(--font-display); font-size:clamp(1.6rem,3.6vw,2.15rem); font-weight:740; letter-spacing:-.03em; line-height:1.1; }
 .duo-story-hero > p { margin-top:10px; font-size:.875rem; line-height:1.65; color:var(--text-secondary); max-width:52ch; }
@@ -54,10 +54,10 @@
 
 /* Inline Care Postcard in FriendSpace timeline */
 .friend-postcard { position:relative; width:min(100%, 408px); padding:18px 20px; border-radius:20px; border:1px solid var(--border-active); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:10px; }
-.friend-postcard.tone-tangerine { border-color:color-mix(in srgb,var(--accent) 40%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--accent-soft), transparent 72%), var(--surface-card); }
-.friend-postcard.tone-matcha { border-color:color-mix(in srgb,var(--aura-green) 40%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--aura-green-glow), transparent 72%), var(--surface-card); }
-.friend-postcard.tone-berry { border-color:color-mix(in srgb,var(--play-violet) 40%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--play-violet-soft), transparent 72%), var(--surface-card); }
-.friend-postcard.tone-honey { border-color:color-mix(in srgb,var(--aura-gold) 44%,var(--border-subtle)); background:radial-gradient(260px 140px at 100% 0%, var(--aura-gold-soft), transparent 72%), var(--surface-card); }
+.friend-postcard.tone-tangerine { border-color:color-mix(in srgb,var(--accent) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--accent-soft) 24%,var(--surface-card)); }
+.friend-postcard.tone-matcha { border-color:color-mix(in srgb,var(--aura-green) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--aura-green-glow) 24%,var(--surface-card)); }
+.friend-postcard.tone-berry { border-color:color-mix(in srgb,var(--play-violet) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--play-violet-soft) 24%,var(--surface-card)); }
+.friend-postcard.tone-honey { border-color:color-mix(in srgb,var(--aura-gold) 48%,var(--border-subtle)); background:color-mix(in srgb,var(--aura-gold-soft) 28%,var(--surface-card)); }
 .friend-postcard::after { content:''; position:absolute; top:12px; right:14px; width:28px; height:28px; border-radius:8px; border:1.5px dashed color-mix(in srgb,var(--accent-text) 34%,transparent); pointer-events:none; opacity:.75; }
 .friend-postcard.tone-matcha::after { border-color:color-mix(in srgb,var(--aura-green) 38%,transparent); }
 .friend-postcard.tone-berry::after { border-color:color-mix(in srgb,var(--play-violet) 38%,transparent); }
@@ -88,10 +88,10 @@
 .postcard-style-chip.tone-honey[aria-pressed='true'] { border-color:var(--aura-gold); background:var(--aura-gold-soft); color:var(--aura-gold); }
 
 .postcard-preview { padding:18px; border-radius:20px; border:1px solid var(--border-active); background:var(--surface-card); display:flex; flex-direction:column; gap:12px; }
-.postcard-preview.tone-tangerine { border-color:color-mix(in srgb,var(--accent) 42%,var(--border-subtle)); background:radial-gradient(280px 140px at 100% 0%, var(--accent-soft), transparent 72%), var(--surface-card); }
-.postcard-preview.tone-matcha { border-color:color-mix(in srgb,var(--aura-green) 42%,var(--border-subtle)); background:radial-gradient(280px 140px at 100% 0%, var(--aura-green-glow), transparent 72%), var(--surface-card); }
-.postcard-preview.tone-berry { border-color:color-mix(in srgb,var(--play-violet) 42%,var(--border-subtle)); background:radial-gradient(280px 140px at 100% 0%, var(--play-violet-soft), transparent 72%), var(--surface-card); }
-.postcard-preview.tone-honey { border-color:color-mix(in srgb,var(--aura-gold) 44%,var(--border-subtle)); background:radial-gradient(280px 140px at 100% 0%, var(--aura-gold-soft), transparent 72%), var(--surface-card); }
+.postcard-preview.tone-tangerine { border-color:color-mix(in srgb,var(--accent) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--accent-soft) 24%,var(--surface-card)); }
+.postcard-preview.tone-matcha { border-color:color-mix(in srgb,var(--aura-green) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--aura-green-glow) 24%,var(--surface-card)); }
+.postcard-preview.tone-berry { border-color:color-mix(in srgb,var(--play-violet) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--play-violet-soft) 24%,var(--surface-card)); }
+.postcard-preview.tone-honey { border-color:color-mix(in srgb,var(--aura-gold) 48%,var(--border-subtle)); background:color-mix(in srgb,var(--aura-gold-soft) 28%,var(--surface-card)); }
 .postcard-preview-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .postcard-stamp { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:.75rem; font-weight:660; background:var(--surface-soft-strong); color:var(--text-primary); }
 .postcard-preview-top small { font-size:.75rem; color:var(--text-muted); }
@@ -104,7 +104,7 @@
 .postcard-prompts-list button { text-align:left; padding:8px 12px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--surface-1); color:var(--text-secondary); font-size:.75rem; line-height:1.4; transition:border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out); }
 
 /* Your Table of 8 in Circle */
-.your-table-card { padding:22px 24px; border:1px solid color-mix(in srgb,var(--aura-green) 24%,var(--border-subtle)); border-radius:var(--radius-xl); background:radial-gradient(460px 240px at 96% 8%, color-mix(in srgb,var(--aura-green) 12%,transparent), transparent 68%), var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); display:flex; flex-direction:column; gap:18px; }
+.your-table-card { padding:22px 24px; border:1px solid color-mix(in srgb,var(--aura-green) 26%,var(--border-subtle)); border-radius:var(--radius-xl); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); display:flex; flex-direction:column; gap:18px; }
 .your-table-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
 .your-table-head h2 { font-family:var(--font-display); font-size:1.35rem; font-weight:720; letter-spacing:-.025em; }
 .your-table-head p { margin-top:4px; font-size:.8125rem; color:var(--text-secondary); line-height:1.55; max-width:52ch; }
@@ -182,7 +182,7 @@
 .friend-reflection-toggle.is-unlocked { border-color:color-mix(in srgb,var(--aura-green) 42%,var(--border-subtle)); background:var(--aura-green-glow); color:var(--aura-green); }
 .friend-reflection-toggle svg.is-rotated { transform:rotate(180deg); }
 
-.friend-reflection-card { padding:16px 18px; border-radius:18px; border:1px solid color-mix(in srgb,var(--play-violet) 28%,var(--border-subtle)); background:radial-gradient(360px 160px at 100% 0%, var(--play-violet-soft), transparent 72%), var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:12px; }
+.friend-reflection-card { padding:16px 18px; border-radius:18px; border:1px solid color-mix(in srgb,var(--play-violet) 32%,var(--border-subtle)); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:12px; }
 .friend-reflection-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .friend-reflection-kicker { display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; background:var(--play-violet-soft); color:var(--play-violet); font-size:.6875rem; font-weight:700; }
 .friend-reflection-close { width:32px; height:32px; display:grid; place-items:center; border-radius:10px; color:var(--text-muted); }

@@ -1,5 +1,5 @@
 .duel-space,.duel-lobby { width:100%; max-width:920px; margin:0 auto; }
-.group-lobby { margin-top:16px; padding:26px 28px; border:1px solid color-mix(in srgb,var(--aura-green) 22%,var(--border-subtle)); border-radius:var(--radius-xl); background:radial-gradient(420px 220px at 96% 12%, color-mix(in srgb,var(--aura-green) 11%,transparent), transparent 68%), var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
+.group-lobby { margin-top:16px; padding:26px 28px; border:1px solid color-mix(in srgb,var(--aura-green) 26%,var(--border-subtle)); border-radius:var(--radius-xl); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
 .group-lobby-heading { display:flex; align-items:center; gap:24px; justify-content:space-between; }
 .group-lobby-heading > div { min-width:0; }
 .group-lobby-heading > svg { flex:none; color:var(--aura-green); }
@@ -85,7 +85,7 @@
 .duel-title { font-family:var(--font-display); font-variation-settings:'opsz' 72; font-size:clamp(1.75rem,4vw,2.65rem); font-weight:740; letter-spacing:-.035em; line-height:1.1; overflow-wrap:anywhere; text-wrap:balance; }
 .duel-title:focus { outline:none; }
 .duel-state-copy { margin:12px 0 24px; font-size:.9375rem; color:var(--text-secondary); line-height:1.6; }
-.duel-table { border:1px solid var(--border-subtle); border-radius:var(--radius-xl); padding:26px; background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 68%),var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-md); }
+.duel-table { border:1px solid var(--border-subtle); border-radius:var(--radius-xl); padding:26px; background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-md); }
 .duel-opponent-hand { display:flex; align-items:center; justify-content:center; gap:20px; padding:2px 0 22px; }
 .duel-opponent-hand p { font-size:.9375rem; max-width:45%; overflow-wrap:anywhere; }
 .duel-opponent-hand small { display:flex; align-items:center; gap:5px; color:var(--text-muted); font-size:.6875rem; line-height:1.5; margin-top:6px; }
@@ -177,7 +177,7 @@
 .duel-connection:not(.quiet-connect-card):not(.unmask-reveal-card) p { font-size:13px; color:var(--text-muted); line-height:1.65; }
 @keyframes duel-settle { from { opacity:.65; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
 @media(prefers-reduced-motion:reduce) { .duel-last-move,.duel-hand { animation:none; } }
-.open-table { display:grid; grid-template-columns:minmax(0,1fr) 216px; align-items:center; gap:24px; padding:28px 30px; margin:14px 0 4px; border:1px solid color-mix(in srgb,var(--accent) 26%,var(--border-subtle)); border-radius:var(--radius-xl); background:radial-gradient(480px 260px at 94% 10%, color-mix(in srgb,var(--accent) 15%,transparent), transparent 68%), radial-gradient(360px 220px at 8% 100%, color-mix(in srgb,var(--aura-gold) 9%,transparent), transparent 68%), var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); transition:transform var(--duration-std) var(--ease-out), box-shadow var(--duration-std) var(--ease-out), border-color 140ms var(--ease-out); }
+.open-table { display:grid; grid-template-columns:minmax(0,1fr) 216px; align-items:center; gap:24px; padding:28px 30px; margin:14px 0 4px; border:1px solid color-mix(in srgb,var(--accent) 28%,var(--border-subtle)); border-radius:var(--radius-xl); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); transition:transform var(--duration-std) var(--ease-out), box-shadow var(--duration-std) var(--ease-out), border-color 140ms var(--ease-out); }
 .open-table-copy { min-width:0; }
 .open-table-veil-tag { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; font-size:.75rem; font-weight:660; color:var(--accent-text); background:var(--accent-soft); border:1px solid color-mix(in srgb,var(--accent) 30%,transparent); margin-bottom:12px; }
 .open-table h2 { font-family:var(--font-display); font-variation-settings:'opsz' 48; font-size:clamp(1.5rem,3vw,2rem); font-weight:740; line-height:1.12; letter-spacing:-.03em; margin:0 0 10px; text-wrap:balance; }
