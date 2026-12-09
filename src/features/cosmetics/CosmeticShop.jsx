@@ -13,9 +13,9 @@ import { ViewTabs } from '../../shared/components/ViewTabs';
 import '../../shared/components/ProfileDecoration.css';
 import './CosmeticShop.css';
 
-const CARDS = [['SIGNAL_FLARE', 'Signal Flare'], ['PURIFY', 'Clean Slate'], ['CHAOS_TICKET', 'Chaos Ticket'], ['STEAL', 'Claim']];
+const CARDS = [['ORBIT', 'Orbit'], ['EMBER', 'Ember'], ['OATH', 'Oath'], ['WATCHER', 'Watcher']];
 const PackArt = ({ pack }) => <div className={`shop-pack-art ${pack.bundle ? 'is-bundle' : ''}`} data-shop-edition={pack.id} aria-hidden="true">
-  {collectionFor(pack).map((edition, index) => <CardArtwork key={edition.id} cardId={pack.bundle ? CARDS[index][0] : 'SIGNAL_FLARE'} finishId={edition.finishId} size={pack.bundle ? 76 : 114} />)}
+  {collectionFor(pack).map((edition, index) => <CardArtwork key={edition.id} cardId={pack.bundle ? CARDS[index][0] : 'ORBIT'} finishId={edition.finishId} size={pack.bundle ? 76 : 114} />)}
   {!pack.bundle && <><span className="shop-art-rule" /><small>{pack.number} HAKOWARE EDITIONS</small></>}
 </div>;
 
@@ -25,7 +25,7 @@ export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearRe
   const uid = useId().replaceAll(':', '');
   const [shop, setShop] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState('');
   const [filter, setFilter] = useState('all'), [selectedId, setSelectedId] = useState(null), [editionId, setEditionId] = useState('nocturne');
-  const [previewCard, setPreviewCard] = useState('SIGNAL_FLARE'), [busy, setBusy] = useState(null), [notice, setNotice] = useState('');
+  const [previewCard, setPreviewCard] = useState('ORBIT'), [busy, setBusy] = useState(null), [notice, setNotice] = useState('');
   const [commerceBusy, setCommerceBusy] = useState(false);
   const commerceRef = useRef(false);
   const commercePending = useCallback(value => { commerceRef.current = value; setCommerceBusy(value); }, []);
@@ -58,7 +58,7 @@ export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearRe
   const visible = filter === 'saved' ? packs.filter(pack => pack.saved) : filter === 'owned' ? packs.filter(pack => pack.owned) : packs;
   const locked = Boolean(busy) || commerceBusy;
   const changed = async () => { await onChanged?.(); await load(); };
-  const open = pack => { if (busyRef.current || commerceRef.current) return; setSelectedId(pack.id); setEditionId(collectionFor(pack)[0].id); setPreviewCard('SIGNAL_FLARE'); if (shop) setError(''); setNotice(''); void trackShopEvent('SHOP_PREVIEW', pack.id); };
+  const open = pack => { if (busyRef.current || commerceRef.current) return; setSelectedId(pack.id); setEditionId(collectionFor(pack)[0].id); setPreviewCard('ORBIT'); if (shop) setError(''); setNotice(''); void trackShopEvent('SHOP_PREVIEW', pack.id); };
   const wish = async pack => {
     if (busyRef.current || commerceRef.current || !shop) return;
     const actor = owner.current; busyRef.current = true; request.current += 1; setBusy({ kind: 'save', id: pack.id }); setError(''); setNotice('');
@@ -111,7 +111,7 @@ export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearRe
   const saveButton = pack => <button type="button" className={`shop-save ${pack.saved ? 'is-saved' : ''}`} aria-pressed={Boolean(pack.saved)} aria-label={`${pack.saved ? 'Remove' : 'Save'} ${pack.name}`} disabled={!shop || locked} onClick={() => void wish(pack)}><Bookmark size={17} fill={pack.saved ? 'currentColor' : 'none'} /><span>{busy?.kind === 'save' && busy.id === pack.id ? 'Saving…' : pack.saved ? 'Saved' : 'Wishlist'}</span></button>;
   return <section ref={root} className="cosmetic-shop" aria-label="Style shop" aria-busy={locked}>
     {!selected ? <>
-      <div className="shop-hero"><div className="shop-hero-copy"><h2>Unlock with Aura.</h2><p>Matching cards, backs, frames and profile backdrops — earned purely by showing up and playing.</p><span className="shop-launch-note"><Zap size={14} aria-hidden="true" />Your balance: {Number(user?.auraBalance || 0)} Aura · Zero real-money paywalls</span></div><div className="shop-hero-art" aria-hidden="true"><CardArtwork cardId="PURIFY" finishId="porcelain" size={90} /><CardArtwork cardId="SIGNAL_FLARE" finishId="nocturne" size={112} /><CardArtwork cardId="CHAOS_TICKET" finishId="prism" size={90} /></div></div>
+      <div className="shop-hero"><div className="shop-hero-copy"><h2>Unlock with Aura.</h2><p>Matching cards, backs, frames and profile backdrops — earned purely by showing up and playing.</p><span className="shop-launch-note"><Zap size={14} aria-hidden="true" />Your balance: {Number(user?.auraBalance || 0)} Aura · Zero real-money paywalls</span></div><div className="shop-hero-art" aria-hidden="true"><CardArtwork cardId="OATH" finishId="porcelain" size={90} /><CardArtwork cardId="ORBIT" finishId="nocturne" size={112} /><CardArtwork cardId="EMBER" finishId="prism" size={90} /></div></div>
       <ViewTabs id={`shop-${uid}`} label="Shop collections" className="shop-tabs" value={filter} onChange={value => { if (!busyRef.current && !commerceRef.current) setFilter(value); }} items={[{ value: 'all', label: 'Collections' }, { value: 'saved', label: 'Saved', count: savedCount }, { value: 'owned', label: 'Owned', count: ownedCount }]} />
       <div role="tabpanel" id={`shop-${uid}-panel-${filter}`} aria-labelledby={`shop-${uid}-tab-${filter}`}>
         {visible.length ? <div className="shop-grid">{visible.map(pack => {

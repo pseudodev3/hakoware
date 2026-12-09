@@ -238,14 +238,14 @@ export const LandingPage = ({ onEnter }) => {
             </article>
             <article className="lp-hangout-card is-cards">
               <Layers size={22} strokeWidth={1.75} />
-              <h3>A few good tricks.</h3>
-              <div className="lp-card-shelf" aria-label="Examples of collectible cards">
-                <CardArtwork cardId="SIGNAL_FLARE" size={48} />
-                <CardArtwork cardId="PURIFY" size={48} />
-                <CardArtwork cardId="CHAOS_TICKET" size={48} />
+              <h3>Collectible charms.</h3>
+              <div className="lp-card-shelf" aria-label="Examples of collectible charms">
+                <CardArtwork cardId="EMBER" size={48} />
+                <CardArtwork cardId="ORBIT" size={48} />
+                <CardArtwork cardId="OATH" size={48} />
               </div>
-              <p>Spend earned Aura on useful tools. Trade a spare with an accepted friend.</p>
-              <span className="lp-hangout-tag">Pick the card you actually want</span>
+              <p>Flip a daily cafe coaster to earn passive power-up charms, trade spares with friends, and unlock themes with Aura.</p>
+              <span className="lp-hangout-tag">Earned through play, zero paywalls</span>
             </article>
             <article className="lp-hangout-card is-room">
               <Swords size={22} strokeWidth={1.75} />

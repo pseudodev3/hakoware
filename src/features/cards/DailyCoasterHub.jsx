@@ -5,7 +5,7 @@ import { equipCollectibleCharm, flipDailyCoaster, getPlayHub } from '../../servi
 import { CardArtwork } from './CardArtwork';
 import './CozyGames.css';
 
-export const DailyCoasterHub = ({ compact = false, showToast }) => {
+export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, showToast }) => {
   const { refreshUser } = useAuth();
   const [hub, setHub] = useState(null);
   const [flippingSlot, setFlippingSlot] = useState(null);
@@ -30,6 +30,7 @@ export const DailyCoasterHub = ({ compact = false, showToast }) => {
       const result = await flipDailyCoaster(slot);
       setReward(result.reward);
       if (result.hub) setHub(result.hub);
+      onReward?.(result);
       void refreshUser?.();
       showToast?.(
         result.reward.type === 'CHARM_DROP'
@@ -103,7 +104,7 @@ export const DailyCoasterHub = ({ compact = false, showToast }) => {
         ) : null}
       </div>
 
-      {!compact && (
+      {!compact && showCharms && (
         <div className="charm-section">
           <div className="coaster-head">
             <div>
