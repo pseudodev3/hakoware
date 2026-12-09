@@ -97,6 +97,6 @@ router.post('/:id/minigame/start', auth, messageLimiter, activeParticipant, asyn
 });
 router.post('/:id/minigame/submit', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await submitDuoMiniGame(req.friendship, req.user.id, req.body)); }
-  catch (error) { return sendRouteError(res, error, 'Could not save your picks'); }
+  catch (error) { return sendRouteError(res, error, 'Could not play that move'); }
 });
 module.exports = router;
