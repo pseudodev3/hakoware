@@ -4,6 +4,15 @@ const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
 const { checkinState, enrichEvents } = require('./contractTimeline');
 const { performContractCheckin } = require('./contractCheckin');
+const {
+  REACTION_EMOJIS,
+  MOOD_OPTIONS,
+  isoWeekKey,
+  weeklyPromptFor,
+  serializeReactions,
+  serializeMoods,
+  serializeWeeklyReflection
+} = require('./duoRituals');
 
 const MAX_KEEPSAKES = 40;
 const MAX_CAPSULES = 12;
@@ -96,6 +105,8 @@ const getStory = async (friendship, viewerId) => {
     },
     keepsakes,
     capsules,
+    moods: serializeMoods(fresh, viewerId, now),
+    weeklyReflection: serializeWeeklyReflection(fresh, viewerId, now),
     prompts: CARE_PROMPTS,
     postcardStyles: POSTCARD_STYLES
   };
@@ -316,13 +327,171 @@ const sendPostcard = async (friendship, viewerId, body = {}) => {
   return { success: true, duplicate: false, item: items[0] };
 };
 
+const REACTABLE_TYPES = Object.freeze(['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPLY']);
+
+const toggleMessageReaction = async (friendship, viewerId, eventId, body = {}) => {
+  if (!mongoose.isValidObjectId(eventId)) fail(400, 'Choose a valid message to react to.');
+  const emoji = typeof body.emoji === 'string' ? body.emoji.trim() : '';
+  if (!REACTION_EMOJIS.includes(emoji)) fail(400, 'Choose one of the warm reactions.');
+
+  const event = await ContractEvent.findOne({
+    _id: eventId,
+    friendshipId: friendship._id,
+    type: { $in: REACTABLE_TYPES }
+  });
+  if (!event) fail(404, 'Message not found in this conversation.');
+
+  const viewerKey = id(viewerId);
+  const current = event.metadata?.reactions?.[viewerKey] || null;
+  const fieldPath = `metadata.reactions.${viewerKey}`;
+  if (current === emoji) {
+    await ContractEvent.updateOne({ _id: event._id }, { $unset: { [fieldPath]: '' } });
+  } else {
+    await ContractEvent.updateOne({ _id: event._id }, { $set: { [fieldPath]: emoji } });
+  }
+
+  const updated = await ContractEvent.findById(event._id).select('metadata.reactions').lean();
+  return {
+    success: true,
+    eventId: id(event._id),
+    reactions: serializeReactions(updated?.metadata?.reactions, viewerId)
+  };
+};
+
+const setDuoMood = async (friendship, viewerId, body = {}) => {
+  const raw = body.mood == null ? '' : String(body.mood).trim().toUpperCase();
+  const cleared = !raw;
+  if (!cleared && !MOOD_OPTIONS.some((item) => item.id === raw)) {
+    fail(400, 'Choose a valid mood coaster.');
+  }
+  const slot = id(friendship.user1) === id(viewerId) ? 'moods.user1' : 'moods.user2';
+  const now = new Date();
+  const nextSlot = cleared ? { mood: null, updatedAt: null } : { mood: raw, updatedAt: now };
+  const updated = await Friendship.findByIdAndUpdate(
+    friendship._id,
+    { $set: { [slot]: nextSlot } },
+    { returnDocument: 'after' }
+  ).lean();
+  if (!updated) fail(404, 'Contract not found');
+  return {
+    success: true,
+    moods: serializeMoods(updated, viewerId, now),
+    options: MOOD_OPTIONS
+  };
+};
+
+const answerWeeklyReflection = async (friendship, viewerId, body = {}) => {
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  if (!text || text.length > 400) fail(400, 'Write a reflection between 1 and 400 characters.');
+
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  const now = new Date();
+  const weekKey = isoWeekKey(now);
+  const prompt = (fresh.weeklyReflection?.weekKey === weekKey && fresh.weeklyReflection?.prompt)
+    ? fresh.weeklyReflection.prompt
+    : weeklyPromptFor(fresh._id, weekKey);
+
+  if (!fresh.weeklyReflection || fresh.weeklyReflection.weekKey !== weekKey) {
+    fresh.weeklyReflection = {
+      weekKey,
+      prompt,
+      user1Answer: '',
+      user1At: null,
+      user2Answer: '',
+      user2At: null,
+      pinned: false
+    };
+  }
+
+  const isUser1 = id(fresh.user1) === id(viewerId);
+  const wasUnlocked = Boolean(fresh.weeklyReflection.user1Answer && fresh.weeklyReflection.user2Answer);
+  if (isUser1) {
+    fresh.weeklyReflection.user1Answer = text;
+    fresh.weeklyReflection.user1At = now;
+  } else {
+    fresh.weeklyReflection.user2Answer = text;
+    fresh.weeklyReflection.user2At = now;
+  }
+  await fresh.save();
+
+  const serialized = serializeWeeklyReflection(fresh, viewerId, now);
+  if (!wasUnlocked && serialized.unlocked) {
+    await ContractEvent.create({
+      friendshipId: fresh._id,
+      userId: viewerId,
+      type: 'WEEKLY_REFLECTION_UNLOCKED',
+      metadata: { weekKey, prompt }
+    }).catch(() => {});
+
+    const recipientId = partnerIdFor(fresh, viewerId);
+    const sender = actorLabel(fresh, viewerId);
+    await Notification.create({
+      toUserId: recipientId,
+      fromUserId: viewerId,
+      friendshipId: fresh._id,
+      type: 'CONTRACT_MESSAGE',
+      title: 'Weekly reflection unlocked',
+      message: `${sender} answered this week’s prompt — both answers are open now.`
+    }).catch(() => {});
+  }
+
+  return {
+    success: true,
+    weeklyReflection: serialized
+  };
+};
+
+const pinWeeklyReflection = async (friendship, viewerId) => {
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  const now = new Date();
+  const serialized = serializeWeeklyReflection(fresh, viewerId, now);
+  if (!serialized.unlocked) {
+    fail(403, 'Both of you need to answer this week’s prompt before pinning it.');
+  }
+  if (serialized.pinned) {
+    return { success: true, duplicate: true, weeklyReflection: serialized };
+  }
+  const u1 = fresh.user1DisplayName || 'Friend';
+  const u2 = fresh.user2DisplayName || 'Friend';
+  const text = `${serialized.prompt}\n${u1}: ${fresh.weeklyReflection.user1Answer}\n${u2}: ${fresh.weeklyReflection.user2Answer}`.slice(0, 600);
+  if ((fresh.keepsakes || []).length >= MAX_KEEPSAKES) {
+    fail(400, `Your shared shelf holds up to ${MAX_KEEPSAKES} keepsakes. Remove one to make room.`);
+  }
+  fresh.keepsakes.push({
+    eventId: null,
+    savedBy: viewerId,
+    authorName: 'Weekly reflection',
+    text,
+    kind: 'NOTE',
+    style: null,
+    createdAt: now
+  });
+  fresh.weeklyReflection.pinned = true;
+  await fresh.save();
+  const created = fresh.keepsakes[fresh.keepsakes.length - 1];
+  return {
+    success: true,
+    duplicate: false,
+    keepsake: serializeKeepsake(created, viewerId),
+    weeklyReflection: serializeWeeklyReflection(fresh, viewerId, now)
+  };
+};
+
 module.exports = {
   POSTCARD_STYLES,
   CARE_PROMPTS,
+  REACTION_EMOJIS,
+  MOOD_OPTIONS,
   getStory,
   saveKeepsake,
   removeKeepsake,
   createCapsule,
   openCapsule,
-  sendPostcard
+  sendPostcard,
+  toggleMessageReaction,
+  setDuoMood,
+  answerWeeklyReflection,
+  pinWeeklyReflection
 };

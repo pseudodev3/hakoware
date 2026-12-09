@@ -35,7 +35,6 @@ import { PageMetadata } from './shared/components/PageMetadata';
 
 const isJoinLink = () => new URLSearchParams(window.location.search).get('join') === '1';
 const Arena = lazy(() => import('./features/arena/components/Arena').then(module => ({ default: module.Arena })));
-const SparksView = lazy(() => import('./features/sparks/SparksView').then(module => ({ default: module.SparksView })));
 const YouView = lazy(() => import('./features/profile/YouView').then(module => ({ default: module.YouView })));
 const CircleSpace = lazy(() => import('./features/people/CircleSpace').then(module => ({ default: module.CircleSpace })));
 const FounderLabPage = lazy(() => import('./features/testlab/FounderLabPage').then(module => ({ default: module.FounderLabPage })));
@@ -68,7 +67,7 @@ function MainApp({ showToast }) {
   const params = new URLSearchParams(location.search);
   const legacyDiscover = params.get('view') === 'contracts' && params.get('section') === 'discover';
   const requestedTab = legacyDiscover ? 'arena' : params.get('view') || 'home';
-  const activeTab = requestedTab === 'afterHours' ? 'sparks' : ['home', 'contracts', 'sparks', 'arena', 'you'].includes(requestedTab) ? requestedTab : 'home';
+  const activeTab = ['home', 'contracts', 'arena', 'you'].includes(requestedTab) ? requestedTab : 'home';
   const friendKey = location.pathname.startsWith('/circle/') ? location.pathname.split('/')[2] : null;
   const returnFocusRef = useRef(null);
   const [friendships, setFriendships] = useState(bootstrapData?.contracts?.active || []);
@@ -435,19 +434,6 @@ function MainApp({ showToast }) {
           />
         )}
 
-        {!friendKey && activeTab === 'sparks' && (
-          <SparksView
-            user={user}
-            friendships={friendships}
-            legacy={requestedTab === 'afterHours' || params.get('legacy') === '1' || Boolean(params.get('retiredWall')) || params.get('surface') === 'wall' || params.has('piece') || params.has('week')}
-            legacyActivityId={params.get('activity')}
-            focusPostId={params.get('spark')}
-            focusReplyId={params.get('reply')}
-            onOpenFriend={openFriend}
-            onNavigate={navigateTo}
-            showToast={showToast}
-          />
-        )}
         {!friendKey && activeTab === 'arena' && <Arena friendships={friendships} showToast={showToast} onNavigate={navigateTo} focusTradeId={params.get('trade')} focusDuelId={params.get('duel')} initialView={legacyDiscover ? 'duels' : ['cards','duels','bounties','grudges','shame'].includes(params.get('section')) ? params.get('section') : 'duels'} />}
         {!friendKey && activeTab === 'you' && <YouView friendships={friendships} showToast={showToast} onNavigate={navigateTo} />}
         </DeferredView>

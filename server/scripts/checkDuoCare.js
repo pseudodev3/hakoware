@@ -117,7 +117,50 @@ async function main() {
     assert.equal(removed.status, 200);
     assert.equal(removed.data.keepsakeCount, 0);
 
-    console.log('PASS: Duo Care keepsakes, sealed time capsules (server-enforced unlock), care postcards, timeline integration, and outsider isolation passed.');
+    // 6. One-tap warm reactions on postcards/messages (add, partner stack, toggle off).
+    const r1 = await req(maya, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '❤️' });
+    assert.equal(r1.status, 200);
+    assert.deepEqual(r1.data.reactions, [{ emoji: '❤️', count: 1, mine: true }]);
+    const r2 = await req(ari, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '❤️' });
+    assert.equal(r2.status, 200);
+    assert.deepEqual(r2.data.reactions, [{ emoji: '❤️', count: 2, mine: true }]);
+    const r3 = await req(maya, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '❤️' });
+    assert.deepEqual(r3.data.reactions, [{ emoji: '❤️', count: 1, mine: false }]);
+    assert.equal((await req(outsider, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '❤️' })).status, 404);
+
+    // 7. Shared Mood Coaster (set, partner sees it, clear).
+    const m1 = await req(ari, `/friendships/${duo._id}/mood`, { mood: 'COZY' });
+    assert.equal(m1.status, 200);
+    assert.equal(m1.data.moods.mine.id, 'COZY');
+    const mayaTimelineWithMood = (await req(maya, `/friendships/${duo._id}/timeline`)).data;
+    assert.equal(mayaTimelineWithMood.moods.partner.id, 'COZY');
+    const mClear = await req(ari, `/friendships/${duo._id}/mood`, { mood: null });
+    assert.equal(mClear.data.moods.mine, null);
+
+    // 8. Weekly Unlock-Together Reflection — partner answer stays strictly hidden until both answer!
+    const ans1 = await req(ari, `/friendships/${duo._id}/reflection`, { text: 'Finally nailed homemade matcha lattes.' });
+    assert.equal(ans1.status, 200);
+    assert.equal(ans1.data.weeklyReflection.unlocked, false);
+    assert.equal(ans1.data.weeklyReflection.myAnswer, 'Finally nailed homemade matcha lattes.');
+    assert.equal(ans1.data.weeklyReflection.partnerAnswer, null);
+
+    const mayaBeforeUnlock = (await req(maya, `/friendships/${duo._id}/timeline`)).data.weeklyReflection;
+    assert.equal(mayaBeforeUnlock.partnerAnswered, true);
+    assert.equal(mayaBeforeUnlock.unlocked, false);
+    assert.equal(mayaBeforeUnlock.partnerAnswer, null, 'partner reflection answer must stay hidden before both answer');
+    assert.equal((await req(maya, `/friendships/${duo._id}/reflection/pin`, {})).status, 403);
+
+    const ans2 = await req(maya, `/friendships/${duo._id}/reflection`, { text: 'Long evening walk without checking my phone once.' });
+    assert.equal(ans2.status, 200);
+    assert.equal(ans2.data.weeklyReflection.unlocked, true);
+    assert.equal(ans2.data.weeklyReflection.partnerAnswer, 'Finally nailed homemade matcha lattes.');
+
+    const pinned = await req(maya, `/friendships/${duo._id}/reflection/pin`, {});
+    assert.equal(pinned.status, 200);
+    assert.equal(pinned.data.weeklyReflection.pinned, true);
+    assert.equal((await req(ari, `/friendships/${duo._id}/story`)).data.story.keepsakeCount, 1);
+
+    console.log('PASS: Duo Care keepsakes, sealed time capsules, care postcards, warm reactions, mood coaster, weekly unlock-together reflection, and outsider isolation passed.');
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     await mongoose.disconnect();

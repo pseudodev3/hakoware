@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Check, CheckCheck, Heart, LoaderCircle, Lock, Mail, MessageCircle, Mic, Palette, RefreshCw, ScrollText, Send, Smile, Sparkles, Swords, X } from 'lucide-react';
-import { getContractTimeline, sendContractMessage, markContractTimelineRead, saveDuoKeepsake } from '../../../services/friendshipService';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Check, CheckCheck, ChevronDown, Heart, LoaderCircle, Lock, LockOpen, Mail, MessageCircle, Mic, Palette, RefreshCw, ScrollText, Send, Smile, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
+import { answerWeeklyReflection, getContractTimeline, markContractTimelineRead, pinWeeklyReflection, reactToContractMessage, saveDuoKeepsake, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { ChatMessageText } from '../../../shared/components/ChatMessageText';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
@@ -24,7 +24,7 @@ const dateLabel = (value) => {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
 };
 const messageTypes = new Set(['MESSAGE', 'CHECKIN_REPLY']);
-const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED']);
+const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED']);
 const messagesTogether = (first, second) => {
   if (!first || !second || !messageTypes.has(first.type) || !messageTypes.has(second.type) || first.mine !== second.mine) return false;
   const earlier = new Date(first.createdAt), later = new Date(second.createdAt);
@@ -32,6 +32,14 @@ const messagesTogether = (first, second) => {
   return gap >= 0 && gap < 5 * 60 * 1000 && earlier.toDateString() === later.toDateString();
 };
 const EMOJIS = ['❤️', '😂', '🤝', '👀', '✨', '🥹'];
+const WARM_REACTIONS = ['❤️', '🥹', '😂', '☕'];
+const MOOD_COASTERS = [
+  { id: 'COZY', label: 'Cozy', emoji: '☕', tone: 'tangerine' },
+  { id: 'HEADS_DOWN', label: 'Heads down', emoji: '🎧', tone: 'sky' },
+  { id: 'NEED_LAUGH', label: 'Need a laugh', emoji: '✨', tone: 'berry' },
+  { id: 'LOW_BATTERY', label: 'Low battery', emoji: '🌙', tone: 'honey' },
+  { id: 'UP_FOR_COFFEE', label: 'Up to chat', emoji: '🌿', tone: 'matcha' }
+];
 const CONVERSATION_SPARKS = [
   'What’s been taking up most of your headspace this week?',
   'Best thing you’ve eaten or drank lately?',
@@ -59,7 +67,13 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [sparksOpen, setSparksOpen] = useState(false);
   const [sparkPage, setSparkPage] = useState(0);
   const [keepingId, setKeepingId] = useState(null);
-  const [room, setRoom] = useState({ items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null });
+  const [reactPickerId, setReactPickerId] = useState(null);
+  const [moodPickerOpen, setMoodPickerOpen] = useState(false);
+  const [moodBusy, setMoodBusy] = useState(false);
+  const [reflectionOpen, setReflectionOpen] = useState(false);
+  const [reflectionDraft, setReflectionDraft] = useState('');
+  const [reflectionBusy, setReflectionBusy] = useState(false);
+  const [room, setRoom] = useState({ items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, weeklyReflection: null });
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
@@ -278,6 +292,109 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       if (aliveRef.current) setKeepingId(null);
     }
   };
+  const handleReact = async (item, emoji) => {
+    if (!item?.id) return;
+    setReactPickerId(null);
+    try {
+      const result = await reactToContractMessage(id, item.id, emoji);
+      if (!aliveRef.current) return;
+      setRoom((previous) => ({
+        ...previous,
+        items: previous.items.map((entry) => (entry.id === item.id ? { ...entry, reactions: result.reactions } : entry))
+      }));
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || 'Could not update reaction.');
+    }
+  };
+  const handleSelectMood = async (moodId) => {
+    if (moodBusy) return;
+    setMoodBusy(true);
+    setMoodPickerOpen(false);
+    try {
+      const result = await setDuoMood(id, moodId);
+      if (aliveRef.current && result?.moods) {
+        setRoom((previous) => ({ ...previous, moods: result.moods }));
+      }
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || 'Could not update mood coaster.');
+    } finally {
+      if (aliveRef.current) setMoodBusy(false);
+    }
+  };
+  const handleSubmitReflection = async (event) => {
+    event.preventDefault();
+    if (!reflectionDraft.trim() || reflectionBusy) return;
+    setReflectionBusy(true);
+    try {
+      const result = await answerWeeklyReflection(id, reflectionDraft.trim());
+      if (aliveRef.current && result?.weeklyReflection) {
+        setRoom((previous) => ({ ...previous, weeklyReflection: result.weeklyReflection }));
+        setReflectionDraft('');
+        void load();
+      }
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || 'Could not save your reflection.');
+    } finally {
+      if (aliveRef.current) setReflectionBusy(false);
+    }
+  };
+  const handlePinReflection = async () => {
+    if (reflectionBusy) return;
+    setReflectionBusy(true);
+    try {
+      const result = await pinWeeklyReflection(id);
+      if (aliveRef.current && result?.weeklyReflection) {
+        setRoom((previous) => ({ ...previous, weeklyReflection: result.weeklyReflection }));
+        void callbacks.current.onRefresh?.();
+      }
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || 'Could not pin this reflection.');
+    } finally {
+      if (aliveRef.current) setReflectionBusy(false);
+    }
+  };
+  const renderReactions = (item) => {
+    const reactions = item.reactions || [];
+    if (!reactions.length) return null;
+    return (
+      <div className="friend-reactions-row" role="group" aria-label="Message reactions">
+        {reactions.map((entry) => (
+          <button
+            type="button"
+            key={entry.emoji}
+            className={`friend-reaction-pill ${entry.mine ? 'is-mine' : ''}`}
+            aria-pressed={entry.mine}
+            onClick={() => void handleReact(item, entry.emoji)}
+          >
+            <span>{entry.emoji}</span>
+            {entry.count > 1 && <small>{entry.count}</small>}
+          </button>
+        ))}
+      </div>
+    );
+  };
+  const renderReactControl = (item) => (
+    <div className="friend-react-wrap">
+      <button
+        type="button"
+        className={`friend-keep-btn friend-react-btn ${reactPickerId === item.id ? 'is-open' : ''}`}
+        aria-label="React to message"
+        aria-expanded={reactPickerId === item.id}
+        onClick={() => setReactPickerId((current) => (current === item.id ? null : item.id))}
+      >
+        <SmilePlus size={15} />
+      </button>
+      {reactPickerId === item.id && (
+        <div className="friend-react-popover" role="group" aria-label="Warm reactions">
+          {WARM_REACTIONS.map((emoji) => (
+            <button type="button" key={emoji} aria-label={`React with ${emoji}`} onClick={() => void handleReact(item, emoji)}>
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
   const shared = socialState?.firstMutualCheckin;
   const moment = socialState?.moment;
   const checkinAvailable = canCheckin(friendship, currentUserId);
@@ -312,17 +429,21 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               <span>{item.mine ? `To ${partner?.displayName || 'your friend'}` : `From ${item.actorName}`}</span>
             </div>
           </div>
-          <button
-            type="button"
-            className={`friend-keep-btn ${item.kept ? 'is-kept' : ''}`}
-            disabled={item.kept || keepingId === item.id}
-            aria-label={item.kept ? 'Saved to keepsake shelf' : 'Save postcard to keepsake shelf'}
-            title={item.kept ? 'Saved to keepsake shelf' : 'Save to keepsake shelf'}
-            onClick={() => void handleKeep(item)}
-          >
-            <Bookmark size={16} fill={item.kept ? 'currentColor' : 'none'} />
-          </button>
+          <div className="friend-bubble-actions">
+            {renderReactControl(item)}
+            <button
+              type="button"
+              className={`friend-keep-btn ${item.kept ? 'is-kept' : ''}`}
+              disabled={item.kept || keepingId === item.id}
+              aria-label={item.kept ? 'Saved to keepsake shelf' : 'Save postcard to keepsake shelf'}
+              title={item.kept ? 'Saved to keepsake shelf' : 'Save to keepsake shelf'}
+              onClick={() => void handleKeep(item)}
+            >
+              <Bookmark size={16} fill={item.kept ? 'currentColor' : 'none'} />
+            </button>
+          </div>
         </div>
+        {renderReactions(item)}
         {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />Checked in, +{item.checkin.xp} Duo XP</span>}
       </article>;
     }
@@ -341,19 +462,23 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           <span className="friend-message-meta"><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>{item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? 'Read by your friend' : 'Sent'} title={item.receipt.status === 'READ' ? 'Read by your friend' : 'Sent'}>{item.receipt.status === 'READ' ? <CheckCheck size={16} /> : <Check size={16} />}</span>}</span>
           {item.mine && item.checkin?.status === 'NEEDS_ACTION' && <span className="friend-message-checkin-note">{item.checkin.reason}</span>}
           </div>
-          {Boolean(item.text) && !item.voice && (
-            <button
-              type="button"
-              className={`friend-keep-btn ${item.kept ? 'is-kept' : ''}`}
-              disabled={item.kept || keepingId === item.id}
-              aria-label={item.kept ? 'Saved to keepsake shelf' : 'Save message to keepsake shelf'}
-              title={item.kept ? 'Saved to keepsake shelf' : 'Save to keepsake shelf'}
-              onClick={() => void handleKeep(item)}
-            >
-              <Bookmark size={15} fill={item.kept ? 'currentColor' : 'none'} />
-            </button>
-          )}
+          <div className="friend-bubble-actions">
+            {renderReactControl(item)}
+            {Boolean(item.text) && !item.voice && (
+              <button
+                type="button"
+                className={`friend-keep-btn ${item.kept ? 'is-kept' : ''}`}
+                disabled={item.kept || keepingId === item.id}
+                aria-label={item.kept ? 'Saved to keepsake shelf' : 'Save message to keepsake shelf'}
+                title={item.kept ? 'Saved to keepsake shelf' : 'Save to keepsake shelf'}
+                onClick={() => void handleKeep(item)}
+              >
+                <Bookmark size={15} fill={item.kept ? 'currentColor' : 'none'} />
+              </button>
+            )}
+          </div>
         </div>
+        {renderReactions(item)}
         {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />Checked in, +{item.checkin.xp} Duo XP</span>}
       </> : <div className="friend-shared-event"><span className="friend-event-label">{item.text}{item.xp > 0 && <small>+{item.xp} Duo XP</small>}</span>
         {item.milestone && <button type="button" className="friend-milestone-replay" onClick={() => showGameMoment({ userId: currentUserId, contractId: id, eventId: item.id, type: item.type, milestone: item.milestone })}>{item.type === 'SEASON_COMPLETED' ? 'Relive the season' : 'A shared win. Take a look.'}</button>}
@@ -405,6 +530,127 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         <span className="friend-capsule-banner-badge"><Sparkles size={14} aria-hidden="true" /></span>
         <span><strong>{readyCapsules === 1 ? 'A sealed note is ready to open' : `${readyCapsules} sealed notes are ready to open`}</strong> — tap to break the seal on your shelf</span>
       </button>
+    )}
+    {!overlayOpen && (
+      <div className="friend-ritual-strip">
+        <div className="friend-ritual-row">
+          <div className="friend-mood-group">
+            {room.moods?.partner && (
+              <span className={`friend-mood-chip is-partner tone-${room.moods.partner.tone}`}>
+                <span aria-hidden="true">{room.moods.partner.emoji}</span>
+                <span>{(partner?.displayName || 'Friend').trim().split(/\s+/)[0]}: {room.moods.partner.label}</span>
+              </span>
+            )}
+            <button
+              type="button"
+              className={`friend-mood-chip is-mine ${room.moods?.mine ? `tone-${room.moods.mine.tone}` : ''}`}
+              aria-expanded={moodPickerOpen}
+              disabled={moodBusy}
+              onClick={() => { setReflectionOpen(false); setMoodPickerOpen((v) => !v); }}
+            >
+              <span aria-hidden="true">{room.moods?.mine ? room.moods.mine.emoji : '☕'}</span>
+              <span>{room.moods?.mine ? `You: ${room.moods.mine.label}` : 'Mood coaster'}</span>
+            </button>
+          </div>
+          {room.weeklyReflection && (
+            <button
+              type="button"
+              className={`friend-reflection-toggle ${room.weeklyReflection.unlocked ? 'is-unlocked' : room.weeklyReflection.partnerAnswered && !room.weeklyReflection.myAnswer ? 'is-waiting-you' : ''}`}
+              aria-expanded={reflectionOpen}
+              onClick={() => { setMoodPickerOpen(false); setReflectionOpen((v) => !v); }}
+            >
+              {room.weeklyReflection.unlocked ? <LockOpen size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
+              <span>
+                {room.weeklyReflection.unlocked
+                  ? 'Weekly reflection open'
+                  : room.weeklyReflection.myAnswer
+                    ? `Waiting on ${(partner?.displayName || 'them').trim().split(/\s+/)[0]}`
+                    : room.weeklyReflection.partnerAnswered
+                      ? `${(partner?.displayName || 'Friend').trim().split(/\s+/)[0]} answered — unlock`
+                      : 'Weekly prompt'}
+              </span>
+              <ChevronDown size={13} className={reflectionOpen ? 'is-rotated' : ''} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {moodPickerOpen && (
+          <div className="friend-mood-picker" role="group" aria-label="Choose your mood coaster">
+            {MOOD_COASTERS.map((option) => (
+              <button
+                type="button"
+                key={option.id}
+                className={`friend-mood-option tone-${option.tone} ${room.moods?.mine?.id === option.id ? 'is-selected' : ''}`}
+                disabled={moodBusy}
+                onClick={() => void handleSelectMood(option.id)}
+              >
+                <span aria-hidden="true">{option.emoji}</span>
+                <span>{option.label}</span>
+              </button>
+            ))}
+            {room.moods?.mine && (
+              <button type="button" className="friend-mood-clear" disabled={moodBusy} onClick={() => void handleSelectMood(null)}>
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+        {reflectionOpen && room.weeklyReflection && (
+          <div className="friend-reflection-card">
+            <div className="friend-reflection-head">
+              <span className="friend-reflection-kicker">Weekly reflection</span>
+              <button type="button" className="friend-reflection-close" aria-label="Close reflection" onClick={() => setReflectionOpen(false)}><X size={15} /></button>
+            </div>
+            <p className="friend-reflection-prompt">{room.weeklyReflection.prompt}</p>
+            {room.weeklyReflection.unlocked ? (
+              <div className="friend-reflection-unlocked">
+                <div className="friend-reflection-pair">
+                  <div className="friend-reflection-answer">
+                    <small>You</small>
+                    <p>{room.weeklyReflection.myAnswer}</p>
+                  </div>
+                  <div className="friend-reflection-answer is-partner">
+                    <small>{partner?.displayName || 'Your friend'}</small>
+                    <p>{room.weeklyReflection.partnerAnswer}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="duo-care-chip-btn"
+                  disabled={room.weeklyReflection.pinned || reflectionBusy}
+                  onClick={() => void handlePinReflection()}
+                >
+                  <Bookmark size={14} fill={room.weeklyReflection.pinned ? 'currentColor' : 'none'} />
+                  <span>{room.weeklyReflection.pinned ? 'Pinned to keepsake shelf' : 'Pin both to keepsake shelf'}</span>
+                </button>
+              </div>
+            ) : room.weeklyReflection.myAnswer ? (
+              <div className="friend-reflection-waiting">
+                <div className="friend-reflection-answer">
+                  <small>Your answer (locked)</small>
+                  <p>{room.weeklyReflection.myAnswer}</p>
+                </div>
+                <p className="friend-reflection-hint">Both answers reveal together as soon as {partner?.displayName || 'your friend'} replies.</p>
+              </div>
+            ) : (
+              <form className="friend-reflection-form" onSubmit={handleSubmitReflection}>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  aria-label="Your weekly reflection answer"
+                  placeholder={room.weeklyReflection.partnerAnswered ? `${partner?.displayName || 'Your friend'} already locked theirs — write yours to unlock both…` : 'Write your answer — stays hidden until you both reply…'}
+                  value={reflectionDraft}
+                  onChange={(e) => setReflectionDraft(e.target.value)}
+                  required
+                />
+                <button type="submit" className="btn btn-aura btn-sm" disabled={reflectionBusy || !reflectionDraft.trim()}>
+                  <Lock size={14} />
+                  <span>{reflectionBusy ? 'Locking…' : room.weeklyReflection.partnerAnswered ? 'Lock & unlock both' : 'Lock my answer'}</span>
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
     )}
     {summary.needsAction && !overlayOpen && <button className="friend-space-attention" onClick={() => openContract(true)}><span>{summary.detail}</span></button>}
     {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>Back to conversation <MessageCircle size={16} /></button></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || 'your friend'} onOpenConversation={() => openPanel('chat')} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>

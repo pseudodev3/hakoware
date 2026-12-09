@@ -146,3 +146,23 @@ export const sendCarePostcard = async (friendshipId, payload) => {
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };
+
+export const reactToContractMessage = (friendshipId, eventId, emoji) => (
+  api.post(`/friendships/${friendshipId}/messages/${eventId}/react`, { emoji })
+);
+
+export const setDuoMood = (friendshipId, mood) => (
+  api.post(`/friendships/${friendshipId}/mood`, { mood })
+);
+
+export const answerWeeklyReflection = async (friendshipId, text) => {
+  const result = await api.post(`/friendships/${friendshipId}/reflection`, { text });
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const pinWeeklyReflection = async (friendshipId) => {
+  const result = await api.post(`/friendships/${friendshipId}/reflection/pin`, {});
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
