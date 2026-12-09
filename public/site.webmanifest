@@ -4,8 +4,8 @@
   "description": "Play card games, meet people and grow closer to friends through Duos, chats and shared seasons.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#101313",
-  "theme_color": "#101313",
+  "background_color": "#161210",
+  "theme_color": "#161210",
   "icons": [
     {
       "src": "/hakoware-mark-v2.png",

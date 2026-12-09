@@ -5,13 +5,15 @@ const VoiceNote = require('../models/VoiceNote');
 const Notification = require('../models/Notification');
 const { eligibleForCheckin, performContractCheckin } = require('./contractCheckin');
 const { getBountyDecisionRequirement } = require('./bountyEscrow');
+const { serializeReactions, serializeMoods, serializeWeeklyReflection } = require('./duoRituals');
+const { serializeMiniGame } = require('./cozyGames');
 
 const PAGE_SIZE = 40;
 const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -39,6 +41,10 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     case 'CARE_POSTCARD': text = String(meta.text || ''); break;
     case 'KEEPSAKE_SAVED': text = `${actor} kept a moment on your shared shelf`; break;
     case 'CAPSULE_SEALED': text = `${actor} sealed “${String(meta.title || 'a note')}” for later`; break;
+    case 'WEEKLY_REFLECTION_UNLOCKED': text = 'This week’s reflection unlocked — both answers are open'; break;
+    case 'DUO_GIFT': text = `${actor} gifted ${String(meta.label || 'a Duo treat')}${meta.note ? ` — “${meta.note}”` : ''}`; break;
+    case 'COFFEE_LEFT': text = `${actor} left a warm coffee on the table — no reply needed`; break;
+    case 'MINIGAME_COMPLETED': text = `${String(meta.label || 'Mini-game')} finished — ${Number(meta.score) || 0}% in sync`; break;
     case 'SIGNAL_FLARE': text = `${actor} sent a Signal Flare`; break;
     case 'DUO_IDENTITY_CHANGED': text = meta.name ? `${actor} named your Duo ${meta.name}` : `${actor} refreshed your Duo’s look`; break;
     case 'CARD_TRADE_ACCEPTED': {
@@ -81,11 +87,19 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     xp: Number(event.xp) || 0, createdAt: event.createdAt,
     kind: event.type === 'MESSAGE' ? (meta.kind === 'VOICE' ? 'VOICE' : 'TEXT') : event.type === 'CARE_POSTCARD' ? 'POSTCARD' : null,
     kept: Boolean(keptEventIds?.has(id(event._id))),
+    reactions: ['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPLY'].includes(event.type) ? serializeReactions(meta.reactions, viewerId) : [],
     postcard: event.type === 'CARE_POSTCARD' ? {
       style: String(meta.style || 'THINKING'),
       label: String(meta.styleLabel || 'Thinking of you'),
       stamp: String(meta.stamp || 'Warm note'),
       tone: String(meta.tone || 'tangerine')
+    } : null,
+    gift: event.type === 'DUO_GIFT' ? {
+      id: String(meta.giftId || ''),
+      label: String(meta.label || 'Duo treat'),
+      tone: String(meta.tone || 'tangerine'),
+      note: String(meta.note || ''),
+      cost: Number(meta.cost) || 0
     } : null,
     receipt: event.type === 'MESSAGE' && mine ? { status: meta.readAt ? 'READ' : 'SENT', readAt: meta.readAt || null } : null,
     checkin: ['MESSAGE', 'CARE_POSTCARD'].includes(event.type) && meta.checkin?.status ? {
@@ -153,7 +167,16 @@ const loadTimeline = async (friendship, viewerId, { before, focus } = {}) => {
     focused ? enrichEvents([focused], friendship, viewerId) : [],
     checkinState(friendship, viewerId)
   ]);
-  return { items, hasMore, nextCursor: hasMore ? id(page[page.length - 1]._id) : null, focusItem: focusItems[0] || null, checkin: state };
+  return {
+    items,
+    hasMore,
+    nextCursor: hasMore ? id(page[page.length - 1]._id) : null,
+    focusItem: focusItems[0] || null,
+    checkin: state,
+    moods: serializeMoods(friendship, viewerId),
+    weeklyReflection: serializeWeeklyReflection(friendship, viewerId),
+    miniGame: serializeMiniGame(friendship, viewerId)
+  };
 };
 
 const normalizeMessage = (body) => {

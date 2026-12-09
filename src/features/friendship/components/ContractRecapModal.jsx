@@ -105,6 +105,7 @@ export const ContractRecapModal = ({ isOpen, onClose, friendship, onRefresh, sho
           <div className="recap-tabs" role="tablist" aria-label="Report range">
             <button role="tab" aria-selected={tab === 'week'} className={tab === 'week' ? 'active' : ''} onClick={() => setTab('week')}>This week</button>
             <button role="tab" aria-selected={tab === 'season'} className={tab === 'season' ? 'active' : ''} onClick={() => setTab('season')}>Season</button>
+            <button role="tab" aria-selected={tab === 'receipt'} className={tab === 'receipt' ? 'active' : ''} onClick={() => setTab('receipt')}>Cafe receipt</button>
           </div>
 
           {tab === 'week' ? (
@@ -113,6 +114,26 @@ export const ContractRecapModal = ({ isOpen, onClose, friendship, onRefresh, sho
               <div><Mic size={17} /><span>Voice</span><strong>{recap.weekly?.voiceNotes || 0}</strong></div>
               <div><Flame size={17} /><span>Chaos cleared</span><strong>{recap.weekly?.chaosSurvived || 0}</strong></div>
               <div><Zap size={17} /><span>Duo XP</span><strong>+{recap.weekly?.xpGained || 0}</strong></div>
+            </div>
+          ) : tab === 'receipt' ? (
+            <div className="cafe-receipt-card" aria-label="Duo cafe receipt">
+              <div className="cafe-receipt-head">
+                <strong>HAKOWARE CAFE RECEIPT</strong>
+                <span>{friendship?.identity?.name || names || 'OUR DUO'}</span>
+                <small>SEASON {recap.season?.number || 1} — DUO LV. {recap.duo?.level || 1}</small>
+              </div>
+              <dl className="cafe-receipt-lines">
+                <div><dt>DAYS TOGETHER</dt><dd>DAY {friendship?.story?.daysTogether || 1}</dd></div>
+                <div><dt>CHECK-INS KEPT</dt><dd>{recap.season?.checkins || 0}</dd></div>
+                <div><dt>VOICE NOTES</dt><dd>{recap.season?.voiceNotes || 0}</dd></div>
+                <div><dt>KEEPSAKES SAVED</dt><dd>{friendship?.story?.keepsakeCount || 0}</dd></div>
+                <div><dt>CHAOS SURVIVED</dt><dd>{recap.season?.chaosSurvived || 0}</dd></div>
+                <div className="is-total"><dt>TOTAL DUO XP</dt><dd>+{recap.duo?.xp || 0} XP</dd></div>
+              </dl>
+              <div className="cafe-receipt-foot">
+                <span>GRADE {grade}</span>
+                <p>THANK YOU FOR SHOWING UP — IRREPLACEABLE</p>
+              </div>
             </div>
           ) : (
             <div className="season-report">

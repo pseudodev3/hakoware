@@ -7,6 +7,7 @@ const {
   respondToOffer,
   collectionSnapshot,
 } = require('../services/cardTrading');
+const { getPlayHub, equipCharm, flipDailyCoaster } = require('../services/cozyGames');
 const router = express.Router();
 router.use(auth);
 const limiter = createRateLimiter({
@@ -21,6 +22,27 @@ router.get('/', async (req, res) => {
     res.json(await collectionSnapshot(req.user.id));
   } catch (error) {
     sendRouteError(res, error, 'Could not load your collection');
+  }
+});
+router.get('/play-hub', async (req, res) => {
+  try {
+    res.json(await getPlayHub(req.user.id));
+  } catch (error) {
+    sendRouteError(res, error, 'Could not open your play perks');
+  }
+});
+router.post('/charm', limiter, async (req, res) => {
+  try {
+    res.json(await equipCharm(req.user.id, req.body?.cardId));
+  } catch (error) {
+    sendRouteError(res, error, 'Could not equip this Collectible Charm');
+  }
+});
+router.post('/coaster/flip', limiter, async (req, res) => {
+  try {
+    res.json(await flipDailyCoaster(req.user.id, req.body));
+  } catch (error) {
+    sendRouteError(res, error, 'Could not flip today’s cafe coaster');
   }
 });
 router.post('/trades', limiter, async (req, res) => {

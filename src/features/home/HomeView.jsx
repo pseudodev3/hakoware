@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Clock3, Sparkles, UserPlus } from 'lucide-react';
+import { Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../shared/components/Button';
 import { respondToInvitation } from '../../services/friendshipService';
 import { FriendCard } from '../friendship/components/FriendCard';
 import { HomePlay } from './HomePlay';
 import { NextMove } from './NextMove';
-import { SparkPreview } from '../sparks/SparkPreview';
+import { DailyCoasterHub } from '../cards/DailyCoasterHub';
+import { InstallAppBanner } from '../../shared/components/InstallAppBanner';
 import { getBankruptPartner, getContractSides } from '../friendship/contractState';
 import './HomeView.css';
 import { HomeReunion } from './HomeReunion';
@@ -185,7 +186,7 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
             <Button variant="aura" icon={UserPlus} onClick={onAddFriend}>Invite your first friend</Button>
             <Button variant="secondary" onClick={() => onNavigate('arena', { section: 'duels' })}>Play someone new</Button>
           </div>
-          <p className="onboarding-short-rule">Invite someone you know. Conversations and circle-only Sparks open up when they accept.</p>
+          <p className="onboarding-short-rule">Invite someone you know. Your private Duo booth, keepsake shelf, and sealed notes open up when they accept.</p>
         </section>
         <DuelReturn userId={userId} onNavigate={onNavigate} />
         <HomePlay user={user} onNavigate={onNavigate} />
@@ -193,9 +194,31 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
     );
   }
 
+  const readySealedDuos = sorted.filter((item) => (item.story?.readyCapsuleCount || 0) > 0);
   return (
     <div className="home-view circle-first-home crew-home">
-      <div className="home-return-heading"><h1>Good to see you, {user.displayName || user.username}.</h1><p>{hot.length ? 'Your people are waiting.' : hasNewUpdates ? 'Pick up where you left off.' : 'Keep a little time for your people.'}</p></div>
+      <div className="home-top-bar">
+        <div className="home-return-heading"><h1>Good to see you, {user.displayName || user.username}.</h1><p>{hot.length ? 'Your people are waiting.' : hasNewUpdates ? 'Pick up where you left off.' : 'Keep a little time for your people.'}</p></div>
+        <div className="home-quick-actions" role="group" aria-label="Quick actions">
+          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>Invite to table</span></button>
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>Table ({friendships.length}/8)</span></button>
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('arena', { section: 'duels' })}><Swords size={14} aria-hidden="true" /><span>Card table</span></button>
+        </div>
+      </div>
+      <InstallAppBanner />
+      {readySealedDuos.length > 0 && (() => {
+        const firstReady = readySealedDuos[0];
+        const { partner } = getContractSides(firstReady, userId);
+        return (
+          <button type="button" className="home-sealed-ready-banner" onClick={() => onOpenFriend?.(firstReady)}>
+            <span className="home-sealed-ready-icon" aria-hidden="true"><LockOpen size={16} /></span>
+            <span>
+              <strong>Sealed note ready with {partner?.displayName || 'your friend'}</strong>
+              <small>Open their Duo space and break the seal on your shelf.</small>
+            </span>
+          </button>
+        );
+      })()}
       <HomeReunion friendship={sorted[0]} userId={userId} socialState={socialContracts[sorted[0]._id || sorted[0].id]} onOpenFriend={onOpenFriend} onAction={onAction} />
 
       <NextMove friendships={sorted} userId={userId} socialContracts={socialContracts} onOpenFriend={onOpenFriend} onAction={onAction} firstOnly />
@@ -263,7 +286,7 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
 
         <aside className="home-side">
           <NextMove friendships={sorted} userId={userId} socialContracts={socialContracts} handledContractId={sorted[0]?._id || sorted[0]?.id} onOpenFriend={onOpenFriend} onAction={onAction} />
-          <SparkPreview onNavigate={onNavigate} />
+          <DailyCoasterHub compact showToast={showToast} />
           <HomePlay user={user} onNavigate={onNavigate} />
         </aside>
       </div>

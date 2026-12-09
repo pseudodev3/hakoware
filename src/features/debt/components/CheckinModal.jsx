@@ -21,7 +21,6 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
   const [bountyLoading, setBountyLoading] = useState(false);
   const [bountySyncError, setBountySyncError] = useState(false);
   const [checkinStatus, setCheckinStatus] = useState('');
-  const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const user1Id = friendship?.user1?._id || friendship?.user1;
   const isUser1 = String(user1Id) === String(currentUserId);
@@ -32,7 +31,6 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
   useEffect(() => {
     if (!isOpen) return;
     setCheckinStatus('');
-    setNote('');
     setError('');
   }, [isOpen, friendship?._id, friendship?.id]);
 
@@ -98,7 +96,7 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
       creditId,
       bountyDecision,
       null,
-      { checkinStatus, note: note.trim() }
+      { checkinStatus }
     );
     if (result.success) {
       playGameSound('checkin', currentUserId, result.game?.checkinEventId);
@@ -119,7 +117,7 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
       await onRefresh?.();
       onClose?.();
     } else {
-      setError(result.error || 'Could not check in. Your note is kept here; try again.');
+      setError(result.error || 'Could not check in. Try again.');
       showToast?.(result.error || 'Could not check in', 'ERROR');
       try {
         const refreshedBounty = await getContractBounty(friendship._id || friendship.id, { force: true });
@@ -235,19 +233,6 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
               </button>
             ))}
           </div>
-          <label className="checkin-note-field">
-            <span>A tiny note</span>
-            <input
-              type="text"
-              value={note}
-              maxLength={40}
-              disabled={loading}
-              onChange={(event) => setNote(event.target.value.slice(0, 40))}
-              placeholder="survived this stupid day 😭"
-              autoComplete="off"
-            />
-            <small aria-hidden="true">{note.length}/40</small>
-          </label>
         </div>
 
         <p className="checkin-note">

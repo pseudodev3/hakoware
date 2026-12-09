@@ -92,7 +92,6 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
         {bankruptPartners > 0 && <span className="danger"><b>{bankruptPartners}</b> bankrupt partner{bankruptPartners === 1 ? '' : 's'}</span>}
         {chaosContracts > 0 && <span><b>{chaosContracts}</b> Chaos</span>}
       </div>
-      <button type="button" className="people-text-button" onClick={() => onNavigate('arena', { section: 'duels' })}>Meet someone at the table</button>
 
       <section className="your-table-card" aria-label="Seats at your table">
         <div className="your-table-head">

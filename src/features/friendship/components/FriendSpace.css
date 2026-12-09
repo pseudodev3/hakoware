@@ -9,10 +9,7 @@
   min-height: 0;
   margin: 0 auto;
   overflow: hidden;
-  background:
-    radial-gradient(560px 260px at 86% 0%, color-mix(in srgb, var(--duo-accent, var(--accent)) 11%, transparent), transparent 72%),
-    radial-gradient(420px 240px at 8% 100%, color-mix(in srgb, var(--aura-green) 7%, transparent), transparent 72%),
-    var(--surface-1);
+  background: var(--surface-1);
 }
 @media (min-width: 1020px) {
   .friend-space {
@@ -73,7 +70,7 @@
 .friend-header-avatar-ring {
   padding: 2px;
   border-radius: 50%;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--duo-accent, var(--accent)) 75%, transparent), color-mix(in srgb, var(--aura-green) 45%, transparent));
+  background: var(--duo-accent, var(--accent));
   flex: 0 0 auto;
 }
 .friend-header-avatar-ring > .user-avatar {
@@ -730,8 +727,8 @@
   margin-bottom: 10px;
   padding: 14px 16px;
   border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--play-violet) 30%, var(--border-subtle));
-  background: radial-gradient(320px 140px at 100% 0%, var(--play-violet-soft), transparent 72%), var(--surface-card);
+  border: 1px solid color-mix(in srgb, var(--play-violet) 32%, var(--border-subtle));
+  background: var(--surface-card);
   box-shadow: 0 3px 0 var(--control-lip), var(--shadow-md);
 }
 .friend-sparks-head {

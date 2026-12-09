@@ -1,6 +1,6 @@
 .game-moment { text-align:center; }
 .game-moment-art { position:relative; isolation:isolate; height:245px; border-radius:20px; display:flex; align-items:center; justify-content:center; flex-direction:column; overflow:hidden; background:var(--surface-card); border:1px solid var(--border-subtle); }
-.game-moment-art::before { content:''; position:absolute; inset:0; background:radial-gradient(ellipse,var(--duo-accent),transparent 65%); opacity:.12; }
+.game-moment-art::before { content:''; position:absolute; inset:0; background:var(--duo-accent); opacity:.06; }
 .game-moment-art > strong { position:relative; z-index:1; font-size:6.5rem; font-weight:600; line-height:1; letter-spacing:-.07em; color:var(--text-primary); animation:moment-reveal .55s cubic-bezier(.2,.8,.2,1) both; }
 .game-moment-art > span:not(.card-artwork) { position:relative; margin-top:15px; font-size:.625rem; letter-spacing:.15em; color:var(--text-muted); }
 .game-moment-art .duo-cover { opacity:.2; }

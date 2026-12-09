@@ -20,4 +20,40 @@ const saveShopWish = async (userId, packId, body) => {
   if (!(await User.updateOne({ _id: userId }, update)).matchedCount) fail(404, 'Account not found');
   return { success: true, shop: await shopSnapshot(userId) };
 };
-module.exports = { catalog, hasStyle, shopSnapshot, saveShopWish };
+const unlockPackWithAura = async (userId, packId) => {
+  const pack = catalog.packs.find(item => item.id === packId);
+  if (!pack) fail(404, 'Choose a collection from the shop');
+  const current = await User.findById(userId).select('auraBalance +cosmeticUnlocks').lean();
+  if (!current) fail(404, 'Account not found');
+  const existing = current.cosmeticUnlocks || [];
+  if (pack.grants.every(grant => existing.includes(grant))) {
+    return { success: true, duplicate: true, auraBalance: current.auraBalance, shop: await shopSnapshot(userId) };
+  }
+  const ownedIndividuals = pack.bundle
+    ? catalog.packs.filter(item => !item.bundle && item.grants.every(grant => existing.includes(grant))).length
+    : 0;
+  const cost = pack.bundle
+    ? Math.max(120, Number(pack.auraCost || 650) - ownedIndividuals * 190)
+    : Number(pack.auraCost || 220);
+
+  const updated = await User.findOneAndUpdate(
+    { _id: userId, auraBalance: { $gte: cost } },
+    {
+      $inc: { auraBalance: -cost },
+      $addToSet: { cosmeticUnlocks: { $each: pack.grants } },
+      $pull: { cosmeticWishlist: pack.id }
+    },
+    { returnDocument: 'after' }
+  ).select('auraBalance').lean();
+  if (!updated) fail(400, `You need ${cost} Aura to unlock ${pack.name}.`);
+  return {
+    success: true,
+    duplicate: false,
+    packId: pack.id,
+    cost,
+    auraBalance: updated.auraBalance,
+    shop: await shopSnapshot(userId)
+  };
+};
+
+module.exports = { catalog, hasStyle, shopSnapshot, saveShopWish, unlockPackWithAura };

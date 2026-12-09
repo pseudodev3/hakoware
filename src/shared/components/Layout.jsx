@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Home, Layers, LogOut, Moon, Plus, Sparkles, Sun, Users, UserRound, UserRoundPlus, Zap } from 'lucide-react';
+import { Bell, Home, Layers, LogOut, Moon, PanelLeft, Plus, Sun, Users, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
 import { trackChatViewport } from '../../lib/chatViewport';
@@ -10,9 +10,8 @@ import './Layout.css';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home', description: 'Your people, closer', icon: Home },
-  { id: 'contracts', label: 'Circle', description: 'Duos & invitations', icon: Users },
+  { id: 'contracts', label: 'Circle', description: 'Your table & Duos', icon: Users },
   { id: 'arena', label: 'Arena', description: 'Duels & cards', icon: Layers },
-  { id: 'sparks', label: 'Sparks', description: 'From your people', icon: Sparkles },
   { id: 'you', label: 'You', description: 'Your corner of it all', icon: UserRound }
 ];
 
@@ -20,6 +19,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const { user, logout, bootstrapData } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showAccountActions, setShowAccountActions] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(bootstrapData?.notifications?.unreadCount || 0);
   const [worldUnreadCount, setWorldUnreadCount] = useState(0);
   const [theme, setTheme] = useState(getInitialTheme);
@@ -32,7 +32,13 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const totalBadge = unreadCount + worldUnreadCount + pendingInvitations.length;
 
   useEffect(() => { applyTheme(theme); }, [theme]);
-  useEffect(() => { setShowAccountActions(false); }, [activeTab, friendSpace, user?.uid, user?.id, user?._id]);
+  useEffect(() => { setShowAccountActions(false); setSidebarOpen(false); }, [activeTab, friendSpace, user?.uid, user?.id, user?._id]);
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setSidebarOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen]);
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 768px)');
     const closeOnDesktop = () => { if (!mobile.matches) setShowAccountActions(false); };
@@ -55,12 +61,18 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const themeLabel = theme === 'dark' ? 'Use light mode' : 'Use dark mode';
 
   return (
-    <div ref={shellRef} className={`app-layout ${circleContext ? 'circle-context' : ''} ${friendSpace ? 'friend-space-layout' : ''}`}>
-      <aside className="sidebar">
-        <button type="button" className="sidebar-brand" onClick={() => onTabChange('home')} aria-label="Hakoware home">
-          <img className="brand-mark" src="/hakoware-mark-v2.png" alt="" />
-          <span>Hakoware<small>Keep the loop alive.</small></span>
-        </button>
+    <div ref={shellRef} className={`app-layout ${circleContext ? 'circle-context' : ''} ${friendSpace ? 'friend-space-layout' : ''} ${sidebarOpen ? 'is-sidebar-open' : ''}`}>
+      {sidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarOpen(false)} />}
+      <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-hidden={!sidebarOpen}>
+        <div className="sidebar-top-row">
+          <button type="button" className="sidebar-brand" onClick={() => { setSidebarOpen(false); onTabChange('home'); }} aria-label="Hakoware home">
+            <img className="brand-mark" src="/hakoware-mark-v2.png" alt="" />
+            <span>Hakoware<small>Keep the loop alive.</small></span>
+          </button>
+          <button type="button" className="sidebar-close-btn" onClick={() => setSidebarOpen(false)} aria-label="Hide sidebar">
+            <X size={18} />
+          </button>
+        </div>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => (
@@ -68,7 +80,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
               key={item.id}
               data-nav={item.id}
               className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
-              onClick={() => onTabChange(item.id)}
+              onClick={() => { setSidebarOpen(false); onTabChange(item.id); }}
               aria-current={activeTab === item.id ? 'page' : undefined}
             >
               <span className="nav-icon-badge" aria-hidden="true">
@@ -82,12 +94,12 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
         </nav>
 
         <div className="sidebar-footer">
-          <button className="new-contract-btn" onClick={onAddFriend}>
+          <button className="new-contract-btn" onClick={() => { setSidebarOpen(false); onAddFriend(); }}>
             <Plus size={18} strokeWidth={2} />
-            <span>New contract</span>
+            <span>New Duo</span>
           </button>
 
-          <button className="sidebar-user" onClick={() => onTabChange('you')} aria-label="Open your profile">
+          <button className="sidebar-user" onClick={() => { setSidebarOpen(false); onTabChange('you'); }} aria-label="Open your profile">
             <UserAvatar person={user} size="sm" className="sidebar-avatar" decorative />
             <span className="sidebar-user-copy">
               <strong>{user?.displayName}</strong>
@@ -110,7 +122,22 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
 
       <main className="content-container">
         {!friendSpace && <header className="content-header">
-          <span className="desktop-page-label">{currentLabel}</span>
+          <div className="desktop-header-left">
+            <button
+              type="button"
+              className="sidebar-toggle-btn"
+              onClick={() => setSidebarOpen((value) => !value)}
+              aria-label={sidebarOpen ? 'Hide navigation sidebar' : 'Show navigation sidebar'}
+              aria-expanded={sidebarOpen}
+            >
+              <PanelLeft size={19} strokeWidth={1.9} />
+            </button>
+            <button type="button" className="desktop-brand-chip" onClick={() => onTabChange('home')}>
+              <img src="/hakoware-mark-v2.png" alt="" />
+              <strong>Hakoware</strong>
+            </button>
+            <span className="desktop-page-label">{currentLabel}</span>
+          </div>
           <div className="mobile-brand">
             <img src="/hakoware-mark-v2.png" alt="" />
             <div><strong>Hakoware</strong><span>{currentLabel}</span></div>
@@ -118,6 +145,9 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
           <div className="header-actions">
             <button type="button" className="header-aura" onClick={() => onTabChange('you')} aria-label={`Your balance: ${user?.auraBalance || 0} Aura. Open your profile.`}>
               <Zap size={15} strokeWidth={2} /><span>{user?.auraBalance || 0}</span><small>Aura</small>
+            </button>
+            <button type="button" className="notification-btn desktop-theme-btn" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
+              <ThemeIcon size={18} strokeWidth={1.8} />
             </button>
             <button className="notification-btn" onClick={() => setShowNotifications(true)} aria-label="Open notifications">
               <Bell size={19} strokeWidth={1.8} />

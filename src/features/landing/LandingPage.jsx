@@ -92,8 +92,8 @@ const LandingAction = ({ children, onClick, secondary = false, compact = false }
 const DEMO_DUO = {
   user1: { _id: 'demo-you', displayName: 'You' },
   user2: { _id: 'demo-friend', displayName: 'Friend' },
-  identity: { name: 'The usual trouble.', palette: 'citron', cover: 'rays' },
-  duoLevel: 1,
+  identity: { name: 'Sunday Coffee Crew', palette: 'clay', cover: 'orbits' },
+  duoLevel: 2,
   season: { number: 1 }
 };
 
@@ -134,18 +134,18 @@ export const LandingPage = ({ onEnter }) => {
           <div className="lp-hero-atmosphere" aria-hidden="true" />
           <div className="lp-hero-shell">
             <div className="lp-hero-copy">
-              <p className="lp-hero-eyebrow">A social game for your kind of people</p>
-              <h1 id="lp-hero-title"><span>Good company.</span><span>A little <em>chaos.</em></span></h1>
-              <p className="lp-hero-description">Keep a friend close, meet someone over a card game, and turn a little time together into a shared story.</p>
+              <p className="lp-hero-eyebrow">A small table for the people who matter</p>
+              <h1 id="lp-hero-title"><span>Good company.</span><span>Never <em>replaceable.</em></span></h1>
+              <p className="lp-hero-description">Keep a small Table of 8 close — save shared keepsakes, seal notes for future days, and play veiled card duels when you want a little chaos.</p>
               <div className="lp-hero-actions">
-                <LandingAction onClick={start}>Start playing</LandingAction>
+                <LandingAction onClick={start}>Pull up a chair</LandingAction>
                 <LandingAction secondary onClick={() => document.getElementById('contract-demo')?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'center' })}>Try the demo</LandingAction>
               </div>
-              <p className="lp-start-note">Free to play. Better with one friend.</p>
+              <p className="lp-start-note">Free to play. Built for real friends, not feeds.</p>
               <div className="lp-hero-features" aria-label="Ways to play">
-                <span><MessageCircle size={16} strokeWidth={1.75} />Private chats</span>
-                <span><Swords size={16} strokeWidth={1.75} />Free card duels</span>
-                <span><UsersRound size={16} strokeWidth={1.75} />Shared Duos</span>
+                <span><UsersRound size={16} strokeWidth={1.75} />Table of 8 Duos</span>
+                <span><MessageCircle size={16} strokeWidth={1.75} />Keepsakes &amp; sealed notes</span>
+                <span><Swords size={16} strokeWidth={1.75} />Veiled card duels</span>
               </div>
             </div>
 
@@ -238,14 +238,14 @@ export const LandingPage = ({ onEnter }) => {
             </article>
             <article className="lp-hangout-card is-cards">
               <Layers size={22} strokeWidth={1.75} />
-              <h3>A few good tricks.</h3>
-              <div className="lp-card-shelf" aria-label="Examples of collectible cards">
-                <CardArtwork cardId="SIGNAL_FLARE" size={48} />
-                <CardArtwork cardId="PURIFY" size={48} />
-                <CardArtwork cardId="CHAOS_TICKET" size={48} />
+              <h3>Collectible charms.</h3>
+              <div className="lp-card-shelf" aria-label="Examples of collectible charms">
+                <CardArtwork cardId="EMBER" size={48} />
+                <CardArtwork cardId="ORBIT" size={48} />
+                <CardArtwork cardId="OATH" size={48} />
               </div>
-              <p>Spend earned Aura on useful tools. Trade a spare with an accepted friend.</p>
-              <span className="lp-hangout-tag">Pick the card you actually want</span>
+              <p>Flip a daily cafe coaster to earn passive power-up charms, trade spares with friends, and unlock themes with Aura.</p>
+              <span className="lp-hangout-tag">Earned through play, zero paywalls</span>
             </article>
             <article className="lp-hangout-card is-room">
               <Swords size={22} strokeWidth={1.75} />

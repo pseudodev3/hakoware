@@ -26,6 +26,8 @@ const UserSchema = new mongoose.Schema({
     select: false,
   },
   auraBalance: { type: Number, default: 0, min: 0 },
+  equippedCharm: { type: String, default: null },
+  lastCoasterFlipKey: { type: String, default: null, select: false },
   cardBack: { type: String, enum: require('../config/cardBacks.json').map(back => back.id), default: 'original' },
   gameRewardDays: { type: mongoose.Schema.Types.Mixed, default: {}, select: false },
   cardTradeReceipts: { type: [new mongoose.Schema({ tradeId: mongoose.Schema.Types.ObjectId, side: { type: String, enum: ['SENDER', 'RECIPIENT'] }, cardId: String, pairKey: String, state: { type: String, enum: ['HELD', 'REFUNDED', 'DELIVERED'] }, createdAt: Date }, { _id: false })], default: [], select: false },

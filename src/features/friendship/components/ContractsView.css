@@ -38,7 +38,7 @@
 .circle-roster-empty h3 { font-size:1.125rem; font-weight:600; }
 .circle-roster-empty p { color:var(--text-secondary); font-size:.875rem; line-height:1.6; margin-top:8px; }
 .circle-roster-empty button { min-height:44px; margin-top:12px; color:var(--accent-text); font-size:.8125rem; font-weight:600; }
-.contracts-empty { display:flex; flex-direction:column; align-items:flex-start; gap:16px; min-height:240px; padding:32px; border:1px solid color-mix(in srgb,var(--aura-green) 24%,var(--border-subtle)); border-radius:var(--radius-xl); background:radial-gradient(420px 240px at 94% 12%, color-mix(in srgb,var(--aura-green) 11%,transparent), transparent 68%), var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
+.contracts-empty { display:flex; flex-direction:column; align-items:flex-start; gap:16px; min-height:240px; padding:32px; border:1px solid color-mix(in srgb,var(--aura-green) 26%,var(--border-subtle)); border-radius:var(--radius-xl); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
 .contracts-empty > svg { color:var(--aura-green); }
 .contracts-empty h2 { font-family:var(--font-display); font-variation-settings:'opsz' 72; font-size:1.95rem; font-weight:720; }
 .contracts-empty p { color:var(--text-secondary); font-size:.9375rem; line-height:1.6; max-width:48ch; }

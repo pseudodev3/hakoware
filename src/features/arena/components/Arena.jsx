@@ -9,6 +9,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { calculateDebt } from '../../../hooks/useDebt';
 import { getArenaSnapshot, peekArenaSnapshot } from '../../../services/prefetchService';
 import { CardCollection } from '../../cards/CardCollection';
+import { DailyCoasterHub } from '../../cards/DailyCoasterHub';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { ViewTabs } from '../../../shared/components/ViewTabs';
 import { DuelSpace } from '../../duels/DuelSpace';
@@ -47,6 +48,7 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [pressureBounty, setPressureBounty] = useState(null);
   const [pressureLoading, setPressureLoading] = useState(false);
+  const [collectionRefresh, setCollectionRefresh] = useState(0);
   const userId = String(user.uid || user.id || user._id);
 
   const loadArenaData = async ({ force = true, silent = false } = {}) => {
@@ -138,7 +140,7 @@ export const Arena = ({ friendships, showToast, onNavigate, focusTradeId, focusD
       {!(tab === 'duels' && focusDuelId) && <ViewTabs id="arena" label="Arena views" className="arena-tabs" value={tab} onChange={(value) => { setTab(value); onNavigate?.('arena', { section: value }); }} items={[{ value: 'duels', label: 'Duels' }, { value: 'cards', label: 'Cards' }, { value: 'bounties', label: 'Bounties' }, { value: 'grudges', label: 'Grudges', count: grudges.length }, { value: 'shame', label: 'Shame', count: shame.length }]} />}
 
       <div role={tab === 'duels' && focusDuelId ? 'region' : 'tabpanel'} id={`arena-panel-${tab}`} aria-label={tab === 'duels' && focusDuelId ? 'Card duel' : undefined} aria-labelledby={tab === 'duels' && focusDuelId ? undefined : `arena-tab-${tab}`}>
-      {tab === 'duels' ? <DuelSpace key={`${userId}:${focusDuelId || 'lobby'}`} focusDuelId={focusDuelId} onNavigate={onNavigate} /> : tab === 'cards' ? <CardCollection friendships={friendships} showToast={showToast} focusTradeId={focusTradeId} /> : tab === 'bounties' ? (
+      {tab === 'duels' ? <DuelSpace key={`${userId}:${focusDuelId || 'lobby'}`} focusDuelId={focusDuelId} onNavigate={onNavigate} /> : tab === 'cards' ? <><DailyCoasterHub showCharms={false} onReward={() => setCollectionRefresh((k) => k + 1)} showToast={showToast} /><CardCollection showToast={showToast} focusTradeId={focusTradeId} refreshKey={collectionRefresh} /></> : tab === 'bounties' ? (
         <section className="arena-panel">
           <div className="arena-panel-head">
             <div><Target size={18} strokeWidth={1.8} /><strong>Live hunts</strong></div>

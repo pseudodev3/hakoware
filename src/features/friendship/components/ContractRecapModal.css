@@ -15,7 +15,7 @@
 .duo-level-row strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-primary); font-size:.8125rem; font-weight:600; }
 .duo-progress { height:5px; margin-top:9px; overflow:hidden; border-radius:var(--radius-full); background:var(--surface-soft-strong); }
 .duo-progress span { display:block; width:100%; height:100%; border-radius:inherit; background:var(--aura-gold); transform-origin:left center; transition:transform 200ms var(--ease-out); }
-.recap-tabs { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--border-subtle); }
+.recap-tabs { display:grid; grid-template-columns:repeat(3,1fr); border-bottom:1px solid var(--border-subtle); }
 .recap-tabs button { min-height:44px; position:relative; color:var(--text-muted); font-size:.8125rem; font-weight:600; transition:color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .recap-tabs button:active { transform:scale(.96); }
 .recap-tabs button.active { color:var(--text-primary); }
@@ -40,6 +40,20 @@
 .recap-chaos-state strong { color:var(--text-primary); font-size:.875rem; font-weight:620; }
 .recap-chaos-state span { margin-top:2px; color:var(--text-muted); font-size:.75rem; }
 .recap-actions { display:grid; grid-template-columns:1fr 1.35fr; gap:8px; }
+.cafe-receipt-card { max-width:380px; margin:4px auto; padding:24px 22px; border:1px dashed var(--border-strong); border-radius:14px; background:var(--surface-1); font-family:var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); display:flex; flex-direction:column; gap:16px; }
+.cafe-receipt-head { text-align:center; padding-bottom:14px; border-bottom:1px dashed var(--border-active); display:flex; flex-direction:column; gap:4px; }
+.cafe-receipt-head strong { font-size:.875rem; font-weight:750; letter-spacing:.08em; color:var(--text-primary); }
+.cafe-receipt-head span { font-family:var(--font-display); font-size:1.125rem; font-weight:720; color:var(--accent-text); }
+.cafe-receipt-head small { font-size:.6875rem; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+.cafe-receipt-lines { display:flex; flex-direction:column; gap:8px; }
+.cafe-receipt-lines > div { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:.75rem; font-variant-numeric:tabular-nums; }
+.cafe-receipt-lines dt { color:var(--text-muted); }
+.cafe-receipt-lines dd { font-weight:700; color:var(--text-primary); }
+.cafe-receipt-lines > div.is-total { margin-top:6px; padding-top:10px; border-top:1px dashed var(--border-active); font-size:.875rem; }
+.cafe-receipt-lines > div.is-total dd { color:var(--accent-text); }
+.cafe-receipt-foot { text-align:center; padding-top:12px; border-top:1px dashed var(--border-active); display:flex; flex-direction:column; align-items:center; gap:6px; }
+.cafe-receipt-foot span { display:inline-block; padding:3px 10px; border-radius:999px; background:var(--aura-gold-soft); color:var(--aura-gold); font-size:.75rem; font-weight:750; }
+.cafe-receipt-foot p { font-size:.6875rem; letter-spacing:.04em; color:var(--text-muted); }
 
 @media (max-width:640px) {
   .recap-hero { padding:16px 0; }

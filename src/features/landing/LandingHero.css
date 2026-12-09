@@ -3,7 +3,7 @@
   isolation: isolate;
   overflow: clip;
   padding: calc(112px + var(--safe-area-top)) 32px 76px;
-  background: var(--canvas-glow), var(--bg-dark);
+  background: var(--bg-dark);
 }
 
 .lp-hero-atmosphere {
@@ -13,11 +13,11 @@
   pointer-events: none;
   background: url('/textures/hakoware-ink-grain.webp');
   background-size: 420px;
-  opacity: .55;
+  opacity: .035;
 }
 
 :root[data-theme='light'] .lp-hero-atmosphere {
-  opacity: .045;
+  opacity: .018;
 }
 
 .lp-hero-shell {

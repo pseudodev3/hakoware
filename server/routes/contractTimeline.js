@@ -7,7 +7,8 @@ const ContractEvent = require('../models/ContractEvent');
 const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage } = require('../services/contractTimeline');
-const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard } = require('../services/duoCare');
+const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
+const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
 const { sendRouteError } = require('../services/httpError');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const messageLimiter = createRateLimiter({ name: 'contract-message', windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip, message: 'Give your friend a moment. Try again shortly.' });
@@ -65,5 +66,37 @@ router.post('/:id/capsules/:capsuleId/open', auth, activeParticipant, async (req
 router.post('/:id/postcards', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await sendPostcard(req.friendship, req.user.id, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not send this postcard'); }
+});
+router.post('/:id/messages/:eventId/react', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await toggleMessageReaction(req.friendship, req.user.id, req.params.eventId, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not update reaction'); }
+});
+router.post('/:id/mood', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await setDuoMood(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not update your mood coaster'); }
+});
+router.post('/:id/reflection', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await answerWeeklyReflection(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not save your reflection'); }
+});
+router.post('/:id/reflection/pin', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await pinWeeklyReflection(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not pin this reflection'); }
+});
+router.post('/:id/gifts', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await sendDuoGift(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not send this Duo gift'); }
+});
+router.post('/:id/coffee', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await leaveCoffee(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not leave a coffee'); }
+});
+router.post('/:id/minigame/start', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await startDuoMiniGame(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not start this mini-game'); }
+});
+router.post('/:id/minigame/submit', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await submitDuoMiniGame(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not save your picks'); }
 });
 module.exports = router;

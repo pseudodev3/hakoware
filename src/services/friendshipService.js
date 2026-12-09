@@ -146,3 +146,46 @@ export const sendCarePostcard = async (friendshipId, payload) => {
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };
+
+export const reactToContractMessage = (friendshipId, eventId, emoji) => (
+  api.post(`/friendships/${friendshipId}/messages/${eventId}/react`, { emoji })
+);
+
+export const setDuoMood = (friendshipId, mood) => (
+  api.post(`/friendships/${friendshipId}/mood`, { mood })
+);
+
+export const answerWeeklyReflection = async (friendshipId, text) => {
+  const result = await api.post(`/friendships/${friendshipId}/reflection`, { text });
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const pinWeeklyReflection = async (friendshipId) => {
+  const result = await api.post(`/friendships/${friendshipId}/reflection/pin`, {});
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const sendDuoGift = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/gifts`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  invalidateResource(RESOURCE_KEYS.aura);
+  return result;
+};
+
+export const leaveCoffeeOnTable = async (friendshipId) => {
+  const result = await api.post(`/friendships/${friendshipId}/coffee`, {});
+  return result;
+};
+
+export const startDuoMiniGame = async (friendshipId, kind) => (
+  api.post(`/friendships/${friendshipId}/minigame/start`, { kind })
+);
+
+export const submitDuoMiniGame = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/minigame/submit`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  invalidateResource(RESOURCE_KEYS.aura);
+  return result;
+};

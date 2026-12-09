@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, Check, Layers, Palette, ShoppingBag, Sparkles } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Layers, Palette, Sparkles, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { COSMETIC_PACKS, collectionFor } from '../../lib/cosmetics';
-import { getStyleShop, saveStyleCollection } from '../../services/cosmeticService';
+import { getStyleShop, saveStyleCollection, unlockStyleWithAura } from '../../services/cosmeticService';
 import { saveProfilePresentation } from '../../services/presentationService';
 import { trackShopEvent } from '../../services/growthService';
-import { bundleSavings, formatCosmeticPrice } from '../../lib/cosmeticCheckout';
-import { CosmeticCheckout, CosmeticPurchases } from './CosmeticCommerce';
 import { PlayingCardBack } from '../cards/PlayingCardBack';
 import { CardArtwork } from '../cards/CardArtwork';
 import { UserAvatar } from '../../shared/components/UserAvatar';
@@ -15,9 +13,9 @@ import { ViewTabs } from '../../shared/components/ViewTabs';
 import '../../shared/components/ProfileDecoration.css';
 import './CosmeticShop.css';
 
-const CARDS = [['SIGNAL_FLARE', 'Signal Flare'], ['PURIFY', 'Clean Slate'], ['CHAOS_TICKET', 'Chaos Ticket'], ['STEAL', 'Claim']];
+const CARDS = [['ORBIT', 'Orbit'], ['EMBER', 'Ember'], ['OATH', 'Oath'], ['WATCHER', 'Watcher']];
 const PackArt = ({ pack }) => <div className={`shop-pack-art ${pack.bundle ? 'is-bundle' : ''}`} data-shop-edition={pack.id} aria-hidden="true">
-  {collectionFor(pack).map((edition, index) => <CardArtwork key={edition.id} cardId={pack.bundle ? CARDS[index][0] : 'SIGNAL_FLARE'} finishId={edition.finishId} size={pack.bundle ? 76 : 114} />)}
+  {collectionFor(pack).map((edition, index) => <CardArtwork key={edition.id} cardId={pack.bundle ? CARDS[index][0] : 'ORBIT'} finishId={edition.finishId} size={pack.bundle ? 76 : 114} />)}
   {!pack.bundle && <><span className="shop-art-rule" /><small>{pack.number} HAKOWARE EDITIONS</small></>}
 </div>;
 
@@ -27,7 +25,7 @@ export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearRe
   const uid = useId().replaceAll(':', '');
   const [shop, setShop] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState('');
   const [filter, setFilter] = useState('all'), [selectedId, setSelectedId] = useState(null), [editionId, setEditionId] = useState('nocturne');
-  const [previewCard, setPreviewCard] = useState('SIGNAL_FLARE'), [busy, setBusy] = useState(null), [notice, setNotice] = useState('');
+  const [previewCard, setPreviewCard] = useState('ORBIT'), [busy, setBusy] = useState(null), [notice, setNotice] = useState('');
   const [commerceBusy, setCommerceBusy] = useState(false);
   const commerceRef = useRef(false);
   const commercePending = useCallback(value => { commerceRef.current = value; setCommerceBusy(value); }, []);
@@ -60,7 +58,7 @@ export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearRe
   const visible = filter === 'saved' ? packs.filter(pack => pack.saved) : filter === 'owned' ? packs.filter(pack => pack.owned) : packs;
   const locked = Boolean(busy) || commerceBusy;
   const changed = async () => { await onChanged?.(); await load(); };
-  const open = pack => { if (busyRef.current || commerceRef.current) return; setSelectedId(pack.id); setEditionId(collectionFor(pack)[0].id); setPreviewCard('SIGNAL_FLARE'); if (shop) setError(''); setNotice(''); void trackShopEvent('SHOP_PREVIEW', pack.id); };
+  const open = pack => { if (busyRef.current || commerceRef.current) return; setSelectedId(pack.id); setEditionId(collectionFor(pack)[0].id); setPreviewCard('ORBIT'); if (shop) setError(''); setNotice(''); void trackShopEvent('SHOP_PREVIEW', pack.id); };
   const wish = async pack => {
     if (busyRef.current || commerceRef.current || !shop) return;
     const actor = owner.current; busyRef.current = true; request.current += 1; setBusy({ kind: 'save', id: pack.id }); setError(''); setNotice('');
@@ -86,31 +84,73 @@ export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearRe
     } catch (failure) { if (alive.current && actor === owner.current) setError(failure.message || 'Could not apply that edition.'); }
     finally { if (actor === owner.current) { busyRef.current = false; if (alive.current) setBusy(null); } }
   };
-  const saveButton = pack => <button type="button" className={`shop-save ${pack.saved ? 'is-saved' : ''}`} aria-pressed={Boolean(pack.saved)} aria-label={`${pack.saved ? 'Remove' : 'Save'} ${pack.name} ${pack.saved ? 'from your list' : shop?.checkoutAvailable ? 'to your list' : 'for launch'}`} disabled={!shop || locked} onClick={() => void wish(pack)}><Bookmark size={17} fill={pack.saved ? 'currentColor' : 'none'} /><span>{busy?.kind === 'save' && busy.id === pack.id ? 'Saving…' : pack.saved ? 'Saved' : shop?.checkoutAvailable ? 'Save collection' : 'Save for launch'}</span></button>;
+  const auraCostFor = (pack) => {
+    const ownedIndividuals = pack.bundle
+      ? packs.filter(item => !item.bundle && item.owned).length
+      : 0;
+    return pack.bundle
+      ? Math.max(120, Number(pack.auraCost || 650) - ownedIndividuals * 190)
+      : Number(pack.auraCost || 220);
+  };
+  const unlockWithAura = async (pack) => {
+    if (busyRef.current || commerceRef.current || !pack || pack.owned) return;
+    const actor = owner.current; busyRef.current = true; setBusy({ kind: 'unlock', id: pack.id }); setError(''); setNotice('');
+    try {
+      const result = await unlockStyleWithAura(pack.id);
+      if (!alive.current || actor !== owner.current) return;
+      if (result.shop) setShop(result.shop);
+      await refreshUser();
+      await onChanged?.();
+      if (alive.current && actor === owner.current) setNotice(`${pack.name} unlocked with Aura! Tap below to wear it.`);
+    } catch (failure) {
+      if (alive.current && actor === owner.current) setError(failure.message || 'Could not unlock this theme with Aura.');
+    } finally {
+      if (actor === owner.current) { busyRef.current = false; if (alive.current) setBusy(null); }
+    }
+  };
+  const saveButton = pack => <button type="button" className={`shop-save ${pack.saved ? 'is-saved' : ''}`} aria-pressed={Boolean(pack.saved)} aria-label={`${pack.saved ? 'Remove' : 'Save'} ${pack.name}`} disabled={!shop || locked} onClick={() => void wish(pack)}><Bookmark size={17} fill={pack.saved ? 'currentColor' : 'none'} /><span>{busy?.kind === 'save' && busy.id === pack.id ? 'Saving…' : pack.saved ? 'Saved' : 'Wishlist'}</span></button>;
   return <section ref={root} className="cosmetic-shop" aria-label="Style shop" aria-busy={locked}>
     {!selected ? <>
-      {(returnOrderId || shop?.newEditions?.length > 0) && <CosmeticPurchases newEditions={shop?.newEditions} returnOrderId={returnOrderId} onBusyChange={commercePending} onChanged={changed} onClearReturn={onClearReturn} />}
-      {!returnOrderId && !shop?.newEditions?.length && <div className="shop-hero"><div className="shop-hero-copy"><h2>Find your look.</h2><p>Matching cards, backs, frames and profile backdrops.</p><span className="shop-launch-note"><ShoppingBag size={14} aria-hidden="true" />{shop?.checkoutAvailable ? 'One-time collections · Yours to keep' : 'First-drop preview · Not yet on sale'}</span></div><div className="shop-hero-art" aria-hidden="true"><CardArtwork cardId="PURIFY" finishId="porcelain" size={90} /><CardArtwork cardId="SIGNAL_FLARE" finishId="nocturne" size={112} /><CardArtwork cardId="CHAOS_TICKET" finishId="prism" size={90} /></div></div>}
+      <div className="shop-hero"><div className="shop-hero-copy"><h2>Unlock with Aura.</h2><p>Matching cards, backs, frames and profile backdrops — earned purely by showing up and playing.</p><span className="shop-launch-note"><Zap size={14} aria-hidden="true" />Your balance: {Number(user?.auraBalance || 0)} Aura · Zero real-money paywalls</span></div><div className="shop-hero-art" aria-hidden="true"><CardArtwork cardId="OATH" finishId="porcelain" size={90} /><CardArtwork cardId="ORBIT" finishId="nocturne" size={112} /><CardArtwork cardId="EMBER" finishId="prism" size={90} /></div></div>
       <ViewTabs id={`shop-${uid}`} label="Shop collections" className="shop-tabs" value={filter} onChange={value => { if (!busyRef.current && !commerceRef.current) setFilter(value); }} items={[{ value: 'all', label: 'Collections' }, { value: 'saved', label: 'Saved', count: savedCount }, { value: 'owned', label: 'Owned', count: ownedCount }]} />
-      {filter === 'owned' && !returnOrderId && !shop?.newEditions?.length && <CosmeticPurchases newEditions={shop?.newEditions} onBusyChange={commercePending} onChanged={changed} onClearReturn={onClearReturn} />}
       <div role="tabpanel" id={`shop-${uid}-panel-${filter}`} aria-labelledby={`shop-${uid}-tab-${filter}`}>
-        {visible.length ? <div className="shop-grid">{visible.map(pack => <article key={pack.id} className="shop-pack" style={{ '--shop-accent': pack.accent }}>
-          <button type="button" className="shop-pack-preview" data-open-pack={pack.id} aria-label={`Preview ${pack.name}`} onClick={() => open(pack)}><PackArt pack={pack} /></button>
-          <div className="shop-pack-caption"><span>{pack.bundle ? 'THE FULL COLLECTION' : `EDITION ${pack.number}`}</span>{pack.owned && <small><Check size={12} />Owned</small>}</div><h3>{pack.name}</h3><p>{pack.headline}</p><small className="shop-pack-includes">{pack.bundle ? '3 finishes · 3 card backs · 3 frames · 3 backdrops' : 'Deck finish · Card back · Frame · Backdrop'}</small>{pack.price && <p className="shop-pack-price">{formatCosmeticPrice(pack.price)} <small>{pack.price.currency.toUpperCase()} · one-time</small></p>}{bundleSavings(pack, packs) && <p className="shop-bundle-saving">Save {formatCosmeticPrice(bundleSavings(pack, packs))} vs. individual editions</p>}
-          <div className="shop-pack-actions"><button type="button" onClick={() => open(pack)}>{pack.owned ? 'Wear this edition' : 'Explore the collection'}</button>{saveButton(pack)}</div>
-        </article>)}</div> : <div className="shop-empty"><Bookmark size={26} /><h3>{filter === 'owned' ? 'Your collection starts here.' : 'Keep your favourites here.'}</h3><p>{filter === 'owned' ? 'Purchased editions and received gifts are yours to keep.' : 'Save an edition and come back to it when the shop opens.'}</p><button type="button" onClick={() => setFilter('all')}>Browse collections</button></div>}
+        {visible.length ? <div className="shop-grid">{visible.map(pack => {
+          const cost = auraCostFor(pack);
+          return <article key={pack.id} className="shop-pack" style={{ '--shop-accent': pack.accent }}>
+            <button type="button" className="shop-pack-preview" data-open-pack={pack.id} aria-label={`Preview ${pack.name}`} onClick={() => open(pack)}><PackArt pack={pack} /></button>
+            <div className="shop-pack-caption"><span>{pack.bundle ? 'THE FULL COLLECTION' : `EDITION ${pack.number}`}</span>{pack.owned && <small><Check size={12} />Owned</small>}</div><h3>{pack.name}</h3><p>{pack.headline}</p><small className="shop-pack-includes">{pack.bundle ? '3 finishes · 3 card backs · 3 frames · 3 backdrops' : 'Deck finish · Card back · Frame · Backdrop'}</small>{!pack.owned && <p className="shop-pack-price"><Zap size={15} aria-hidden="true" /> {cost} Aura <small>permanent unlock</small></p>}
+            <div className="shop-pack-actions"><button type="button" onClick={() => open(pack)}>{pack.owned ? 'Wear this edition' : `Preview & unlock`}</button>{!pack.owned && saveButton(pack)}</div>
+          </article>;
+        })}</div> : <div className="shop-empty"><Bookmark size={26} /><h3>{filter === 'owned' ? 'Your collection starts here.' : 'Keep your favourites here.'}</h3><p>{filter === 'owned' ? 'Unlock any theme using normal Aura earned from check-ins, daily coasters, and games.' : 'Bookmark a theme to track your next Aura goal.'}</p><button type="button" onClick={() => setFilter('all')}>Browse collections</button></div>}
       </div>
-      <p className="shop-footnote">Each edition is a permanent cosmetic pack. Your cards and game progress stay yours. {shop?.checkoutAvailable ? 'Final payment details appear at checkout.' : packs.some(pack => pack.price) ? 'Purchases are not available yet. Save your favourites for later.' : 'Prices will appear when they are confirmed.'}</p>
+      <p className="shop-footnote">Every theme is permanently unlockable with regular Aura — earn Aura from check-ins, Daily Coaster flips, mini-games, and card duels.</p>
     </> : <>
       <button className="shop-back" type="button" disabled={locked} onClick={() => setSelectedId(null)}><ArrowLeft size={17} />All collections</button>
       <div className="shop-detail-heading"><p className="eyebrow">{selected.bundle ? 'THE COMPLETE SET' : `EDITION ${selected.number}`}</p><h2 ref={detailHeading} tabIndex={-1}>{selected.name}</h2><p>{selected.description}</p></div>
       {selected.bundle && <div className="shop-edition-switch" role="group" aria-label="Preview an edition">{collectionFor(selected).map(pack => <button type="button" key={pack.id} aria-pressed={edition.id === pack.id} onClick={() => setEditionId(pack.id)}>{pack.name}</button>)}</div>}
       <div className="shop-detail-grid"><div className={`shop-card-stage edition-${edition.id}`}><div className="shop-card-pair"><PlayingCardBack backId={edition.id} size={126} decorative /><CardArtwork cardId={previewCard} finishId={edition.finishId} size={176} /></div><span>{edition.name} FRONT &amp; BACK</span></div><div className="shop-detail-copy">
-        <CosmeticCheckout key={`${userId}:${selected.id}`} pack={selected} available={shop?.checkoutAvailable} checkoutProvider={shop?.checkoutProvider} saving={bundleSavings(selected, packs)} onBusyChange={commercePending} onChanged={changed} onOpenPurchases={() => { setSelectedId(null); setFilter('owned'); }} />
+        <div className="shop-aura-unlock-box">
+          <div className="shop-aura-unlock-meta">
+            <span>{selected.owned ? 'Unlocked permanently' : `Unlock with normal Aura`}</span>
+            <strong><Zap size={15} aria-hidden="true" /> {selected.owned ? 'Owned' : `${auraCostFor(selected)} Aura`}</strong>
+          </div>
+          {!selected.owned && <small>Your balance: {Number(user?.auraBalance || 0)} Aura{Number(user?.auraBalance || 0) < auraCostFor(selected) ? ` · Need ${auraCostFor(selected) - Number(user?.auraBalance || 0)} more` : ' · Ready to unlock'}</small>}
+          <div className="shop-detail-actions">
+            {selected.owned ? (
+              <Button variant="aura" disabled={locked} loading={busy?.kind === 'apply'} onClick={() => void apply()}>Wear {edition.name}</Button>
+            ) : (
+              <>
+                <Button variant="aura" icon={Zap} disabled={locked || Number(user?.auraBalance || 0) < auraCostFor(selected)} loading={busy?.kind === 'unlock'} onClick={() => void unlockWithAura(selected)}>
+                  Unlock for {auraCostFor(selected)} Aura
+                </Button>
+                {saveButton(selected)}
+              </>
+            )}
+          </div>
+        </div>
         <fieldset className="shop-card-picker"><legend>Try it on a card</legend><div>{CARDS.map(([id,name]) => <button type="button" key={id} aria-label={`Preview ${name}`} aria-pressed={previewCard === id} disabled={locked} onClick={() => setPreviewCard(id)}><CardArtwork cardId={id} finishId={edition.finishId} size={40} /><span>{name}</span></button>)}</div></fieldset>
         <div className="shop-profile-preview" data-profile-decoration={edition.decorationId}><UserAvatar person={{ ...user, avatarFrame: edition.frameId }} size="lg" decorative /><span><strong>{user.displayName}</strong><small>{user.username ? '@' + user.username : 'Your profile'}<br />{edition.name} frame + backdrop</small></span></div>
-        <div className="shop-included"><h3>In the collection</h3><p><Layers size={16} />{selected.bundle ? 'All three finishes for your whole collection' : 'A finish for every card in your collection'}</p><p><Layers size={16} />{selected.bundle ? 'Three matching card backs, visible across the table' : 'A matching card back, visible across the table'}</p><p><Sparkles size={16} />{selected.bundle ? 'Gilt, Prismatic and Ceramic avatar frames' : 'A signature avatar frame'}</p><p><Palette size={16} />{selected.bundle ? 'All three profile backdrops' : 'A matching profile backdrop'}</p><p><Check size={16} />Permanent style unlocks when purchased</p></div>
-        <div className="shop-detail-actions">{selected.owned ? <Button variant="aura" disabled={locked} loading={busy?.kind === 'apply'} onClick={() => void apply()}>Wear {edition.name}</Button> : <>{!shop?.checkoutAvailable && <p>Preview only. Purchases open later.</p>}{saveButton(selected)}</>}</div>
+        <div className="shop-included"><h3>In the collection</h3><p><Layers size={16} />{selected.bundle ? 'All three finishes for your whole collection' : 'A finish for every card in your collection'}</p><p><Layers size={16} />{selected.bundle ? 'Three matching card backs, visible across the table' : 'A matching card back, visible across the table'}</p><p><Sparkles size={16} />{selected.bundle ? 'Gilt, Prismatic and Ceramic avatar frames' : 'A signature avatar frame'}</p><p><Palette size={16} />{selected.bundle ? 'All three profile backdrops' : 'A matching profile backdrop'}</p><p><Check size={16} />Permanent unlock with Aura</p></div>
       </div></div>
     </>}
     {loading && <p className="shop-status" role="status">Opening your saved collections…</p>}

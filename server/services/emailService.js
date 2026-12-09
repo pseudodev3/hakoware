@@ -38,25 +38,25 @@ const escapeHtml = (value = '') => String(value)
 const shell = ({ eyebrow, title, body, actionLabel, actionUrl, footnote }) => `
 <!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:#0a0a08;color:#f7f4ec;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
+  <body style="margin:0;padding:0;background:#161210;color:#faf3e8;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
     <div style="max-width:560px;margin:0 auto;padding:36px 18px">
-      <div style="padding:32px;border-radius:22px;background:#151510;border:1px solid rgba(247,244,236,.1)">
+      <div style="padding:32px;border-radius:22px;background:#221c18;border:1px solid rgba(255,236,216,.14)">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px 0;border-collapse:collapse">
           <tr>
             ${emailLogoUrl ? `<td valign="middle" style="padding:0 12px 0 0"><img src="${escapeHtml(emailLogoUrl)}" width="48" height="48" alt="Hakoware" style="display:block;width:48px;height:48px;border:0;border-radius:13px" /></td>` : ''}
             <td valign="middle" style="padding:0;vertical-align:middle">
-              <div style="margin:0;color:#f7f4ec;font-size:15px;font-weight:650;line-height:18px">Hakoware</div>
-              <div style="margin:3px 0 0 0;color:#777268;font-size:11px;line-height:14px">social game</div>
+              <div style="margin:0;color:#faf3e8;font-size:15px;font-weight:700;line-height:18px">Hakoware</div>
+              <div style="margin:3px 0 0 0;color:#aa9888;font-size:11px;line-height:14px">keep the loop alive</div>
             </td>
           </tr>
         </table>
-        <div style="margin-bottom:12px;color:#e7b35a;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase">${eyebrow}</div>
-        <h1 style="margin:0;color:#f7f4ec;font-size:26px;line-height:1.15;font-weight:650;letter-spacing:-.03em">${title}</h1>
-        <div style="margin-top:16px;color:#b8b3a7;font-size:15px;line-height:1.65">${body}</div>
-        ${actionLabel && actionUrl ? `<div style="margin-top:28px"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:12px 17px;border-radius:11px;background:#e7b35a;color:#171009;text-decoration:none;font-size:14px;font-weight:650">${actionLabel}</a></div>` : ''}
-        ${footnote ? `<div style="margin-top:28px;padding-top:18px;border-top:1px solid rgba(247,244,236,.08);color:#777268;font-size:12px;line-height:1.55">${footnote}</div>` : ''}
+        <div style="margin-bottom:12px;color:#ff9a68;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">${eyebrow}</div>
+        <h1 style="margin:0;color:#faf3e8;font-size:26px;line-height:1.15;font-weight:700;letter-spacing:-.03em">${title}</h1>
+        <div style="margin-top:16px;color:#d5c6b7;font-size:15px;line-height:1.65">${body}</div>
+        ${actionLabel && actionUrl ? `<div style="margin-top:28px"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#ff7a3d;color:#1e0f07;text-decoration:none;font-size:14px;font-weight:700">${actionLabel}</a></div>` : ''}
+        ${footnote ? `<div style="margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,236,216,.1);color:#aa9888;font-size:12px;line-height:1.55">${footnote}</div>` : ''}
       </div>
-      <div style="padding:14px 4px 0;color:#555149;font-size:11px">Hakoware · Social pressure, Duo progression, mild consequences.</div>
+      <div style="padding:14px 4px 0;color:#8e7d6e;font-size:11px">Hakoware — a small table for the people who matter.</div>
     </div>
   </body>
 </html>`;
@@ -208,11 +208,32 @@ const sendFriendRequestEmail = async (toEmail, fromName, requiresSignup = false)
   });
 };
 
+const sendWarmRitualEmail = async (userEmail, userName, { eyebrow = 'From your circle', title, message, actionLabel = 'Open your Duo', path = '' } = {}) => {
+  const cleanName = safeInlineText(userName) || 'Friend';
+  const cleanTitle = safeInlineText(title) || 'A warm moment on Hakoware';
+  const cleanMessage = safeInlineText(message);
+  const destination = frontendUrl ? `${frontendUrl}${path}` : null;
+  return send({
+    to: userEmail,
+    subject: `${cleanTitle} — Hakoware`,
+    text: `${cleanName},\n\n${cleanTitle}\n${cleanMessage}${destination ? `\n\nOpen Hakoware: ${destination}` : ''}`,
+    html: shell({
+      eyebrow: escapeHtml(safeInlineText(eyebrow)),
+      title: escapeHtml(cleanTitle),
+      body: `<p style="margin:0">${escapeHtml(cleanMessage)}</p>`,
+      actionLabel: destination ? escapeHtml(safeInlineText(actionLabel)) : null,
+      actionUrl: destination,
+      footnote: 'You only receive these for real human moments from your Duos. Manage email preferences anytime in You.'
+    })
+  });
+};
+
 module.exports = {
   getEmailStatus,
   verifyEmailTransport,
   sendResetPasswordEmail,
   sendWelcomeEmail,
   sendFriendRequestEmail,
-  sendPriorityNotificationEmail
+  sendPriorityNotificationEmail,
+  sendWarmRitualEmail
 };
