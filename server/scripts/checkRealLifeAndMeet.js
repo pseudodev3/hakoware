@@ -82,6 +82,25 @@ async function main() {
     assert.equal(h2.data.completed, true);
     assert.equal(h2.data.plans.hangoutCount, 2);
 
+    // 2b. Private Special Dates (visible ONLY to creator, computes today countdown!)
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const sd1 = await req(ari, `/friendships/${duo._id}/special-dates`, { title: 'Maya’s birthday', dateKey: todayKey, annual: true });
+    assert.equal(sd1.status, 200);
+    assert.equal(sd1.data.plans.specialDates.length, 1);
+    assert.equal(sd1.data.plans.specialDates[0].daysUntil, 0);
+    const sdId = sd1.data.plans.specialDates[0].id;
+
+    // Maya CANNOT see Ari's private special date in timeline or contractView
+    const mayaTimeline = await req(maya, `/friendships/${duo._id}/timeline`);
+    assert.equal(mayaTimeline.data.plans.specialDates.length, 0, 'special dates stay strictly private to who added them');
+    const { contractView } = require('../services/clientViews');
+    const latestDuo = await Friendship.findById(duo._id).lean();
+    assert.equal(contractView(latestDuo, String(ari._id)).story.upcomingSpecialDate.title, 'Maya’s birthday');
+    assert.equal(contractView(latestDuo, String(maya._id)).story.upcomingSpecialDate, undefined);
+    // Maya cannot delete Ari's date; Ari can
+    assert.equal((await req(maya, `/friendships/${duo._id}/special-dates/${sdId}`, undefined, 'DELETE')).status, 404);
+    assert.equal((await req(ari, `/friendships/${duo._id}/special-dates/${sdId}`, undefined, 'DELETE')).status, 200);
+
     // 3. TwoStrangers-style Ephemeral Anonymous Table -> chat -> wipe on leave -> mutual Save a Seat!
     const sEnter = await req(sam, '/stranger-table/enter', {});
     assert.equal(sEnter.status, 200);

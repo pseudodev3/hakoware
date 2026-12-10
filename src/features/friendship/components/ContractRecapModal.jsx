@@ -120,7 +120,7 @@ export const ContractRecapModal = ({ isOpen, onClose, friendship, onRefresh, sho
               <div className="cafe-receipt-head">
                 <strong>HAKOWARE CAFE RECEIPT</strong>
                 <span>{friendship?.identity?.name || names || 'OUR DUO'}</span>
-                <small>SEASON {recap.season?.number || 1} — DUO LV. {recap.duo?.level || 1}</small>
+                <small>SEASON {recap.season?.number || 1} · DUO LV. {recap.duo?.level || 1}</small>
               </div>
               <dl className="cafe-receipt-lines">
                 <div><dt>DAYS TOGETHER</dt><dd>DAY {friendship?.story?.daysTogether || 1}</dd></div>
@@ -132,7 +132,7 @@ export const ContractRecapModal = ({ isOpen, onClose, friendship, onRefresh, sho
               </dl>
               <div className="cafe-receipt-foot">
                 <span>GRADE {grade}</span>
-                <p>THANK YOU FOR SHOWING UP — IRREPLACEABLE</p>
+                <p>THANK YOU FOR SHOWING UP · IRREPLACEABLE</p>
               </div>
             </div>
           ) : (

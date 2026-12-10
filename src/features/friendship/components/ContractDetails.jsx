@@ -542,8 +542,8 @@ export const ContractDetails = ({ friendship, currentUserId, onAction, socialSta
           )}
           {moment?.status === 'RESOLVED' && moment.type !== 'DOUBLE_DARE' && (
             <div className="contract-detail-reveal">
-              <span>You <strong>{moment.yourAnswer || '—'}</strong></span>
-              <span>{name} <strong>{moment.partnerAnswer || '—'}</strong></span>
+              <span>You <strong>{moment.yourAnswer || '-'}</strong></span>
+              <span>{name} <strong>{moment.partnerAnswer || '-'}</strong></span>
             </div>
           )}
           {moment?.type === 'DOUBLE_DARE' && moment.dare && (

@@ -16,7 +16,7 @@ const limiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 45,
   keyGenerator: (req) => req.user?.id || req.ip,
-  message: 'Take a breath — try again in a moment.'
+  message: 'Take a breath. Try again in a moment.'
 });
 
 router.get('/', auth, async (req, res) => {

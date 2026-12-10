@@ -141,7 +141,7 @@ const enterStrangerTable = async (userId) => {
       nextSeats = seats.filter((s) => !(s.kind === 'WAITING' && s.userId === partnerSeat.userId));
       nextSeats.push(room);
     } else {
-      if (seats.length >= MAX_ROOMS) fail(503, 'Tables are full right now — try again in a moment.');
+      if (seats.length >= MAX_ROOMS) fail(503, 'Tables are full right now. Try again in a moment.');
       nextSeats = [...seats, {
         kind: 'WAITING',
         userId: uid,
@@ -157,7 +157,7 @@ const enterStrangerTable = async (userId) => {
     );
     if (updated.matchedCount) return serializeState(nextSeats, uid);
   }
-  fail(409, 'Table shifted — tap again to sit down.');
+  fail(409, 'Table shifted. Tap again to sit down.');
 };
 
 const sendStrangerMessage = async (userId, body = {}) => {
@@ -171,7 +171,7 @@ const sendStrangerMessage = async (userId, body = {}) => {
     const now = Date.now();
     const seats = (queue?.seats || []).filter((s) => isAliveSeat(s, now));
     const idx = seats.findIndex((s) => s.kind === 'ROOM' && (s.users || []).includes(uid));
-    if (idx === -1) fail(404, 'Your table closed — start a new chat whenever you’re ready.');
+    if (idx === -1) fail(404, 'Your table closed. Start a new chat whenever you’re ready.');
 
     const room = { ...seats[idx] };
     const msgs = [...(room.messages || []), {
@@ -190,7 +190,7 @@ const sendStrangerMessage = async (userId, body = {}) => {
     );
     if (updated.matchedCount) return serializeState(seats, uid);
   }
-  fail(409, 'Could not send message — try once more.');
+  fail(409, 'Could not send message. Try once more.');
 };
 
 const keepStrangerAtTable = async (userId) => {
@@ -253,7 +253,7 @@ const keepStrangerAtTable = async (userId) => {
     );
     if (updated.matchedCount) return serializeState(seats, uid);
   }
-  fail(409, 'Could not update your seat — try again.');
+  fail(409, 'Could not update your seat. Try again.');
 };
 
 const leaveStrangerTable = async (userId) => {

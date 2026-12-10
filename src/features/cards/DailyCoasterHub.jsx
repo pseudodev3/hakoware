@@ -69,7 +69,7 @@ export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, 
         <div className="coaster-head">
           <div>
             <h3><Coffee size={15} aria-hidden="true" /> Daily cafe coaster</h3>
-            <p>{hub.coasterFlippedToday ? 'Flipped for today — fresh coasters tomorrow.' : 'Tap one coaster for free Aura or a Collectible Charm.'}</p>
+            <p>{hub.coasterFlippedToday ? 'Flipped for today. Fresh coasters tomorrow.' : 'Tap one coaster for free Aura or a Collectible Charm.'}</p>
           </div>
           {!hub.coasterFlippedToday && <span className="coaster-ready-pill">Ready</span>}
         </div>
@@ -111,7 +111,7 @@ export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, 
               <h3><Sparkles size={15} aria-hidden="true" /> Collectible Power-Up Charms</h3>
               <p>
                 {activePerk
-                  ? `Active: ${activePerk.name} — ${activePerk.perk}`
+                  ? `Active: ${activePerk.name} · ${activePerk.perk}`
                   : 'Earn Collectibles from Daily Coasters or trade duplicates with friends, then equip 1 passive perk.'}
               </p>
             </div>

@@ -57,7 +57,7 @@ export const DuoGiftSheet = ({ friendshipId, partnerName, auraBalance = 0, onClo
           <span className="duo-coffee-icon" aria-hidden="true"><Coffee size={18} /></span>
           <span>
             <strong>Leave a coffee on their table</strong>
-            <small>Free warm knock — no reply needed, just “thinking of you.”</small>
+            <small>Free warm knock. No reply needed, just “thinking of you.”</small>
           </span>
         </button>
 

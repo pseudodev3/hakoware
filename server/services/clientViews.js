@@ -91,7 +91,9 @@ const chaosView = (value) => {
   };
 };
 
-const storySummary = (data) => {
+const { daysUntilDate } = require('./duoPlans');
+
+const storySummary = (data, viewerId = null) => {
   const started = data.season?.startedAt || data.createdAt || null;
   const daysTogether = started
     ? Math.max(1, Math.floor((Date.now() - new Date(started).getTime()) / 86400000) + 1)
@@ -107,16 +109,32 @@ const storySummary = (data) => {
       else sealedCapsuleCount += 1;
     }
   }
+  let upcomingSpecialDate = null;
+  if (viewerId && Array.isArray(data.specialDates) && data.specialDates.length) {
+    const viewerStr = String(viewerId);
+    const soon = data.specialDates
+      .filter((item) => String(item.addedBy || '') === viewerStr)
+      .map((item) => ({
+        title: String(item.title || ''),
+        dateKey: String(item.dateKey || ''),
+        annual: Boolean(item.annual),
+        daysUntil: daysUntilDate(item.dateKey, Boolean(item.annual))
+      }))
+      .filter((item) => item.daysUntil !== null && item.daysUntil >= 0 && item.daysUntil <= 3)
+      .sort((a, b) => a.daysUntil - b.daysUntil);
+    upcomingSpecialDate = soon[0] || null;
+  }
   return {
     daysTogether,
     seasonsCount: Number(data.season?.number) || 1,
     keepsakeCount: keepsakes.length,
     sealedCapsuleCount,
-    readyCapsuleCount
+    readyCapsuleCount,
+    ...(upcomingSpecialDate ? { upcomingSpecialDate } : {})
   };
 };
 
-const contractView = (value) => {
+const contractView = (value, viewerId = null) => {
   const data = toPlain(value);
   return {
     _id: data._id,
@@ -131,7 +149,7 @@ const contractView = (value) => {
     duoLevel: Number(data.duoLevel) || 1,
     duoTitle: data.duoTitle || 'New Contract',
     identity: { name: data.identity?.name || '', palette: data.identity?.palette || 'citron', cover: data.identity?.cover || 'orbits' },
-    story: storySummary(data),
+    story: storySummary(data, viewerId),
     season: seasonView(data.season),
     chaos: chaosView(data.chaos),
     user1Perspective: perspectiveView(data.user1Perspective),

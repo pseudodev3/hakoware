@@ -159,6 +159,14 @@ const HangoutCheckSchema = new mongoose.Schema({
   initiatedAt: { type: Date, default: null }
 }, { _id: false });
 
+const SpecialDateSchema = new mongoose.Schema({
+  title: { type: String, required: true, maxlength: 60 },
+  dateKey: { type: String, required: true, maxlength: 10 },
+  annual: { type: Boolean, default: false },
+  addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  createdAt: { type: Date, default: Date.now }
+});
+
 const FriendshipSchema = new mongoose.Schema({
   user1: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   user2: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -188,6 +196,7 @@ const FriendshipSchema = new mongoose.Schema({
   plans: { type: [HangoutPlanSchema], default: [] },
   hangoutCheck: { type: HangoutCheckSchema, default: () => ({}) },
   hangoutCount: { type: Number, default: 0, min: 0 },
+  specialDates: { type: [SpecialDateSchema], default: [] },
   user1Perspective: { type: PerspectiveSchema, default: () => ({}) },
   user2Perspective: { type: PerspectiveSchema, default: () => ({}) }
 }, { timestamps: true });

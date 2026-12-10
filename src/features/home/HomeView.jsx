@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
+import { Cake, Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../shared/components/Button';
 import { respondToInvitation } from '../../services/friendshipService';
 import { FriendCard } from '../friendship/components/FriendCard';
@@ -208,10 +208,27 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       {hot.length === 0 && !hasNewUpdates && pendingInvitations.length === 0 && (
         <div className="home-caught-up" role="status">
           <strong>You’re all caught up with your people.</strong>
-          <span>Close the app and go enjoy your day — or pin a real-life hangout next time you talk.</span>
+          <span>Close the app and go enjoy your day, or pin a real-life hangout next time you talk.</span>
         </div>
       )}
       <InstallAppBanner />
+      {(() => {
+        const upcoming = sorted
+          .map((item) => ({ item, date: item.story?.upcomingSpecialDate }))
+          .filter((entry) => entry.date && entry.date.daysUntil <= 1);
+        if (!upcoming.length) return null;
+        const first = upcoming[0];
+        const { partner } = getContractSides(first.item, userId);
+        return (
+          <button type="button" className="home-sealed-ready-banner" onClick={() => onOpenFriend?.(first.item)}>
+            <span className="home-sealed-ready-icon" aria-hidden="true"><Cake size={16} /></span>
+            <span>
+              <strong>{first.date.daysUntil === 0 ? 'Today' : 'Tomorrow'}: {first.date.title}</strong>
+              <small>Just for you. Open your space with {partner?.displayName || 'your friend'} to say something nice.</small>
+            </span>
+          </button>
+        );
+      })()}
       {readySealedDuos.length > 0 && (() => {
         const firstReady = readySealedDuos[0];
         const { partner } = getContractSides(firstReady, userId);

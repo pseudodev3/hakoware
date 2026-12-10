@@ -24,7 +24,7 @@ const COASTER_QUOTES = Object.freeze([
   'Small check-ins outlast grand promises.',
   'Good friends make ordinary Tuesdays feel warmer.',
   'Someone at your table is glad you exist.',
-  'Low effort, real care — always counts.',
+  'Low effort, real care. Always counts.',
   'The best friendships survive quiet weeks.'
 ]);
 
@@ -310,8 +310,8 @@ const finishMatchRewards = async (fresh, viewerId, winnerCode) => {
     type: 'CONTRACT_MESSAGE',
     title: `${label} finished!`,
     message: winnerCode === 'DRAW'
-      ? `It’s a draw in ${label} — +${xpGain} Duo XP!`
-      : `Match over in ${label} — open your Duo booth for the rematch.`
+      ? `It’s a draw in ${label} (+${xpGain} Duo XP).`
+      : `Match over in ${label}. Open your Duo booth for a rematch.`
   }).catch(() => {});
 
   const viewerWon = winnerId && id(viewerId) === winnerId;
@@ -323,7 +323,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
   if (!fresh) fail(404, 'Contract not found');
   const mg = fresh.miniGame;
   if (!mg?.roundId || !GAME_KINDS.includes(mg.kind)) fail(400, 'Start a game first.');
-  if (mg.winner) fail(409, 'This match is finished — start a rematch!');
+  if (mg.winner) fail(409, 'This match is finished. Start a rematch!');
 
   const isUser1 = id(fresh.user1) === id(viewerId);
   const myNum = isUser1 ? 1 : 2;
@@ -345,7 +345,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         break;
       }
     }
-    if (placedIdx === -1) fail(400, 'That column is full — pick another!');
+    if (placedIdx === -1) fail(400, 'That column is full. Pick another!');
     mg.board = board;
     mg.lastMove = placedIdx;
 
@@ -367,7 +367,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
         title: 'Your turn · Four in a Row',
-        message: 'A disc just dropped — tap a column in your Duo booth!'
+        message: 'A disc just dropped. Tap a column in your Duo booth!'
       }).catch(() => {});
     }
   } else if (mg.kind === 'TIC_TAC_TOE') {
@@ -409,7 +409,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
         title: `Your turn · ${labelForGame(mg)}`,
-        message: 'Your friend made their move — tap a square in your Duo booth!'
+        message: 'Your friend made their move. Tap a square in your Duo booth!'
       }).catch(() => {});
     }
   } else {
@@ -450,7 +450,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
         title: 'Rock · Paper · Scissors',
-        message: `Round ${Number(mg.rpsRound) || 1} throw locked — tap yours to clash!`
+        message: `Round ${Number(mg.rpsRound) || 1} throw locked. Tap yours to clash!`
       }).catch(() => {});
     }
   }

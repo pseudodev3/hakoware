@@ -66,7 +66,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
         await onRefresh?.();
       }
     } catch (err) {
-      if (aliveRef.current) setError(err.message || 'Something slipped — try again.');
+      if (aliveRef.current) setError(err.message || 'Something slipped. Try again.');
     } finally {
       if (aliveRef.current) setBusy('');
     }
@@ -98,7 +98,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
           <span className="stranger-eyebrow">Hakoware · Stranger Table</span>
           <h1>Talk to someone new.</h1>
           <p>
-            No real names, no profiles, no history. Messages disappear when either of you leaves —
+            No real names, no profiles, no history. Messages disappear when either of you leaves,
             unless you both choose to save a seat at your Table.
           </p>
           <button
@@ -159,7 +159,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
           <span className="stranger-eyebrow">Veils lifted</span>
           <h1>Meet {state.partner?.displayName || 'your new friend'}.</h1>
           <p>
-            You both saved a seat. They’re now at your Table of 8 — pick up your conversation, play tabletop games, or plan a real hangout.
+            You both saved a seat. They’re now at your Table of 8. Pick up your conversation, play tabletop games, or plan a real hangout.
           </p>
           <div className="stranger-grad-actions">
             <button
@@ -225,7 +225,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
 
       {state.partnerSaved && !state.mySaved && (
         <div className="stranger-nudge" role="status">
-          {state.strangerMask?.displayName || 'They'} wants to stay in touch — tap <b>Save seat &amp; lift veils</b> to add each other to your Table.
+          {state.strangerMask?.displayName || 'They'} wants to stay in touch. Tap <b>Save seat &amp; lift veils</b> to add each other to your Table.
         </div>
       )}
 

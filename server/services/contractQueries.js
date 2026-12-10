@@ -72,7 +72,7 @@ const loadContractsForUser = async (userId) => {
   const userIdString = String(userId);
   const active = friendships
     .filter((friendship) => friendship.status === 'ACTIVE')
-    .map(contractView);
+    .map((friendship) => contractView(friendship, userIdString));
   const pendingReceived = friendships
     .filter(
       (friendship) => friendship.status === 'PENDING' && String(friendship.user2?._id || friendship.user2) === userIdString

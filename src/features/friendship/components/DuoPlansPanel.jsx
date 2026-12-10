@@ -1,18 +1,36 @@
 import React, { useState } from 'react';
-import { Calendar, Check, Coffee, MapPin, Pin, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { addDuoPlan, confirmDuoPlan, confirmStandaloneHangout, removeDuoPlan, togglePinDuoPlan } from '../../../services/friendshipService';
+import { Cake, Calendar, Check, Coffee, Lock, MapPin, Pin, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import {
+  addDuoPlan,
+  addDuoSpecialDate,
+  confirmDuoPlan,
+  confirmStandaloneHangout,
+  removeDuoPlan,
+  removeDuoSpecialDate,
+  togglePinDuoPlan
+} from '../../../services/friendshipService';
 import './DuoCare.css';
+
+const countdownText = (days) => {
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days}d`;
+};
 
 export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onOpenPact }) => {
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState('');
   const [hangoutNote, setHangoutNote] = useState('');
+  const [dateTitle, setDateTitle] = useState('');
+  const [dateKey, setDateKey] = useState('');
+  const [annual, setAnnual] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [celebrate, setCelebrate] = useState('');
 
   const partnerFirst = (partnerName || 'Friend').trim().split(/\s+/)[0];
-  const data = plans || { items: [], pinned: null, pendingHangout: null, hangoutCount: 0 };
+  const data = plans || { items: [], pinned: null, pendingHangout: null, hangoutCount: 0, specialDates: [] };
+  const specialDates = data.specialDates || [];
 
   const run = async (key, action, successMsg) => {
     if (busy) return;
@@ -51,7 +69,18 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
       const res = await confirmStandaloneHangout(friendshipId, hangoutNote.trim());
       setHangoutNote('');
       return res;
-    }, `Sent to ${partnerFirst} — once they tap confirm, you both get +40 Aura & +50 Duo XP.`);
+    }, `Sent to ${partnerFirst}. Once they tap confirm, you both get +40 Aura & +50 Duo XP.`);
+  };
+
+  const submitSpecialDate = (event) => {
+    event.preventDefault();
+    if (!dateTitle.trim() || !dateKey) return;
+    void run('add-date', async () => {
+      const res = await addDuoSpecialDate(friendshipId, { title: dateTitle.trim(), dateKey, annual });
+      setDateTitle('');
+      setDateKey('');
+      return res;
+    });
   };
 
   return (
@@ -60,7 +89,7 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
         <div className="plans-irl-head">
           <div>
             <h2>Get off the screen</h2>
-            <p>Texting keeps the light on. Meeting up or calling for real is what counts most — both confirm to earn +40 Aura &amp; +50 Duo XP.</p>
+            <p>Texting keeps the light on. Meeting up or calling for real is what counts most. Both confirm to earn +40 Aura &amp; +50 Duo XP.</p>
           </div>
           {data.hangoutCount > 0 && (
             <span className="plans-irl-count">{data.hangoutCount} real {data.hangoutCount === 1 ? 'hangout' : 'hangouts'}</span>
@@ -71,7 +100,7 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
           <div className="plans-confirm-banner">
             <div>
               <strong>{partnerFirst} says you hung out</strong>
-              <small>“{data.pendingHangout.label}” — confirm to stamp this on your Shelf.</small>
+              <small>“{data.pendingHangout.label}”. Confirm to stamp this on your Shelf.</small>
             </div>
             <button
               type="button"
@@ -152,7 +181,7 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
                     type="button"
                     className={`plan-action-btn ${item.partnerConfirmed && !item.myConfirmed ? 'is-ready' : ''}`}
                     disabled={Boolean(busy) || item.myConfirmed}
-                    onClick={() => void run(`done-${item.id}`, () => confirmDuoPlan(friendshipId, item.id), `Marked done — waiting for ${partnerFirst} to confirm.`)}
+                    onClick={() => void run(`done-${item.id}`, () => confirmDuoPlan(friendshipId, item.id), `Marked done. Waiting for ${partnerFirst} to confirm.`)}
                   >
                     <Check size={13} />
                     <span>
@@ -184,6 +213,68 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
                     <Trash2 size={14} />
                   </button>
                 </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="plans-list-section" aria-label="Private special dates">
+        <div className="plans-section-head">
+          <h3><Cake size={15} aria-hidden="true" /> Special dates</h3>
+          <small className="plans-private-note"><Lock size={11} aria-hidden="true" /> Only visible to you. Quietly nudges you on the day.</small>
+        </div>
+
+        <form className="plans-date-form" onSubmit={submitSpecialDate}>
+          <input
+            type="text"
+            maxLength={60}
+            placeholder={`${partnerFirst}’s birthday, big interview, exam…`}
+            value={dateTitle}
+            onChange={(e) => setDateTitle(e.target.value)}
+            required
+          />
+          <input
+            type="date"
+            className="plans-date-input"
+            aria-label="Date"
+            value={dateKey}
+            onChange={(e) => setDateKey(e.target.value)}
+            required
+          />
+          <button
+            type="button"
+            className={`plans-annual-toggle ${annual ? 'is-on' : ''}`}
+            aria-pressed={annual}
+            onClick={() => setAnnual((v) => !v)}
+          >
+            {annual ? 'Every year' : 'One time'}
+          </button>
+          <button type="submit" className="duo-care-chip-btn" disabled={Boolean(busy) || !dateTitle.trim() || !dateKey}>
+            <Plus size={14} /> Save
+          </button>
+        </form>
+
+        {specialDates.length > 0 && (
+          <ul className="plans-list">
+            {specialDates.map((item) => (
+              <li key={item.id} className={`plan-row ${item.daysUntil <= 1 ? 'is-soon' : ''}`}>
+                <div className="plan-row-copy">
+                  <strong>
+                    <span className={`plan-day-tag ${item.daysUntil === 0 ? 'is-today' : ''}`}>{countdownText(item.daysUntil)}</span>
+                    {item.title}
+                  </strong>
+                  <small>{item.displayDate}{item.annual ? ' · repeats yearly' : ''}</small>
+                </div>
+                <button
+                  type="button"
+                  className="plan-icon-btn"
+                  aria-label={`Remove ${item.title}`}
+                  disabled={Boolean(busy)}
+                  onClick={() => void run(`del-date-${item.id}`, () => removeDuoSpecialDate(friendshipId, item.id))}
+                >
+                  <Trash2 size={14} />
+                </button>
               </li>
             ))}
           </ul>

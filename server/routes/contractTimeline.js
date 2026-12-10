@@ -9,7 +9,7 @@ const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage } = require('../services/contractTimeline');
 const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
-const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout } = require('../services/duoPlans');
+const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout, addSpecialDate, removeSpecialDate } = require('../services/duoPlans');
 const { sendRouteError } = require('../services/httpError');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const messageLimiter = createRateLimiter({ name: 'contract-message', windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip, message: 'Give your friend a moment. Try again shortly.' });
@@ -119,5 +119,13 @@ router.post('/:id/plans/:planId/complete', auth, messageLimiter, activeParticipa
 router.post('/:id/hangout', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await confirmStandaloneHangout(req.friendship, req.user.id, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not confirm you hung out'); }
+});
+router.post('/:id/special-dates', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await addSpecialDate(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not save this special date'); }
+});
+router.delete('/:id/special-dates/:dateId', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await removeSpecialDate(req.friendship, req.user.id, req.params.dateId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not remove this special date'); }
 });
 module.exports = router;

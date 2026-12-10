@@ -219,3 +219,15 @@ export const confirmStandaloneHangout = async (friendshipId, label = '') => {
   }
   return result;
 };
+
+export const addDuoSpecialDate = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/special-dates`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const removeDuoSpecialDate = async (friendshipId, dateId) => {
+  const result = await api.delete(`/friendships/${friendshipId}/special-dates/${dateId}`);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};

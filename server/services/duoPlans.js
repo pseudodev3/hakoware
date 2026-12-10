@@ -7,9 +7,65 @@ const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 const MAX_OPEN_PLANS = 8;
+const MAX_SPECIAL_DATES = 6;
 const HANGOUT_XP = 50;
 const HANGOUT_AURA = 40;
 const PENDING_TTL_MS = 72 * 60 * 60 * 1000;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const daysUntilDate = (dateKey, annual = false, now = new Date()) => {
+  const match = DATE_RE.exec(String(dateKey || ''));
+  if (!match) return null;
+  const [, rawYear, rawMonth, rawDay] = match;
+  const year = Number(rawYear);
+  const month = Number(rawMonth);
+  const day = Number(rawDay);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  if (annual) {
+    let target = Date.UTC(now.getUTCFullYear(), month - 1, day);
+    if (target < todayUtc) {
+      target = Date.UTC(now.getUTCFullYear() + 1, month - 1, day);
+    }
+    return Math.round((target - todayUtc) / 86400000);
+  }
+  const target = Date.UTC(year, month - 1, day);
+  return Math.round((target - todayUtc) / 86400000);
+};
+
+const formatDateShort = (dateKey, annual) => {
+  const match = DATE_RE.exec(String(dateKey || ''));
+  if (!match) return String(dateKey || '');
+  const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(annual ? {} : { year: 'numeric' }),
+    timeZone: 'UTC'
+  });
+};
+
+const serializeSpecialDates = (friendship, viewerId, now = new Date()) => {
+  const viewer = id(viewerId);
+  if (!viewer) return [];
+  const raw = Array.isArray(friendship?.specialDates) ? friendship.specialDates : [];
+  return raw
+    .filter((item) => id(item.addedBy) === viewer)
+    .map((item) => {
+      const daysUntil = daysUntilDate(item.dateKey, Boolean(item.annual), now);
+      return {
+        id: id(item._id),
+        title: String(item.title || ''),
+        dateKey: String(item.dateKey || ''),
+        annual: Boolean(item.annual),
+        daysUntil,
+        displayDate: formatDateShort(item.dateKey, Boolean(item.annual))
+      };
+    })
+    .filter((item) => item.daysUntil !== null && item.daysUntil >= 0)
+    .sort((a, b) => a.daysUntil - b.daysUntil);
+};
 
 const serializePlans = (friendship, viewerId) => {
   const viewer = id(viewerId);
@@ -45,7 +101,8 @@ const serializePlans = (friendship, viewerId) => {
     items: open,
     pinned,
     pendingHangout,
-    hangoutCount: Number(friendship?.hangoutCount) || 0
+    hangoutCount: Number(friendship?.hangoutCount) || 0,
+    specialDates: serializeSpecialDates(friendship, viewerId)
   };
 };
 
@@ -93,7 +150,7 @@ const rewardRealLifeHangout = async (fresh, viewerId, label) => {
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
     title: 'Real-life memory stamped!',
-    message: `${cleanLabel} — +${HANGOUT_AURA} Aura & +${xpGain} Duo XP saved to your shelf.`
+    message: `${cleanLabel} · +${HANGOUT_AURA} Aura & +${xpGain} Duo XP saved to your shelf.`
   }).catch(() => {});
 
   return { xp: xpGain, aura: HANGOUT_AURA };
@@ -207,7 +264,7 @@ const confirmStandaloneHangout = async (friendship, viewerId, body = {}) => {
       friendshipId: fresh._id,
       type: 'CONTRACT_MESSAGE',
       title: 'We hung out!',
-      message: `Tap confirm in Plans for “${finalLabel}” — both earn +${HANGOUT_AURA} Aura & +${HANGOUT_XP} Duo XP.`
+      message: `Tap confirm in Plans for “${finalLabel}”. Both earn +${HANGOUT_AURA} Aura & +${HANGOUT_XP} Duo XP.`
     }).catch(() => {});
   }
 
@@ -215,11 +272,53 @@ const confirmStandaloneHangout = async (friendship, viewerId, body = {}) => {
   return { success: true, completed, rewards, plans: serializePlans(fresh, viewerId) };
 };
 
+const addSpecialDate = async (friendship, viewerId, body = {}) => {
+  const title = String(body.title || '').trim();
+  const dateKey = String(body.dateKey || '').trim();
+  const annual = Boolean(body.annual);
+  if (!title || title.length > 60) fail(400, 'Add a short label (up to 60 characters).');
+  const days = daysUntilDate(dateKey, annual);
+  if (days === null) fail(400, 'Choose a valid date.');
+  if (!annual && days < 0) fail(400, 'Choose today or a future date.');
+
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  const mine = (fresh.specialDates || []).filter((item) => id(item.addedBy) === id(viewerId));
+  if (mine.length >= MAX_SPECIAL_DATES) fail(400, `Keep up to ${MAX_SPECIAL_DATES} special dates per friend.`);
+
+  fresh.specialDates.push({
+    title,
+    dateKey,
+    annual,
+    addedBy: viewerId,
+    createdAt: new Date()
+  });
+  await fresh.save();
+  return { success: true, plans: serializePlans(fresh, viewerId) };
+};
+
+const removeSpecialDate = async (friendship, viewerId, dateId) => {
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  const viewer = id(viewerId);
+  const before = (fresh.specialDates || []).length;
+  fresh.specialDates = (fresh.specialDates || []).filter(
+    (item) => !(id(item._id) === id(dateId) && id(item.addedBy) === viewer)
+  );
+  if (fresh.specialDates.length === before) fail(404, 'Special date not found.');
+  await fresh.save();
+  return { success: true, plans: serializePlans(fresh, viewerId) };
+};
+
 module.exports = {
+  daysUntilDate,
+  serializeSpecialDates,
   serializePlans,
   addDuoPlan,
   togglePinDuoPlan,
   removeDuoPlan,
   confirmDuoPlan,
-  confirmStandaloneHangout
+  confirmStandaloneHangout,
+  addSpecialDate,
+  removeSpecialDate
 };

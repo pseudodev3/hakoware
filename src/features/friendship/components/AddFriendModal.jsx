@@ -110,7 +110,7 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
     if (result.cancelled) return;
     if (result.success && result.method === 'CLIPBOARD') {
       setCopied(true);
-      showToast?.('Invite copied — send it anywhere', 'SUCCESS');
+      showToast?.('Invite copied. Send it anywhere.', 'SUCCESS');
     } else if (!result.success) {
       showToast?.(result.error || 'Could not share the invite', 'ERROR');
     }
@@ -142,7 +142,7 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
             </span>
             <div>
               <h3>Who are you inviting?</h3>
-              <p>Type their @username or email. No setup quiz — you can chat, play, and plan hangouts right away.</p>
+              <p>Type their @username or email. No setup quiz; you can chat, play, and plan hangouts right away.</p>
             </div>
           </div>
 

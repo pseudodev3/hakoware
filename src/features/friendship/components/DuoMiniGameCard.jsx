@@ -3,7 +3,7 @@ import { ArrowLeft, FileText, Lock, RotateCcw, Scissors, X } from 'lucide-react'
 import { startDuoMiniGame, submitDuoMiniGame } from '../../../services/friendshipService';
 import '../../cards/CozyGames.css';
 
-/* Minimal vector artwork — zero emoji tofu, zero generic icon-in-box clutter */
+/* Minimal vector artwork, zero emoji tofu, zero generic icon-in-box clutter */
 const RockSvg = ({ size = 22 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <polygon points="7,4 17,4 21,10 18,19 6,19 3,11" />
@@ -298,7 +298,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
                 : tttVariant === 'BOLT'
                   ? miniGame.fadingMine !== null && miniGame.myTurn
                     ? 'Your faded X clears on your next tap.'
-                    : 'Only 3 marks stay on the board — no draws.'
+                    : 'Only 3 marks stay on the board. No draws.'
                   : 'Classic rules · 3 in a row or draw.'}
             </p>
             {miniGame.finished && (
@@ -334,7 +334,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
             miniGame.myChoice ? (
               <div className="rps-locked">
                 <Lock size={14} aria-hidden="true" />
-                <span>You picked <b>{RPS_LABEL[miniGame.myChoice]}</b> — waiting for {partnerFirst}.</span>
+                <span>You picked <b>{RPS_LABEL[miniGame.myChoice]}</b>. Waiting for {partnerFirst}.</span>
               </div>
             ) : (
               <div className="rps-row" role="group" aria-label="Choose Rock, Paper, or Scissors">

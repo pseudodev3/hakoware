@@ -86,7 +86,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
             <h2>{revealedConnection.partner.displayName}</h2>
             <p className="unmask-card-sub">
               {revealedConnection.partner.maskName ? `Veiled as ${revealedConnection.partner.maskName}` : 'Mutual connection'}
-              {revealedConnection.partner.username ? ` — @${revealedConnection.partner.username}` : ''}
+              {revealedConnection.partner.username ? ` · @${revealedConnection.partner.username}` : ''}
             </p>
           </div>
           <button type="button" className="people-more" aria-label="Dismiss reveal notice" onClick={() => setRevealedConnection(null)}>
@@ -124,7 +124,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                 <span>
                   {connection.requestedByMe
                     ? 'Waiting for them to accept & reveal'
-                    : 'Wants to stay in touch — accept to reveal identities'}
+                    : 'Wants to stay in touch. Accept to reveal identities'}
                 </span>
               </small>
             </div>

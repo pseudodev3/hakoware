@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Palette, Plus, ScrollText, Send, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Palette, Plus, ScrollText, Send, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getContractTimeline, leaveCoffeeOnTable, markContractTimelineRead, reactToContractMessage, saveDuoKeepsake, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
@@ -52,7 +52,7 @@ const CONVERSATION_SPARKS = [
   'What’s something you’re quietly looking forward to?',
   'If we had a free hour at a cafe right now, what are we talking about?',
   'What made you genuinely laugh recently?',
-  'How are you actually doing — not the quick version?'
+  'How are you actually doing, not the quick version?'
 ];
 const readDraft = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
 const readRetry = (key) => { try { const value = JSON.parse(localStorage.getItem(key)); return /^[a-zA-Z0-9_-]{16,80}$/.test(value?.clientId || '') && typeof value.text === 'string' ? value : null; } catch { return null; } };
@@ -72,6 +72,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [postcardOpen, setPostcardOpen] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
   const [coffeeBusy, setCoffeeBusy] = useState(false);
+  const [coffeeSent, setCoffeeSent] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [keepingId, setKeepingId] = useState(null);
   const [reactPickerId, setReactPickerId] = useState(null);
@@ -290,7 +291,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     }
   };
   const handleQuickCoffee = async () => {
-    if (coffeeBusy) return;
+    if (coffeeBusy || coffeeSent) return;
     setCoffeeBusy(true);
     try {
       const result = await leaveCoffeeOnTable(id);
@@ -298,10 +299,11 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         scrollRef.current = { bottom: true };
         nearBottomRef.current = true;
         setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
+        setCoffeeSent(true);
       }
       void load();
     } catch (err) {
-      if (aliveRef.current) setError(err.message || 'Could not leave a coffee right now.');
+      if (aliveRef.current) setError(err.message || 'Could not send a warm coffee right now.');
     } finally {
       if (aliveRef.current) setCoffeeBusy(false);
     }
@@ -497,9 +499,22 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     {!overlayOpen && readyCapsules > 0 && (
       <button type="button" className="friend-space-capsule-banner" onClick={() => openPanel('story')}>
         <span className="friend-capsule-banner-badge"><Sparkles size={14} aria-hidden="true" /></span>
-        <span><strong>{readyCapsules === 1 ? 'A sealed note is ready to open' : `${readyCapsules} sealed notes are ready to open`}</strong> — tap to break the seal on your shelf</span>
+        <span><strong>{readyCapsules === 1 ? 'A sealed note is ready to open.' : `${readyCapsules} sealed notes are ready to open.`}</strong> Tap to break the seal on your shelf.</span>
       </button>
     )}
+    {!overlayOpen && (() => {
+      const soon = (room.plans?.specialDates || []).find((item) => item.daysUntil <= 1);
+      if (!soon) return null;
+      return (
+        <div className="friend-special-date-whisper" role="status">
+          <Cake size={15} aria-hidden="true" />
+          <span>
+            <strong>{soon.daysUntil === 0 ? 'Today' : 'Tomorrow'}: {soon.title}</strong>
+            <small>Just a quiet reminder for you. Send a voice note, postcard, or give them a call.</small>
+          </span>
+        </div>
+      );
+    })()}
     {!overlayOpen && (
       <div className="friend-ritual-strip">
         <div className="friend-ritual-row">
@@ -510,12 +525,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 <span>{(partner?.displayName || 'Friend').trim().split(/\s+/)[0]}: {room.moods.partner.label}</span>
               </span>
             )}
-            {room.moods?.partner?.id === 'LOW_BATTERY' && (
-              <button type="button" className="friend-mood-chip tone-tangerine" disabled={coffeeBusy} onClick={() => void handleQuickCoffee()}>
-                <Coffee size={13} aria-hidden="true" />
-                <span>{coffeeBusy ? 'Leaving…' : 'Leave coffee'}</span>
-              </button>
-            )}
             <button
               type="button"
               className={`friend-mood-chip is-mine ${room.moods?.mine ? `tone-${room.moods.mine.tone}` : ''}`}
@@ -525,6 +534,16 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             >
               <span aria-hidden="true">{room.moods?.mine ? room.moods.mine.emoji : '☕'}</span>
               <span>{room.moods?.mine ? `You: ${room.moods.mine.label}` : 'Mood'}</span>
+            </button>
+            <button
+              type="button"
+              className={`friend-coffee-chip ${coffeeSent ? 'is-sent' : ''}`}
+              disabled={coffeeBusy || coffeeSent}
+              onClick={() => void handleQuickCoffee()}
+              title="Send a gentle thinking-of-you coffee (no reply needed)"
+            >
+              <Coffee size={13} aria-hidden="true" />
+              <span>{coffeeSent ? 'Thinking of you sent' : coffeeBusy ? 'Sending…' : 'Thinking of you'}</span>
             </button>
             {room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe ? (
               <button type="button" className="friend-plan-chip is-confirm" onClick={() => openPanel('plans')}>
@@ -598,7 +617,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     )}
     {summary.needsAction && !overlayOpen && <button className="friend-space-attention" onClick={() => openContract(true)}><span>{summary.detail}</span></button>}
     {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>Back to conversation <MessageCircle size={16} /></button></div> : plansOpen ? <div className="friend-space-contract"><DuoPlansPanel friendshipId={id} partnerName={partner?.displayName || 'your friend'} plans={room.plans} onOpenPact={() => openPanel('contract')} onUpdated={(nextPlans, rewards) => { setRoom((previous) => ({ ...previous, plans: nextPlans })); if (rewards) { void load(); void callbacks.current.onRefresh?.(); } }} /></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || 'your friend'} onOpenConversation={() => openPanel('chat')} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>
-      {moment?.status === 'OPEN' && <button className="friend-space-moment" onClick={() => openContract(true)}><span>{moment.type === 'SPLIT_DECISION' ? 'Split Decision' : moment.type === 'DOUBLE_DARE' ? 'Double Dare' : 'Hot Seat'} — {moment.answered ? 'Waiting on them' : 'Your turn'}</span></button>}
+      {moment?.status === 'OPEN' && <button className="friend-space-moment" onClick={() => openContract(true)}><span>{moment.type === 'SPLIT_DECISION' ? 'Split Decision' : moment.type === 'DOUBLE_DARE' ? 'Double Dare' : 'Hot Seat'} · {moment.answered ? 'Waiting on them' : 'Your turn'}</span></button>}
       <div className="friend-space-timeline" ref={listRef} onScroll={() => {
         const list = listRef.current;
         // A keyboard resize can emit scroll before ResizeObserver runs. It
