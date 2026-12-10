@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MessageCircle, Mic, Palette, RefreshCw, ScrollText, Send, Smile, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Palette, Plus, ScrollText, Send, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getContractTimeline, leaveCoffeeOnTable, markContractTimelineRead, reactToContractMessage, saveDuoKeepsake, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
@@ -7,6 +7,7 @@ import { ChatMessageText } from '../../../shared/components/ChatMessageText';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
 import { ContractDetails } from './ContractDetails';
 import { DuoStoryDrawer } from './DuoStoryDrawer';
+import { DuoPlansPanel } from './DuoPlansPanel';
 import { CarePostcardSheet } from './CarePostcardSheet';
 import { DuoGiftSheet } from './DuoGiftSheet';
 import { DuoMiniGameCard } from './DuoMiniGameCard';
@@ -27,7 +28,7 @@ const dateLabel = (value) => {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
 };
 const messageTypes = new Set(['MESSAGE', 'CHECKIN_REPLY']);
-const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'MINIGAME_COMPLETED']);
+const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
 const messagesTogether = (first, second) => {
   if (!first || !second || !messageTypes.has(first.type) || !messageTypes.has(second.type) || first.mine !== second.mine) return false;
   const earlier = new Date(first.createdAt), later = new Date(second.createdAt);
@@ -64,20 +65,20 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [panel, setPanel] = useState(initialContract ? 'contract' : 'chat');
   const contractOpen = panel === 'contract';
   const storyOpen = panel === 'story';
+  const plansOpen = panel === 'plans';
   const overlayOpen = panel !== 'chat';
   const overlayOpenRef = useRef(overlayOpen);
   overlayOpenRef.current = overlayOpen;
   const [postcardOpen, setPostcardOpen] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
   const [coffeeBusy, setCoffeeBusy] = useState(false);
-  const [sparksOpen, setSparksOpen] = useState(false);
-  const [sparkPage, setSparkPage] = useState(0);
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [keepingId, setKeepingId] = useState(null);
   const [reactPickerId, setReactPickerId] = useState(null);
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [moodBusy, setMoodBusy] = useState(false);
   const [miniGameOpen, setMiniGameOpen] = useState(false);
-  const [room, setRoom] = useState({ items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, miniGame: null });
+  const [room, setRoom] = useState({ items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, miniGame: null, plans: null });
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
@@ -85,7 +86,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const draftKey = `hakoware:message-draft:${currentUserId}:${id}`;
   const [draft, setDraft] = useState(() => readDraft(draftKey).slice(0, 1000));
   const [pendingMessage, setPendingMessage] = useState(null);
-  const [emojiOpen, setEmojiOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -251,34 +251,13 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     failedSend.current = payload; sendBusy.current = true; setSending(true); setSendError('');
     try { localStorage.setItem(`${draftKey}:retry`, JSON.stringify(payload)); } catch { /* The in-memory retry key still prevents duplicate sends. */ }
     setPendingMessage({ id: payload.clientId, text, createdAt: new Date().toISOString(), status: 'SENDING' });
-    setEmojiOpen(false);
-    setSparksOpen(false);
+    setPlusMenuOpen(false);
     try {
       await send(payload);
       if (aliveRef.current) { failedSend.current = null; try { localStorage.removeItem(`${draftKey}:retry`); } catch { /* Optional local storage. */ } setPendingMessage(null); setDraft((value) => value.trim() === text ? '' : value); composerRef.current?.focus({ preventScroll: true }); }
     } catch (err) { if (aliveRef.current) { setSendError(err.message || 'Couldn’t confirm delivery. Retry to send it once.'); setPendingMessage((value) => ({ ...value, status: 'FAILED' })); } }
     finally { sendBusy.current = false; if (aliveRef.current) setSending(false); }
   };
-  const insertEmoji = (emoji) => {
-    const input = composerRef.current;
-    const start = input?.selectionStart ?? draft.length;
-    const end = input?.selectionEnd ?? start;
-    if (draft.length - (end - start) + emoji.length > 1000) return;
-    setDraft(draft.slice(0, start) + emoji + draft.slice(end));
-    setEmojiOpen(false);
-    requestAnimationFrame(() => { input?.focus({ preventScroll: true }); input?.setSelectionRange(start + emoji.length, start + emoji.length); });
-  };
-  const applySpark = (spark) => {
-    setDraft(spark);
-    setSparksOpen(false);
-    setEmojiOpen(false);
-    requestAnimationFrame(() => {
-      const input = composerRef.current;
-      input?.focus({ preventScroll: true });
-      input?.setSelectionRange(spark.length, spark.length);
-    });
-  };
-  const visibleSparks = Array.from({ length: 4 }, (_, index) => CONVERSATION_SPARKS[(sparkPage * 4 + index) % CONVERSATION_SPARKS.length]);
   const handleKeep = async (item) => {
     if (!item?.id || item.kept || keepingId) return;
     setKeepingId(item.id);
@@ -501,14 +480,15 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           <MessageCircle size={15} aria-hidden="true" />
           <span>Chat</span>
         </button>
+        <button type="button" role="tab" aria-selected={plansOpen} className={`friend-space-story-btn ${plansOpen ? 'is-active' : ''}`} onClick={() => openPanel('plans')}>
+          <MapPin size={15} aria-hidden="true" />
+          <span>Plans</span>
+          {((room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe) || room.plans?.items?.some((p) => p.partnerConfirmed && !p.myConfirmed)) && <span className="friend-story-dot" aria-hidden="true" />}
+        </button>
         <button type="button" role="tab" aria-selected={storyOpen} className={`friend-space-story-btn ${storyOpen ? 'is-active' : ''}`} onClick={() => openPanel('story')}>
           <Bookmark size={15} aria-hidden="true" />
           <span>Shelf</span>
           {readyCapsules > 0 && <span className="friend-story-dot" aria-hidden="true" />}
-        </button>
-        <button type="button" role="tab" aria-selected={contractOpen} className={contractOpen ? 'is-active' : ''} onClick={() => openPanel('contract')}>
-          <ScrollText size={15} aria-hidden="true" />
-          <span>Pact</span>
         </button>
       </div>
       <button type="button" className="friend-space-style" aria-label="Style your Duo" title="Style your Duo" onClick={() => onAction('SETTINGS', friendship)}><Palette size={18} /></button>
@@ -544,8 +524,19 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               onClick={() => { setMiniGameOpen(false); setMoodPickerOpen((v) => !v); }}
             >
               <span aria-hidden="true">{room.moods?.mine ? room.moods.mine.emoji : '☕'}</span>
-              <span>{room.moods?.mine ? `You: ${room.moods.mine.label}` : 'Mood coaster'}</span>
+              <span>{room.moods?.mine ? `You: ${room.moods.mine.label}` : 'Mood'}</span>
             </button>
+            {room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe ? (
+              <button type="button" className="friend-plan-chip is-confirm" onClick={() => openPanel('plans')}>
+                <Check size={13} aria-hidden="true" />
+                <span>Confirm we hung out</span>
+              </button>
+            ) : room.plans?.pinned ? (
+              <button type="button" className="friend-plan-chip" onClick={() => openPanel('plans')}>
+                <MapPin size={12} aria-hidden="true" />
+                <span>Next: {room.plans.pinned.title}{room.plans.pinned.when ? ` · ${room.plans.pinned.when}` : ''}</span>
+              </button>
+            ) : null}
           </div>
           <div className="friend-mood-group">
             <button
@@ -557,12 +548,12 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               <Gamepad2 size={13} aria-hidden="true" />
               <span>
                 {room.miniGame?.finished
-                  ? room.miniGame.winner === 'YOU' ? 'You won · Rematch' : 'Match over · Play'
+                  ? room.miniGame.winner === 'YOU' ? 'You won · Rematch' : 'Rematch'
                   : room.miniGame?.myTurn
                     ? `Your turn · ${room.miniGame.label}`
                     : room.miniGame
-                      ? `Waiting · ${room.miniGame.label}`
-                      : 'Play game'}
+                      ? room.miniGame.label
+                      : 'Play'}
               </span>
             </button>
           </div>
@@ -606,7 +597,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </div>
     )}
     {summary.needsAction && !overlayOpen && <button className="friend-space-attention" onClick={() => openContract(true)}><span>{summary.detail}</span></button>}
-    {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>Back to conversation <MessageCircle size={16} /></button></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || 'your friend'} onOpenConversation={() => openPanel('chat')} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>
+    {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>Back to conversation <MessageCircle size={16} /></button></div> : plansOpen ? <div className="friend-space-contract"><DuoPlansPanel friendshipId={id} partnerName={partner?.displayName || 'your friend'} plans={room.plans} onOpenPact={() => openPanel('contract')} onUpdated={(nextPlans, rewards) => { setRoom((previous) => ({ ...previous, plans: nextPlans })); if (rewards) { void load(); void callbacks.current.onRefresh?.(); } }} /></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || 'your friend'} onOpenConversation={() => openPanel('chat')} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>
       {moment?.status === 'OPEN' && <button className="friend-space-moment" onClick={() => openContract(true)}><span>{moment.type === 'SPLIT_DECISION' ? 'Split Decision' : moment.type === 'DOUBLE_DARE' ? 'Double Dare' : 'Hot Seat'} — {moment.answered ? 'Waiting on them' : 'Your turn'}</span></button>}
       <div className="friend-space-timeline" ref={listRef} onScroll={() => {
         const list = listRef.current;
@@ -628,43 +619,27 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </div>
       {newUpdates && <button className="friend-new-updates" onClick={() => { listRef.current.scrollTop = listRef.current.scrollHeight; nearBottomRef.current = true; setNewUpdates(false); acknowledge(room.items); syncReads(); }}>New updates <ArrowDown size={15} /></button>}
       <div className="friend-composer-dock">
-        {unavailable ? <div className="friend-space-ended" role="status"><p>This contract is no longer available.</p><button onClick={onBack}>Back to your circle</button></div> : <>
-        {sparksOpen && !voiceOpen && (
-          <div className="friend-sparks-tray" role="region" aria-label="Conversation sparks">
-            <div className="friend-sparks-head">
-              <span><Sparkles size={13} aria-hidden="true" /> Spark a real conversation</span>
-              <div>
-                <button type="button" onClick={() => setSparkPage((p) => p + 1)} aria-label="Show more conversation sparks"><RefreshCw size={13} /> More</button>
-                <button type="button" onClick={() => setSparksOpen(false)} aria-label="Close sparks"><X size={14} /></button>
-              </div>
-            </div>
-            <div className="friend-sparks-grid">
-              {visibleSparks.map((spark) => (
-                <button type="button" key={spark} onClick={() => applySpark(spark)}>{spark}</button>
-              ))}
-            </div>
+        {unavailable ? <div className="friend-space-ended" role="status"><p>This space is no longer available.</p><button onClick={onBack}>Back to your table</button></div> : <>
+        {plusMenuOpen && !voiceOpen && (
+          <div className="friend-plus-tray" role="group" aria-label="More actions">
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('plans'); }}><MapPin size={14} />Plan hangout</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setPostcardOpen(true); }}><Mail size={14} />Postcard</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('story'); }}><Lock size={14} />Seal a note</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setGiftOpen(true); }}><Gift size={14} />Treat Duo</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); onAction('DUEL', friendship); }}><Swords size={14} />Card duel</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('contract'); }}><ScrollText size={14} />Pact</button>
           </div>
         )}
         {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { await send(payload); if (aliveRef.current) setVoiceOpen(false); }} /> : <form className={`friend-composer ${draft.trim() ? 'has-draft' : ''}`} onSubmit={sendText}>
           <div className="friend-compose-tools">
-            <button type="button" className="friend-compose-tool tool-voice" onClick={() => { setSparksOpen(false); setEmojiOpen(false); setVoiceOpen(true); }} disabled={sending} aria-label="Record a voice message" title="Voice message"><Mic size={18} /></button>
-            <button type="button" className="friend-compose-tool tool-postcard friend-compose-postcard" onClick={() => { setSparksOpen(false); setEmojiOpen(false); setPostcardOpen(true); }} disabled={sending} aria-label="Send a care postcard" title="Send a care postcard"><Mail size={18} /></button>
-            <button type="button" className={`friend-compose-tool tool-spark ${sparksOpen ? 'is-open' : ''}`} onClick={() => { setEmojiOpen(false); setSparksOpen((value) => !value); }} disabled={sending} aria-label="Conversation sparks" aria-expanded={sparksOpen} title="Spark a question"><Sparkles size={18} /></button>
+            <button type="button" className={`friend-compose-tool ${plusMenuOpen ? 'is-open' : ''}`} onClick={() => setPlusMenuOpen((v) => !v)} disabled={sending} aria-label="More options" aria-expanded={plusMenuOpen} title="More"><Plus size={18} /></button>
+            <button type="button" className="friend-compose-tool tool-voice" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }} disabled={sending} aria-label="Record a voice message" title="Voice message"><Mic size={18} /></button>
           </div>
-          <div className="friend-compose-field" data-draft={draft}><textarea ref={composerRef} aria-label={`Message ${partner?.displayName || 'your friend'}`} placeholder={`Write to ${(partner?.displayName || 'your friend').trim().split(/\s+/)[0]}…`} value={draft} maxLength={1000} rows={1} onChange={(event) => { setDraft(event.target.value); if (pendingMessage?.status === 'FAILED' && event.target.value.trim() !== pendingMessage.text) setPendingMessage(null); }} onKeyDown={(event) => { if (event.key === 'Escape') { setEmojiOpen(false); setSparksOpen(false); } if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); void sendText(); } }} /></div>
-          <button type="button" className={`friend-compose-emoji ${emojiOpen ? 'is-open' : ''}`} aria-label="Add an emoji" aria-expanded={emojiOpen} onClick={() => { setSparksOpen(false); setEmojiOpen((value) => !value); }}><Smile size={19} /></button>
+          <div className="friend-compose-field" data-draft={draft}><textarea ref={composerRef} aria-label={`Message ${partner?.displayName || 'your friend'}`} placeholder={`Write to ${(partner?.displayName || 'your friend').trim().split(/\s+/)[0]}…`} value={draft} maxLength={1000} rows={1} onChange={(event) => { setDraft(event.target.value); if (pendingMessage?.status === 'FAILED' && event.target.value.trim() !== pendingMessage.text) setPendingMessage(null); }} onKeyDown={(event) => { if (event.key === 'Escape') setPlusMenuOpen(false); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); void sendText(); } }} /></div>
           <button className="friend-compose-send" type="submit" disabled={!draft.trim() || sending} aria-label={sending ? 'Sending message' : 'Send message'}>{sending ? <LoaderCircle size={18} className="friend-sending-icon" /> : <Send size={17} />}</button>
         </form>}
-        {emojiOpen && !voiceOpen && <div className="friend-emoji-tray" role="group" aria-label="Message emojis" onKeyDown={(event) => { if (event.key === 'Escape') { setEmojiOpen(false); composerRef.current?.focus({ preventScroll: true }); } }}>{EMOJIS.map((emoji) => <button type="button" key={emoji} aria-label={`Insert ${emoji}`} onClick={() => insertEmoji(emoji)}>{emoji}</button>)}</div>}
         {sendError && <p className="friend-send-error" role="status">{sendError} Your message is kept here so you can retry.</p>}
-        <div className="friend-composer-context">
-          <span>{sending ? 'Sending…' : room.checkin?.reason || 'Messages stay in your shared space.'}{draft.length >= 850 && <small className="friend-message-count">{draft.length}/1000</small>}</span>
-          <div className="friend-context-pills">
-            <button type="button" className="friend-context-pill" onClick={() => setGiftOpen(true)}><Gift size={13} />Treat Duo</button>
-            <button type="button" className="friend-context-pill" onClick={() => openPanel('story')}><Lock size={13} />Seal a note</button>
-            <button type="button" className="friend-context-pill friend-duel-entry" onClick={() => onAction('DUEL', friendship)}><Swords size={13} />Card duel</button>
-          </div>
-        </div>
+        {draft.length >= 850 && <div className="friend-composer-context"><small className="friend-message-count">{draft.length}/1000</small></div>}
       </>}
       </div>
     </>}

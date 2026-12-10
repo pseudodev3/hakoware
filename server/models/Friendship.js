@@ -143,6 +143,22 @@ const DuoMiniGameSchema = new mongoose.Schema({
   createdAt: { type: Date, default: null }
 }, { _id: false });
 
+const HangoutPlanSchema = new mongoose.Schema({
+  title: { type: String, required: true, maxlength: 100 },
+  when: { type: String, default: '', maxlength: 40 },
+  addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  pinned: { type: Boolean, default: false },
+  confirmedBy: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+  completedAt: { type: Date, default: null },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const HangoutCheckSchema = new mongoose.Schema({
+  initiatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  label: { type: String, default: '', maxlength: 80 },
+  initiatedAt: { type: Date, default: null }
+}, { _id: false });
+
 const FriendshipSchema = new mongoose.Schema({
   user1: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   user2: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -169,6 +185,9 @@ const FriendshipSchema = new mongoose.Schema({
   duoGifts: { type: [DuoGiftSchema], default: [] },
   lastCoffeeBy: { type: CoffeeStateSchema, default: () => ({}) },
   miniGame: { type: DuoMiniGameSchema, default: () => ({}) },
+  plans: { type: [HangoutPlanSchema], default: [] },
+  hangoutCheck: { type: HangoutCheckSchema, default: () => ({}) },
+  hangoutCount: { type: Number, default: 0, min: 0 },
   user1Perspective: { type: PerspectiveSchema, default: () => ({}) },
   user2Perspective: { type: PerspectiveSchema, default: () => ({}) }
 }, { timestamps: true });

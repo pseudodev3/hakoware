@@ -39,7 +39,8 @@
     "check:arena-polish": "node scripts/checkArenaPolish.js",
     "check:quiet-identity": "node scripts/checkQuietIdentity.js",
     "check:duo-care": "node scripts/checkDuoCare.js",
-    "check:cozy-games": "node scripts/checkCozyGames.js"
+    "check:cozy-games": "node scripts/checkCozyGames.js",
+    "check:real-life": "node scripts/checkRealLifeAndMeet.js"
   },
   "engines": {
     "node": ">=20"

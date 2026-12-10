@@ -7,13 +7,14 @@ const { eligibleForCheckin, performContractCheckin } = require('./contractChecki
 const { getBountyDecisionRequirement } = require('./bountyEscrow');
 const { serializeReactions, serializeMoods, serializeWeeklyReflection } = require('./duoRituals');
 const { serializeMiniGame } = require('./cozyGames');
+const { serializePlans } = require('./duoPlans');
 
 const PAGE_SIZE = 40;
 const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -51,6 +52,7 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
           ? `${actor} won ${String(meta.label || 'a quick game')}${meta.scoreSummary ? ` (${meta.scoreSummary})` : ''}`
           : `${String(meta.label || 'Mini-game')} finished`;
       break;
+    case 'HANGOUT_CONFIRMED': text = `Hung out in real life — ${String(meta.label || 'together')}`; break;
     case 'SIGNAL_FLARE': text = `${actor} sent a Signal Flare`; break;
     case 'DUO_IDENTITY_CHANGED': text = meta.name ? `${actor} named your Duo ${meta.name}` : `${actor} refreshed your Duo’s look`; break;
     case 'CARD_TRADE_ACCEPTED': {
@@ -181,7 +183,8 @@ const loadTimeline = async (friendship, viewerId, { before, focus } = {}) => {
     checkin: state,
     moods: serializeMoods(friendship, viewerId),
     weeklyReflection: serializeWeeklyReflection(friendship, viewerId),
-    miniGame: serializeMiniGame(friendship, viewerId)
+    miniGame: serializeMiniGame(friendship, viewerId),
+    plans: serializePlans(friendship, viewerId)
   };
 };
 

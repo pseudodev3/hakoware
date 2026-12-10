@@ -189,3 +189,33 @@ export const submitDuoMiniGame = async (friendshipId, payload) => {
   invalidateResource(RESOURCE_KEYS.aura);
   return result;
 };
+
+export const addDuoPlan = (friendshipId, payload) => (
+  api.post(`/friendships/${friendshipId}/plans`, payload)
+);
+
+export const togglePinDuoPlan = (friendshipId, planId) => (
+  api.patch(`/friendships/${friendshipId}/plans/${planId}/pin`, {})
+);
+
+export const removeDuoPlan = (friendshipId, planId) => (
+  api.delete(`/friendships/${friendshipId}/plans/${planId}`)
+);
+
+export const confirmDuoPlan = async (friendshipId, planId) => {
+  const result = await api.post(`/friendships/${friendshipId}/plans/${planId}/complete`, {});
+  if (result?.completed) {
+    invalidateResource(RESOURCE_KEYS.bootstrap);
+    invalidateResource(RESOURCE_KEYS.aura);
+  }
+  return result;
+};
+
+export const confirmStandaloneHangout = async (friendshipId, label = '') => {
+  const result = await api.post(`/friendships/${friendshipId}/hangout`, { label });
+  if (result?.completed) {
+    invalidateResource(RESOURCE_KEYS.bootstrap);
+    invalidateResource(RESOURCE_KEYS.aura);
+  }
+  return result;
+};
