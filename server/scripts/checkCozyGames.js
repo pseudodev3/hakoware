@@ -80,8 +80,21 @@ async function main() {
     assert.equal(c4Win.data.miniGame.winLine.length, 4);
     assert.equal(c4Win.data.rewards.xp, 15);
 
-    // 4. Real Game 2: Bolt Tic-Tac-Toe (3-piece FIFO vanishing rule -> zero draws!)
-    await req(ari, `/friendships/${duo._id}/minigame/start`, { kind: 'TIC_TAC_TOE' });
+    // 4a. Real Game 2a: Classic Tic-Tac-Toe (marks stay permanently -> supports draws!)
+    const classicStart = await req(ari, `/friendships/${duo._id}/minigame/start`, { kind: 'TIC_TAC_TOE', variant: 'CLASSIC' });
+    assert.equal(classicStart.data.miniGame.variant, 'CLASSIC');
+    // Draw sequence: Ari 0, Maya 4, Ari 2, Maya 1, Ari 7, Maya 3, Ari 5, Maya 8, Ari 6 -> Draw!
+    for (const [player, cell] of [[ari, 0], [maya, 4], [ari, 2], [maya, 1], [ari, 7], [maya, 3], [ari, 5], [maya, 8]]) {
+      const step = await req(player, `/friendships/${duo._id}/minigame/submit`, { cell });
+      assert.equal(step.data.miniGame.fadingMine, null, 'Classic Tic-Tac-Toe never fades pieces');
+    }
+    const classicDraw = await req(ari, `/friendships/${duo._id}/minigame/submit`, { cell: 6 });
+    assert.equal(classicDraw.data.miniGame.winner, 'DRAW');
+    assert.equal(classicDraw.data.rewards.aura, 12);
+
+    // 4b. Real Game 2b: Bolt Tic-Tac-Toe (3-piece FIFO vanishing rule -> zero draws!)
+    const boltStart = await req(ari, `/friendships/${duo._id}/minigame/start`, { kind: 'TIC_TAC_TOE', variant: 'BOLT' });
+    assert.equal(boltStart.data.miniGame.variant, 'BOLT');
     await req(ari, `/friendships/${duo._id}/minigame/submit`, { cell: 0 });
     await req(maya, `/friendships/${duo._id}/minigame/submit`, { cell: 4 });
     await req(ari, `/friendships/${duo._id}/minigame/submit`, { cell: 1 });

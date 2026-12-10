@@ -124,6 +124,7 @@ const CoffeeStateSchema = new mongoose.Schema({
 const DuoMiniGameSchema = new mongoose.Schema({
   roundId: { type: String, default: '' },
   kind: { type: String, enum: ['CONNECT_FOUR', 'TIC_TAC_TOE', 'RPS', null], default: null },
+  variant: { type: String, enum: ['CLASSIC', 'BOLT', null], default: null },
   startedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   turn: { type: Number, default: 1 },
   board: { type: [Number], default: [] },

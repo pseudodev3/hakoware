@@ -179,8 +179,8 @@ export const leaveCoffeeOnTable = async (friendshipId) => {
   return result;
 };
 
-export const startDuoMiniGame = async (friendshipId, kind) => (
-  api.post(`/friendships/${friendshipId}/minigame/start`, { kind })
+export const startDuoMiniGame = async (friendshipId, kind, variant = null) => (
+  api.post(`/friendships/${friendshipId}/minigame/start`, variant ? { kind, variant } : { kind })
 );
 
 export const submitDuoMiniGame = async (friendshipId, payload) => {
