@@ -218,7 +218,7 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
                   <div className="duo-capsule-meta">
                     <strong>{capsule.title}</strong>
                     <small>
-                      From {capsule.senderName} — {capsule.opened ? `Opened ${formatDate(capsule.openedAt)}` : formatUnlock(capsule.unlockAt)}
+                      From {capsule.senderName} · {capsule.opened ? `Opened ${formatDate(capsule.openedAt)}` : formatUnlock(capsule.unlockAt)}
                     </small>
                   </div>
                 </div>

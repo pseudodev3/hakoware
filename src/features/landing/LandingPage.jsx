@@ -136,7 +136,7 @@ export const LandingPage = ({ onEnter }) => {
             <div className="lp-hero-copy">
               <p className="lp-hero-eyebrow">A small table for the people who matter</p>
               <h1 id="lp-hero-title"><span>Good company.</span><span>Never <em>replaceable.</em></span></h1>
-              <p className="lp-hero-description">Keep a small Table of 8 close — save shared keepsakes, seal notes for future days, and play veiled card duels when you want a little chaos.</p>
+              <p className="lp-hero-description">Keep a small Table of 8 close. Save shared keepsakes, seal notes for future days, and play veiled card duels when you want a little chaos.</p>
               <div className="lp-hero-actions">
                 <LandingAction onClick={start}>Pull up a chair</LandingAction>
                 <LandingAction secondary onClick={() => document.getElementById('contract-demo')?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'center' })}>Try the demo</LandingAction>

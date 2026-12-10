@@ -24,16 +24,22 @@ const COASTER_QUOTES = Object.freeze([
   'Small check-ins outlast grand promises.',
   'Good friends make ordinary Tuesdays feel warmer.',
   'Someone at your table is glad you exist.',
-  'Low effort, real care — always counts.',
+  'Low effort, real care. Always counts.',
   'The best friendships survive quiet weeks.'
 ]);
 
 const GAME_KINDS = Object.freeze(['CONNECT_FOUR', 'TIC_TAC_TOE', 'RPS']);
 const GAME_LABELS = Object.freeze({
   CONNECT_FOUR: 'Four in a Row',
-  TIC_TAC_TOE: 'Bolt Tic-Tac-Toe',
-  RPS: 'Rock · Paper · Scissors'
+  TIC_TAC_TOE: 'Tic-Tac-Toe',
+  TIC_TAC_TOE_BOLT: 'Bolt Tic-Tac-Toe',
+  RPS: 'Rock Paper Scissors'
 });
+const isBoltTtt = (mg) => Boolean(
+  mg?.kind === 'TIC_TAC_TOE' &&
+  (mg.variant === 'BOLT' || (!mg.variant && ((mg.p1Trail?.length || 0) > 0 || (mg.p2Trail?.length || 0) > 0)))
+);
+const labelForGame = (mg) => (isBoltTtt(mg) ? GAME_LABELS.TIC_TAC_TOE_BOLT : (GAME_LABELS[mg?.kind] || 'Quick game'));
 
 const C4_COLS = 6;
 const C4_ROWS = 5;
@@ -211,18 +217,20 @@ const serializeMiniGame = (friendship, viewerId) => {
   const myTrail = isUser1 ? (mg.p1Trail || []) : (mg.p2Trail || []);
   const partnerTrail = isUser1 ? (mg.p2Trail || []) : (mg.p1Trail || []);
 
+  const bolt = isBoltTtt(mg);
   return {
     roundId: mg.roundId,
     kind: mg.kind,
-    label: GAME_LABELS[mg.kind],
+    variant: mg.kind === 'TIC_TAC_TOE' ? (bolt ? 'BOLT' : 'CLASSIC') : null,
+    label: labelForGame(mg),
     cols: mg.kind === 'CONNECT_FOUR' ? C4_COLS : 3,
     rows: mg.kind === 'CONNECT_FOUR' ? C4_ROWS : 3,
     board: normalizedBoard,
     myTurn: !finished && Number(mg.turn) === myNum,
     lastMove: mg.lastMove ?? null,
     winLine: mg.winLine || [],
-    fadingMine: mg.kind === 'TIC_TAC_TOE' && !finished && myTrail.length >= 3 ? myTrail[0] : null,
-    fadingPartner: mg.kind === 'TIC_TAC_TOE' && !finished && partnerTrail.length >= 3 ? partnerTrail[0] : null,
+    fadingMine: bolt && !finished && myTrail.length >= 3 ? myTrail[0] : null,
+    fadingPartner: bolt && !finished && partnerTrail.length >= 3 ? partnerTrail[0] : null,
     winner,
     finished,
     completedAt: mg.completedAt || null
@@ -231,7 +239,9 @@ const serializeMiniGame = (friendship, viewerId) => {
 
 const startDuoMiniGame = async (friendship, viewerId, body = {}) => {
   const kind = String(body.kind || '').trim().toUpperCase();
-  if (!GAME_KINDS.includes(kind)) fail(400, 'Choose Four in a Row, Bolt Tic-Tac-Toe, or Rock · Paper · Scissors.');
+  if (!GAME_KINDS.includes(kind)) fail(400, 'Choose Four in a Row, Tic-Tac-Toe, or Rock Paper Scissors.');
+  const rawVariant = String(body.variant || '').trim().toUpperCase();
+  const variant = kind === 'TIC_TAC_TOE' ? (rawVariant === 'BOLT' ? 'BOLT' : 'CLASSIC') : null;
   const fresh = await Friendship.findById(friendship._id);
   if (!fresh) fail(404, 'Contract not found');
   const isUser1 = id(fresh.user1) === id(viewerId);
@@ -240,6 +250,7 @@ const startDuoMiniGame = async (friendship, viewerId, body = {}) => {
   fresh.miniGame = {
     roundId: randomUUID(),
     kind,
+    variant,
     startedBy: viewerId,
     turn: starterNum,
     board: kind === 'CONNECT_FOUR' ? Array(C4_COLS * C4_ROWS).fill(0) : kind === 'TIC_TAC_TOE' ? Array(9).fill(0) : [],
@@ -276,7 +287,7 @@ const finishMatchRewards = async (fresh, viewerId, winnerCode) => {
     await User.updateOne({ _id: participant._id }, { $inc: { auraBalance: auraGain } });
   }
 
-  const label = GAME_LABELS[mg.kind] || 'Quick game';
+  const label = labelForGame(mg);
   const scoreSummary = mg.kind === 'RPS' ? `${Math.max(mg.p1Wins, mg.p2Wins)}–${Math.min(mg.p1Wins, mg.p2Wins)}` : null;
   await ContractEvent.create({
     friendshipId: fresh._id,
@@ -299,8 +310,8 @@ const finishMatchRewards = async (fresh, viewerId, winnerCode) => {
     type: 'CONTRACT_MESSAGE',
     title: `${label} finished!`,
     message: winnerCode === 'DRAW'
-      ? `It’s a draw in ${label} — +${xpGain} Duo XP!`
-      : `Match over in ${label} — open your Duo booth for the rematch.`
+      ? `It’s a draw in ${label} (+${xpGain} Duo XP).`
+      : `Match over in ${label}. Open your Duo booth for a rematch.`
   }).catch(() => {});
 
   const viewerWon = winnerId && id(viewerId) === winnerId;
@@ -312,7 +323,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
   if (!fresh) fail(404, 'Contract not found');
   const mg = fresh.miniGame;
   if (!mg?.roundId || !GAME_KINDS.includes(mg.kind)) fail(400, 'Start a game first.');
-  if (mg.winner) fail(409, 'This match is finished — start a rematch!');
+  if (mg.winner) fail(409, 'This match is finished. Start a rematch!');
 
   const isUser1 = id(fresh.user1) === id(viewerId);
   const myNum = isUser1 ? 1 : 2;
@@ -334,7 +345,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         break;
       }
     }
-    if (placedIdx === -1) fail(400, 'That column is full — pick another!');
+    if (placedIdx === -1) fail(400, 'That column is full. Pick another!');
     mg.board = board;
     mg.lastMove = placedIdx;
 
@@ -356,7 +367,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
         title: 'Your turn · Four in a Row',
-        message: 'A disc just dropped — tap a column in your Duo booth!'
+        message: 'A disc just dropped. Tap a column in your Duo booth!'
       }).catch(() => {});
     }
   } else if (mg.kind === 'TIC_TAC_TOE') {
@@ -365,17 +376,20 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
     if (!Number.isInteger(cell) || cell < 0 || cell > 8) fail(400, 'Tap an empty square.');
     const board = [...(mg.board || Array(9).fill(0))];
     if (board[cell] !== 0) fail(400, 'That square is already taken.');
-    const trail = isUser1 ? [...(mg.p1Trail || [])] : [...(mg.p2Trail || [])];
-    if (trail.length >= 3) {
-      const oldest = trail.shift();
-      if (oldest >= 0 && oldest < 9 && board[oldest] === myNum) board[oldest] = 0;
+    const bolt = isBoltTtt(mg);
+    if (bolt) {
+      const trail = isUser1 ? [...(mg.p1Trail || [])] : [...(mg.p2Trail || [])];
+      if (trail.length >= 3) {
+        const oldest = trail.shift();
+        if (oldest >= 0 && oldest < 9 && board[oldest] === myNum) board[oldest] = 0;
+      }
+      trail.push(cell);
+      if (isUser1) mg.p1Trail = trail;
+      else mg.p2Trail = trail;
     }
-    trail.push(cell);
     board[cell] = myNum;
     mg.board = board;
     mg.lastMove = cell;
-    if (isUser1) mg.p1Trail = trail;
-    else mg.p2Trail = trail;
 
     const winLine = findTttWin(board, myNum);
     if (winLine) {
@@ -383,6 +397,10 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
       mg.winner = myNum === 1 ? 'P1' : 'P2';
       mg.completedAt = now;
       rewards = await finishMatchRewards(fresh, viewerId, mg.winner);
+    } else if (!bolt && board.every((value) => value !== 0)) {
+      mg.winner = 'DRAW';
+      mg.completedAt = now;
+      rewards = await finishMatchRewards(fresh, viewerId, 'DRAW');
     } else {
       mg.turn = myNum === 1 ? 2 : 1;
       await Notification.create({
@@ -390,8 +408,8 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         fromUserId: viewerId,
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
-        title: 'Your turn · Bolt Tic-Tac-Toe',
-        message: 'Your friend made their move — tap a square in your Duo booth!'
+        title: `Your turn · ${labelForGame(mg)}`,
+        message: 'Your friend made their move. Tap a square in your Duo booth!'
       }).catch(() => {});
     }
   } else {
@@ -432,7 +450,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
         title: 'Rock · Paper · Scissors',
-        message: `Round ${Number(mg.rpsRound) || 1} throw locked — tap yours to clash!`
+        message: `Round ${Number(mg.rpsRound) || 1} throw locked. Tap yours to clash!`
       }).catch(() => {});
     }
   }

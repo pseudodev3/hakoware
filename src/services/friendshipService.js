@@ -179,13 +179,55 @@ export const leaveCoffeeOnTable = async (friendshipId) => {
   return result;
 };
 
-export const startDuoMiniGame = async (friendshipId, kind) => (
-  api.post(`/friendships/${friendshipId}/minigame/start`, { kind })
+export const startDuoMiniGame = async (friendshipId, kind, variant = null) => (
+  api.post(`/friendships/${friendshipId}/minigame/start`, variant ? { kind, variant } : { kind })
 );
 
 export const submitDuoMiniGame = async (friendshipId, payload) => {
   const result = await api.post(`/friendships/${friendshipId}/minigame/submit`, payload);
   invalidateResource(RESOURCE_KEYS.bootstrap);
   invalidateResource(RESOURCE_KEYS.aura);
+  return result;
+};
+
+export const addDuoPlan = (friendshipId, payload) => (
+  api.post(`/friendships/${friendshipId}/plans`, payload)
+);
+
+export const togglePinDuoPlan = (friendshipId, planId) => (
+  api.patch(`/friendships/${friendshipId}/plans/${planId}/pin`, {})
+);
+
+export const removeDuoPlan = (friendshipId, planId) => (
+  api.delete(`/friendships/${friendshipId}/plans/${planId}`)
+);
+
+export const confirmDuoPlan = async (friendshipId, planId) => {
+  const result = await api.post(`/friendships/${friendshipId}/plans/${planId}/complete`, {});
+  if (result?.completed) {
+    invalidateResource(RESOURCE_KEYS.bootstrap);
+    invalidateResource(RESOURCE_KEYS.aura);
+  }
+  return result;
+};
+
+export const confirmStandaloneHangout = async (friendshipId, label = '') => {
+  const result = await api.post(`/friendships/${friendshipId}/hangout`, { label });
+  if (result?.completed) {
+    invalidateResource(RESOURCE_KEYS.bootstrap);
+    invalidateResource(RESOURCE_KEYS.aura);
+  }
+  return result;
+};
+
+export const addDuoSpecialDate = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/special-dates`, payload);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const removeDuoSpecialDate = async (friendshipId, dateId) => {
+  const result = await api.delete(`/friendships/${friendshipId}/special-dates/${dateId}`);
+  invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };

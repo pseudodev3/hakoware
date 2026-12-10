@@ -7,13 +7,14 @@ const { eligibleForCheckin, performContractCheckin } = require('./contractChecki
 const { getBountyDecisionRequirement } = require('./bountyEscrow');
 const { serializeReactions, serializeMoods, serializeWeeklyReflection } = require('./duoRituals');
 const { serializeMiniGame } = require('./cozyGames');
+const { serializePlans } = require('./duoPlans');
 
 const PAGE_SIZE = 40;
 const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -41,9 +42,9 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     case 'CARE_POSTCARD': text = String(meta.text || ''); break;
     case 'KEEPSAKE_SAVED': text = `${actor} kept a moment on your shared shelf`; break;
     case 'CAPSULE_SEALED': text = `${actor} sealed “${String(meta.title || 'a note')}” for later`; break;
-    case 'WEEKLY_REFLECTION_UNLOCKED': text = 'This week’s reflection unlocked — both answers are open'; break;
-    case 'DUO_GIFT': text = `${actor} gifted ${String(meta.label || 'a Duo treat')}${meta.note ? ` — “${meta.note}”` : ''}`; break;
-    case 'COFFEE_LEFT': text = `${actor} left a warm coffee on the table — no reply needed`; break;
+    case 'WEEKLY_REFLECTION_UNLOCKED': text = 'This week’s reflection unlocked. Both answers are open'; break;
+    case 'DUO_GIFT': text = `${actor} gifted ${String(meta.label || 'a Duo treat')}${meta.note ? `: “${meta.note}”` : ''}`; break;
+    case 'COFFEE_LEFT': text = `${actor} was thinking of you and left a warm coffee (no reply needed)`; break;
     case 'MINIGAME_COMPLETED':
       text = meta.outcome === 'DRAW'
         ? `${String(meta.label || 'Quick game')} ended in a draw`
@@ -51,6 +52,7 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
           ? `${actor} won ${String(meta.label || 'a quick game')}${meta.scoreSummary ? ` (${meta.scoreSummary})` : ''}`
           : `${String(meta.label || 'Mini-game')} finished`;
       break;
+    case 'HANGOUT_CONFIRMED': text = `Hung out in real life: ${String(meta.label || 'together')}`; break;
     case 'SIGNAL_FLARE': text = `${actor} sent a Signal Flare`; break;
     case 'DUO_IDENTITY_CHANGED': text = meta.name ? `${actor} named your Duo ${meta.name}` : `${actor} refreshed your Duo’s look`; break;
     case 'CARD_TRADE_ACCEPTED': {
@@ -181,7 +183,8 @@ const loadTimeline = async (friendship, viewerId, { before, focus } = {}) => {
     checkin: state,
     moods: serializeMoods(friendship, viewerId),
     weeklyReflection: serializeWeeklyReflection(friendship, viewerId),
-    miniGame: serializeMiniGame(friendship, viewerId)
+    miniGame: serializeMiniGame(friendship, viewerId),
+    plans: serializePlans(friendship, viewerId)
   };
 };
 

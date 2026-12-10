@@ -231,6 +231,73 @@
 .pwa-install-cta { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-size:.75rem; font-weight:700; box-shadow:0 2px 0 var(--accent-lip); flex:0 0 auto; }
 .pwa-install-close { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center; border-radius:10px; color:var(--text-muted); }
 
+/* Real-life Plans & "We Hung Out" panel + Decluttered Composer + Menu */
+.duo-plans-panel { max-width:680px; margin:0 auto; display:flex; flex-direction:column; gap:20px; padding:8px 0 24px; }
+.plans-irl-card { padding:20px 22px; border-radius:16px; border:1px solid var(--border-subtle); background:var(--surface-card); display:flex; flex-direction:column; gap:14px; }
+.plans-irl-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.plans-irl-head h2 { font-family:var(--font-display); font-size:1.25rem; font-weight:720; letter-spacing:-.02em; }
+.plans-irl-head p { margin-top:4px; font-size:.82rem; color:var(--text-secondary); line-height:1.5; max-width:52ch; }
+.plans-irl-count { padding:4px 10px; border-radius:999px; background:var(--aura-green-glow); color:var(--aura-green); font-size:.72rem; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.plans-irl-form { display:flex; gap:8px; flex-wrap:wrap; }
+.plans-irl-form input,.plans-add-form input { flex:1; min-width:180px; min-height:42px; padding:0 12px; border-radius:10px; border:1px solid var(--border-active); background:var(--surface-input); color:var(--text-primary); font-size:.875rem; outline:none; }
+.plans-irl-form input:focus,.plans-add-form input:focus { border-color:var(--accent-text); }
+.plans-confirm-banner { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 14px; border-radius:12px; border:1px solid color-mix(in srgb,var(--aura-green) 40%,var(--border-subtle)); background:var(--aura-green-glow); }
+.plans-confirm-banner strong { display:block; font-size:.875rem; color:var(--text-primary); }
+.plans-confirm-banner small { display:block; margin-top:2px; font-size:.78rem; color:var(--text-secondary); }
+.plans-waiting-note { display:inline-flex; align-items:center; gap:7px; font-size:.8125rem; color:var(--text-secondary); }
+.plans-celebrate { padding:10px 12px; border-radius:10px; background:var(--aura-green-glow); color:var(--aura-green); font-size:.8125rem; font-weight:640; }
+
+.plans-list-section { display:flex; flex-direction:column; gap:12px; }
+.plans-section-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.plans-section-head h3 { display:inline-flex; align-items:center; gap:7px; font-family:var(--font-display); font-size:1rem; font-weight:700; }
+.plans-section-head small { font-size:.75rem; color:var(--text-muted); }
+.plans-add-form { display:flex; gap:8px; flex-wrap:wrap; }
+.plans-when-input { flex:0 1 150px!important; min-width:120px!important; }
+.plans-empty { font-size:.84rem; color:var(--text-muted); line-height:1.55; padding:14px 16px; border:1px dashed var(--border-active); border-radius:12px; }
+.plans-list { list-style:none; display:flex; flex-direction:column; gap:8px; }
+.plan-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 14px; border-radius:12px; border:1px solid var(--border-subtle); background:var(--surface-card); }
+.plan-row.is-pinned { border-color:color-mix(in srgb,var(--accent) 40%,var(--border-subtle)); }
+.plan-row-copy { min-width:0; flex:1; }
+.plan-row-copy strong { display:flex; align-items:center; gap:7px; font-size:.875rem; font-weight:640; color:var(--text-primary); }
+.plan-next-tag { padding:1px 7px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-size:.6875rem; font-weight:700; }
+.plan-row-copy small { display:inline-flex; align-items:center; gap:4px; margin-top:3px; font-size:.75rem; color:var(--text-muted); }
+.plan-row-actions { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.plan-action-btn { display:inline-flex; align-items:center; gap:5px; min-height:34px; padding:0 11px; border-radius:9px; border:1px solid var(--border-active); background:var(--surface-1); color:var(--text-primary); font-size:.75rem; font-weight:640; }
+.plan-action-btn.is-ready { border-color:var(--aura-green); background:var(--aura-green-glow); color:var(--aura-green); }
+.plan-action-btn:disabled { opacity:.55; }
+.plan-icon-btn { width:34px; height:34px; display:grid; place-items:center; border-radius:9px; color:var(--text-muted); }
+.plan-icon-btn.is-pinned { color:var(--accent-text); background:var(--accent-soft); }
+.plans-pact-footer { padding-top:8px; border-top:1px solid var(--border-subtle); }
+.plans-pact-link { display:inline-flex; align-items:center; gap:7px; min-height:38px; font-size:.8rem; color:var(--text-muted); font-weight:580; }
+
+.plans-private-note { display:inline-flex; align-items:center; gap:5px; }
+.plans-date-form { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.plans-date-form input[type='text'] { flex:1; min-width:170px; min-height:42px; padding:0 12px; border-radius:10px; border:1px solid var(--border-active); background:var(--surface-input); color:var(--text-primary); font-size:.875rem; outline:none; }
+.plans-date-input { min-height:42px; padding:0 10px; border-radius:10px; border:1px solid var(--border-active); background:var(--surface-input); color:var(--text-primary); font-size:.82rem; font-family:inherit; outline:none; }
+.plans-date-form input:focus { border-color:var(--accent-text); }
+.plans-annual-toggle { min-height:40px; padding:0 12px; border-radius:10px; border:1px solid var(--border-subtle); background:var(--surface-1); color:var(--text-secondary); font-size:.78rem; font-weight:620; }
+.plans-annual-toggle.is-on { border-color:var(--accent-text); background:var(--accent-soft); color:var(--accent-text); }
+.plan-row.is-soon { border-color:color-mix(in srgb,var(--aura-gold) 44%,var(--border-subtle)); }
+.plan-day-tag { padding:1px 8px; border-radius:999px; background:var(--surface-soft-strong); color:var(--text-secondary); font-size:.6875rem; font-weight:700; font-variant-numeric:tabular-nums; }
+.plan-day-tag.is-today { background:var(--aura-gold-soft); color:var(--aura-gold); }
+.friend-special-date-whisper { display:flex; align-items:center; gap:10px; padding:9px 20px; border-bottom:1px solid var(--border-subtle); background:color-mix(in srgb,var(--aura-gold-soft) 55%,var(--surface-card)); font-size:.8125rem; color:var(--text-primary); }
+.friend-special-date-whisper small { color:var(--text-secondary); margin-left:6px; font-weight:450; }
+.friend-coffee-chip { display:inline-flex; align-items:center; gap:5px; min-height:34px; padding:0 11px; border-radius:var(--radius-full); border:1px solid var(--border-subtle); background:var(--surface-card); color:var(--text-secondary); font-size:.75rem; font-weight:620; box-shadow:0 1px 0 var(--control-lip); transition:border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.friend-coffee-chip:active:not(:disabled) { transform:scale(.96); }
+.friend-coffee-chip.is-sent { border-color:color-mix(in srgb,var(--aura-green) 42%,var(--border-subtle)); background:var(--aura-green-glow); color:var(--aura-green); }
+
+/* Compact + Menu in Duo Composer */
+.friend-plus-tray { display:flex; flex-wrap:wrap; gap:6px; padding:8px 0 10px; }
+.friend-plus-item { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border-radius:10px; border:1px solid var(--border-subtle); background:var(--surface-card); color:var(--text-secondary); font-size:.78rem; font-weight:620; transition:border-color 120ms var(--ease-out), color 120ms var(--ease-out); }
+.friend-plan-chip { display:inline-flex; align-items:center; gap:5px; min-height:34px; padding:0 11px; border-radius:var(--radius-full); border:1px solid var(--border-subtle); background:var(--surface-card); color:var(--text-secondary); font-size:.75rem; font-weight:620; max-width:260px; }
+.friend-plan-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.friend-plan-chip.is-confirm { border-color:var(--aura-green); background:var(--aura-green-glow); color:var(--aura-green); }
+
+@media(hover:hover) and (pointer:fine) {
+  .friend-plus-item:hover,.friend-plan-chip:hover,.plan-action-btn:hover:not(:disabled) { border-color:var(--accent-text); color:var(--text-primary); }
+  .plans-pact-link:hover,.plan-icon-btn:hover { color:var(--text-primary); }
+}
+
 @media(max-width:760px) {
   .your-table-seats { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .duo-story-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }

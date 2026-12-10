@@ -143,7 +143,7 @@ export const DuelConnection = ({
             <h2>You’re connected with {partner.displayName}.</h2>
             <p className="unmask-card-sub">
               {partner.maskName ? <>Previously veiled as <strong>{partner.maskName}</strong></> : null}
-              {partner.maskName && partner.username ? ' — ' : null}
+              {partner.maskName && partner.username ? ' · ' : null}
               {partner.username ? <span>@{partner.username}</span> : null}
             </p>
           </div>

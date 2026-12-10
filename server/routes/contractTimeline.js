@@ -9,6 +9,7 @@ const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage } = require('../services/contractTimeline');
 const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
+const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout, addSpecialDate, removeSpecialDate } = require('../services/duoPlans');
 const { sendRouteError } = require('../services/httpError');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const messageLimiter = createRateLimiter({ name: 'contract-message', windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip, message: 'Give your friend a moment. Try again shortly.' });
@@ -98,5 +99,33 @@ router.post('/:id/minigame/start', auth, messageLimiter, activeParticipant, asyn
 router.post('/:id/minigame/submit', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await submitDuoMiniGame(req.friendship, req.user.id, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not play that move'); }
+});
+router.post('/:id/plans', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await addDuoPlan(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not save this plan'); }
+});
+router.patch('/:id/plans/:planId/pin', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await togglePinDuoPlan(req.friendship, req.user.id, req.params.planId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not pin this plan'); }
+});
+router.delete('/:id/plans/:planId', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await removeDuoPlan(req.friendship, req.user.id, req.params.planId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not remove this plan'); }
+});
+router.post('/:id/plans/:planId/complete', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await confirmDuoPlan(req.friendship, req.user.id, req.params.planId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not confirm this hangout'); }
+});
+router.post('/:id/hangout', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await confirmStandaloneHangout(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not confirm you hung out'); }
+});
+router.post('/:id/special-dates', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await addSpecialDate(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not save this special date'); }
+});
+router.delete('/:id/special-dates/:dateId', auth, activeParticipant, async (req, res) => {
+  try { return res.json(await removeSpecialDate(req.friendship, req.user.id, req.params.dateId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not remove this special date'); }
 });
 module.exports = router;

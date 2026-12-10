@@ -1,4 +1,4 @@
-/* Tactile Toy-Box Modern action language — physical bottom lip with real press depth. */
+/* Tactile Toy-Box Modern action language: physical bottom lip with real press depth. */
 button:is(.btn,.duel-primary,.people-primary,.next-move-action,.lp-action,.lp-demo-play,.card-primary-action) {
   display:inline-flex; align-items:center; justify-content:center; gap:9px;
   min-height:48px; max-width:100%; padding:11px 22px; border:1px solid transparent; border-radius:14px;

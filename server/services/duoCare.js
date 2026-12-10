@@ -35,7 +35,7 @@ const CARE_PROMPTS = Object.freeze([
   'Tell me something that’s been on your mind lately.',
   'What’s a memory of us that still makes you laugh?',
   'If we had an hour at a cafe right now, what would we talk about?',
-  'Just checking in — how are you *actually* doing today?',
+  'Just checking in. How are you actually doing today?',
   'Something reminded me of you earlier and I wanted to say hey.'
 ]);
 
@@ -256,7 +256,7 @@ const createCapsule = async (friendship, viewerId, body = {}) => {
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
     title: 'A sealed note for later',
-    message: `${senderName} sealed “${title}” for you — opens in ${unlockInDays} days.`
+    message: `${senderName} sealed “${title}” for you. Opens in ${unlockInDays} days.`
   }).catch(() => {});
 
   return {
@@ -351,7 +351,7 @@ const sendPostcard = async (friendship, viewerId, body = {}) => {
   void maybeSendWarmEmail(recipientId, {
     eyebrow: 'Care postcard',
     title: `${sender} sent you a postcard`,
-    message: `${style.label} — “${text.slice(0, 180)}”`,
+    message: `${style.label}: “${text.slice(0, 180)}”`,
     actionLabel: 'Read postcard',
     path: `/circle/${id(friendship._id)}`
   });
@@ -465,7 +465,7 @@ const answerWeeklyReflection = async (friendship, viewerId, body = {}) => {
       friendshipId: fresh._id,
       type: 'CONTRACT_MESSAGE',
       title: 'Weekly reflection unlocked',
-      message: `${sender} answered this week’s prompt — both answers are open now.`
+      message: `${sender} answered this week’s prompt. Both answers are open now.`
     }).catch(() => {});
 
     void maybeSendWarmEmail(recipientId, {
@@ -572,7 +572,7 @@ const sendDuoGift = async (friendship, viewerId, body = {}) => {
     contractEventId: event._id,
     type: 'CONTRACT_MESSAGE',
     title: `${senderName} gifted your Duo`,
-    message: `${gift.label}${note ? ` — “${note}”` : ''} (+${gift.xp} Duo XP)`
+    message: `${gift.label}${note ? `: “${note}”` : ''} (+${gift.xp} Duo XP)`
   }).catch(() => {});
 
   void maybeSendWarmEmail(recipientId, {
@@ -600,7 +600,7 @@ const leaveCoffee = async (friendship, viewerId) => {
   const isUser1 = id(fresh.user1) === id(viewerId);
   const lastAt = isUser1 ? fresh.lastCoffeeBy?.user1At : fresh.lastCoffeeBy?.user2At;
   if (lastAt && now.getTime() - new Date(lastAt).getTime() < COFFEE_COOLDOWN_MS) {
-    fail(429, 'You already left a coffee recently — give it a few hours.');
+    fail(429, 'You already sent a warm coffee recently. Give it a few hours.');
   }
   if (!fresh.lastCoffeeBy) fresh.lastCoffeeBy = {};
   if (isUser1) fresh.lastCoffeeBy.user1At = now;
@@ -612,7 +612,7 @@ const leaveCoffee = async (friendship, viewerId) => {
     friendshipId: fresh._id,
     userId: viewerId,
     type: 'COFFEE_LEFT',
-    metadata: { note: 'No reply needed — just thinking of you.' }
+    metadata: { note: 'Just thinking of you. No reply needed.' }
   });
 
   const recipientId = partnerIdFor(fresh, viewerId);
@@ -622,14 +622,14 @@ const leaveCoffee = async (friendship, viewerId) => {
     friendshipId: fresh._id,
     contractEventId: event._id,
     type: 'CONTRACT_MESSAGE',
-    title: `${senderName} left a coffee on your table`,
-    message: 'No reply needed — just thinking of you.'
+    title: `${senderName} was thinking of you`,
+    message: 'Left a warm coffee on your table. No reply needed.'
   }).catch(() => {});
 
   void maybeSendWarmEmail(recipientId, {
     eyebrow: 'Warm knock',
-    title: `${senderName} left a warm coffee on your table`,
-    message: 'No pressure to reply right now — they just wanted you to know you’re on their mind.',
+    title: `${senderName} was thinking of you today`,
+    message: 'They left a warm coffee on your table. No pressure to reply right now.',
     actionLabel: 'Visit your table',
     path: `/circle/${id(fresh._id)}`
   });

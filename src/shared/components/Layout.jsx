@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Home, Layers, LogOut, Moon, PanelLeft, Plus, Sun, Users, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
+import { Bell, Compass, Home, LogOut, Moon, PanelLeft, Plus, Sun, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
 import { trackChatViewport } from '../../lib/chatViewport';
@@ -9,10 +9,9 @@ import { ActionSheet } from './ActionSheet';
 import './Layout.css';
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home', description: 'Your people, closer', icon: Home },
-  { id: 'contracts', label: 'Circle', description: 'Your table & Duos', icon: Users },
-  { id: 'arena', label: 'Arena', description: 'Duels & cards', icon: Layers },
-  { id: 'you', label: 'You', description: 'Your corner of it all', icon: UserRound }
+  { id: 'home', label: 'Table', description: 'Your 8 people', icon: Home },
+  { id: 'arena', label: 'Meet', description: 'Strangers, cards & charms', icon: Compass },
+  { id: 'you', label: 'You', description: 'Profile & Aura themes', icon: UserRound }
 ];
 
 export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingInvitations = [], onRefresh, showToast, friendSpace = false }) => {
@@ -28,7 +27,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const closeNotifications = useCallback(() => setShowNotifications(false), []);
   const closeAccountActions = () => setShowAccountActions(false);
   const accountAction = action => { setShowAccountActions(false); action(); };
-  const currentLabel = NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Hakoware';
+  const currentLabel = activeTab === 'contracts' ? 'Table' : (NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Hakoware');
   const totalBadge = unreadCount + worldUnreadCount + pendingInvitations.length;
 
   useEffect(() => { applyTheme(theme); }, [theme]);
@@ -88,7 +87,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
               </span>
               <span>{item.label}<small>{item.description}</small></span>
 
-              {item.id === 'contracts' && pendingInvitations.length > 0 && <b className="nav-count">{pendingInvitations.length}</b>}
+              {item.id === 'home' && pendingInvitations.length > 0 && <b className="nav-count">{pendingInvitations.length}</b>}
             </button>
           ))}
         </nav>
@@ -190,7 +189,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
         </div>
         <div className="header-account-actions">
           <button type="button" onClick={() => accountAction(() => onTabChange('you'))}>
-            <UserRound size={20} strokeWidth={1.8} /><span><strong>Your profile</strong><small>Bank, identity and settings</small></span>
+            <UserRound size={20} strokeWidth={1.8} /><span><strong>Your profile</strong><small>Look, Aura themes &amp; settings</small></span>
           </button>
           <button type="button" onClick={() => accountAction(onAddFriend)}>
             <UserRoundPlus size={20} strokeWidth={1.8} /><span><strong>Add a friend</strong><small>Start a Duo together</small></span>

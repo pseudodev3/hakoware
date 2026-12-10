@@ -434,7 +434,7 @@ function MainApp({ showToast }) {
           />
         )}
 
-        {!friendKey && activeTab === 'arena' && <Arena friendships={friendships} showToast={showToast} onNavigate={navigateTo} focusTradeId={params.get('trade')} focusDuelId={params.get('duel')} initialView={legacyDiscover ? 'duels' : ['cards','duels','bounties','grudges','shame'].includes(params.get('section')) ? params.get('section') : 'duels'} />}
+        {!friendKey && activeTab === 'arena' && <Arena friendships={friendships} showToast={showToast} onNavigate={navigateTo} onRefresh={loadData} focusTradeId={params.get('trade')} focusDuelId={params.get('duel')} initialView={legacyDiscover ? 'stranger' : ['stranger','cards','duels'].includes(params.get('section')) ? params.get('section') : 'stranger'} />}
         {!friendKey && activeTab === 'you' && <YouView friendships={friendships} showToast={showToast} onNavigate={navigateTo} />}
         </DeferredView>
       </motion.div>

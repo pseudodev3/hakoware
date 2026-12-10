@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
+import { Cake, Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../shared/components/Button';
 import { respondToInvitation } from '../../services/friendshipService';
 import { FriendCard } from '../friendship/components/FriendCard';
@@ -200,12 +200,35 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       <div className="home-top-bar">
         <div className="home-return-heading"><h1>Good to see you, {user.displayName || user.username}.</h1><p>{hot.length ? 'Your people are waiting.' : hasNewUpdates ? 'Pick up where you left off.' : 'Keep a little time for your people.'}</p></div>
         <div className="home-quick-actions" role="group" aria-label="Quick actions">
-          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>Invite to table</span></button>
+          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>Save a seat</span></button>
           <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>Table ({friendships.length}/8)</span></button>
-          <button type="button" className="home-quick-pill" onClick={() => onNavigate('arena', { section: 'duels' })}><Swords size={14} aria-hidden="true" /><span>Card table</span></button>
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('arena', { section: 'stranger' })}><Swords size={14} aria-hidden="true" /><span>Talk to someone new</span></button>
         </div>
       </div>
+      {hot.length === 0 && !hasNewUpdates && pendingInvitations.length === 0 && (
+        <div className="home-caught-up" role="status">
+          <strong>You’re all caught up with your people.</strong>
+          <span>Close the app and go enjoy your day, or pin a real-life hangout next time you talk.</span>
+        </div>
+      )}
       <InstallAppBanner />
+      {(() => {
+        const upcoming = sorted
+          .map((item) => ({ item, date: item.story?.upcomingSpecialDate }))
+          .filter((entry) => entry.date && entry.date.daysUntil <= 1);
+        if (!upcoming.length) return null;
+        const first = upcoming[0];
+        const { partner } = getContractSides(first.item, userId);
+        return (
+          <button type="button" className="home-sealed-ready-banner" onClick={() => onOpenFriend?.(first.item)}>
+            <span className="home-sealed-ready-icon" aria-hidden="true"><Cake size={16} /></span>
+            <span>
+              <strong>{first.date.daysUntil === 0 ? 'Today' : 'Tomorrow'}: {first.date.title}</strong>
+              <small>Just for you. Open your space with {partner?.displayName || 'your friend'} to say something nice.</small>
+            </span>
+          </button>
+        );
+      })()}
       {readySealedDuos.length > 0 && (() => {
         const firstReady = readySealedDuos[0];
         const { partner } = getContractSides(firstReady, userId);
@@ -290,8 +313,6 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
           <HomePlay user={user} onNavigate={onNavigate} />
         </aside>
       </div>
-
-      {worldEvent && <div className="home-world-event"><span>This week in Hakoware</span><strong>{worldEvent.name}</strong><p>{WORLD_RULE_COPY[worldEvent.id] || worldEvent.description}</p></div>}
 
     </div>
   );

@@ -63,6 +63,12 @@
 .contract-stepper b,.contract-stepper small,.mode-intro > span,.mode-rule-stats span,.contract-confirm-rules small { font-size:.6875rem; }
 .mode-rule-card p,.contract-confirm-note,.contract-field-note { font-size:.8125rem; line-height:1.6; }
 .contract-confirm-rules b,.mode-rule-stats b { font-size:.875rem; }
+.invite-pace-details { border:1px solid var(--border-subtle); border-radius:12px; padding:10px 12px; background:var(--surface-1); }
+.invite-pace-details summary { display:inline-flex; align-items:center; gap:7px; font-size:.8rem; font-weight:600; color:var(--text-secondary); cursor:pointer; list-style:none; }
+.invite-pace-details summary::-webkit-details-marker { display:none; }
+.invite-pace-options { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.invite-pace-chip { min-height:34px; padding:0 11px; border-radius:9px; border:1px solid var(--border-subtle); background:var(--surface-card); color:var(--text-secondary); font-size:.75rem; font-weight:600; }
+.invite-pace-chip.is-selected { border-color:var(--accent-text); background:var(--accent-soft); color:var(--accent-text); }
 .new-contract-actions { display:grid; grid-template-columns:1fr 1.35fr; gap:8px; padding-top:4px; }
 .invite-share-icon { width:44px; height:44px; display:grid; place-items:center; border-radius:14px; color:#07150e; background:var(--aura-green); }
 .invite-share-copy strong { display:block; font-size:.84rem; font-weight:650; }
