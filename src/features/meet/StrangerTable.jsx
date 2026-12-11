@@ -95,7 +95,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
           <div className="stranger-mark" aria-hidden="true">
             <MessageCircle size={26} strokeWidth={1.85} />
           </div>
-          <span className="stranger-eyebrow">Hakoware · Stranger Table</span>
+          <span className="stranger-eyebrow">Stranger Table</span>
           <h1>Talk to someone new.</h1>
           <p>
             No real names, no profiles, no history. Messages disappear when either of you leaves,

@@ -27,7 +27,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const closeNotifications = useCallback(() => setShowNotifications(false), []);
   const closeAccountActions = () => setShowAccountActions(false);
   const accountAction = action => { setShowAccountActions(false); action(); };
-  const currentLabel = activeTab === 'contracts' ? 'Table' : (NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Hakoware');
+  const currentLabel = activeTab === 'contracts' ? 'Table' : (NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Table');
   const totalBadge = unreadCount + worldUnreadCount + pendingInvitations.length;
 
   useEffect(() => { applyTheme(theme); }, [theme]);
@@ -64,10 +64,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
       {sidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-hidden={!sidebarOpen}>
         <div className="sidebar-top-row">
-          <button type="button" className="sidebar-brand" onClick={() => { setSidebarOpen(false); onTabChange('home'); }} aria-label="Hakoware home">
-            <img className="brand-mark" src="/hakoware-mark-v2.png" alt="" />
-            <span>Hakoware<small>Keep the loop alive.</small></span>
-          </button>
+          <span className="sidebar-heading">Menu</span>
           <button type="button" className="sidebar-close-btn" onClick={() => setSidebarOpen(false)} aria-label="Hide sidebar">
             <X size={18} />
           </button>
@@ -131,16 +128,9 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
             >
               <PanelLeft size={19} strokeWidth={1.9} />
             </button>
-            <button type="button" className="desktop-brand-chip" onClick={() => onTabChange('home')}>
-              <img src="/hakoware-mark-v2.png" alt="" />
-              <strong>Hakoware</strong>
-            </button>
             <span className="desktop-page-label">{currentLabel}</span>
           </div>
-          <div className="mobile-brand">
-            <img src="/hakoware-mark-v2.png" alt="" />
-            <div><strong>Hakoware</strong><span>{currentLabel}</span></div>
-          </div>
+          <span className="mobile-page-title">{currentLabel}</span>
           <div className="header-actions">
             <button type="button" className="header-aura" onClick={() => onTabChange('you')} aria-label={`Your balance: ${user?.auraBalance || 0} Aura. Open your profile.`}>
               <Zap size={15} strokeWidth={2} /><span>{user?.auraBalance || 0}</span><small>Aura</small>
