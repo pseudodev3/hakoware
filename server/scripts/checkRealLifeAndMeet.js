@@ -82,6 +82,15 @@ async function main() {
     assert.equal(h2.data.completed, true);
     assert.equal(h2.data.plans.hangoutCount, 2);
 
+    // 2a. Daily Aura reward cap prevents hangout farming (3rd hangout in 24h stamps memory with 0 Aura/XP)
+    const auraBeforeCap = (await User.findById(maya._id).lean()).auraBalance;
+    await req(ari, `/friendships/${duo._id}/hangout`, { label: 'Late night snack' });
+    const h3 = await req(maya, `/friendships/${duo._id}/hangout`, {});
+    assert.equal(h3.data.completed, true);
+    assert.equal(h3.data.rewards.aura, 0, '3rd hangout in 24h must not mint extra Aura');
+    assert.equal(h3.data.rewards.xp, 0, '3rd hangout in 24h must not mint extra XP');
+    assert.equal((await User.findById(maya._id).lean()).auraBalance, auraBeforeCap);
+
     // 2b. Private Special Dates (visible ONLY to creator, computes today countdown!)
     const todayKey = new Date().toISOString().slice(0, 10);
     const sd1 = await req(ari, `/friendships/${duo._id}/special-dates`, { title: 'Maya’s birthday', dateKey: todayKey, annual: true });

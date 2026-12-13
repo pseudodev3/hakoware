@@ -6,12 +6,16 @@ const {
   buildPushPayload
 } = require('../services/webPush');
 
-test('accepts standard Apple, FCM, and Mozilla HTTPS push endpoints and rejects unsafe endpoints', () => {
+test('accepts standard Apple, FCM, Mozilla, Windows, and Samsung push endpoints and rejects arbitrary or unsafe endpoints', () => {
   assert.equal(isSafePushEndpoint('https://web.push.apple.com/QF0a1b2c3d4e5f6'), true);
   assert.equal(isSafePushEndpoint('https://fcm.googleapis.com/fcm/send/abc123'), true);
   assert.equal(isSafePushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/xyz'), true);
+  assert.equal(isSafePushEndpoint('https://wns2-bl2p.notify.windows.com/w/?token=abc'), true);
 
   assert.equal(isSafePushEndpoint('http://fcm.googleapis.com/fcm/send/abc123'), false);
+  assert.equal(isSafePushEndpoint('https://fcm.googleapis.com:8443/fcm/send/abc123'), false);
+  assert.equal(isSafePushEndpoint('https://attacker.example/hook'), false);
+  assert.equal(isSafePushEndpoint('https://web.push.apple.com.attacker.example/QF0'), false);
   assert.equal(isSafePushEndpoint('https://localhost:5001/hook'), false);
   assert.equal(isSafePushEndpoint('https://127.0.0.1/hook'), false);
   assert.equal(isSafePushEndpoint('https://10.0.0.5/hook'), false);

@@ -155,7 +155,7 @@ router.post('/login', loginLimiter, loginAccountLimiter, async (req, res) => {
       ? { email: normalizeEmail(identifier) }
       : { usernameNormalized: normalizeUsername(identifier) };
 
-    const user = identifier ? await User.findOne(query) : null;
+    const user = identifier ? await User.findOne(query).select('+password') : null;
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(400).json({ msg: 'Invalid username/email or password' });
     }
