@@ -74,6 +74,7 @@ app.use('/api/friendships', require('./routes/contractTimeline'));
 app.use('/api/friendships', require('./routes/friendships'));
 app.use('/api/voice-notes', require('./routes/voiceNotes'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/push', require('./routes/push'));
 app.use('/api/aura', require('./routes/aura'));
 app.use('/api/aura/bank', require('./routes/auraBank'));
 app.use('/api/cards', require('./routes/cards'));

@@ -9,6 +9,8 @@ const { serializeReactions, serializeMoods, serializeWeeklyReflection } = requir
 const { serializeMiniGame } = require('./cozyGames');
 const { serializePlans } = require('./duoPlans');
 const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
+const { publicKey } = require('./clientViews');
+const { sendPushToUser } = require('./webPush');
 
 const duoRoomKey = (friendship) => `duo:${id(friendship._id || friendship)}`;
 const duoPartnerId = (friendship, viewerId) => (id(friendship.user1) === id(viewerId) ? id(friendship.user2) : id(friendship.user1));
@@ -309,6 +311,12 @@ const sendMessage = async (friendship, viewerId, body) => {
       if (error.code !== 11000) throw error;
     }
     await ContractEvent.updateOne({ _id: event._id }, { $set: { 'metadata.notified': true } });
+    void sendPushToUser(recipientId, {
+      title: sender,
+      body: event.metadata.kind === 'VOICE' ? 'Sent a voice message' : String(event.metadata.text || '').slice(0, 160),
+      url: `/circle/${publicKey(friendship._id, 'contract')}?view=home&event=${id(event._id)}`,
+      tag: `duo-${id(friendship._id)}`
+    });
   }
   clearRoomTyping(duoRoomKey(friendship), viewerId);
   const items = await enrichEvents([event.toObject()], friendship, viewerId);

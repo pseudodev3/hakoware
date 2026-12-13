@@ -6,6 +6,8 @@ const Notification = require('../models/Notification');
 const { checkinState, enrichEvents } = require('./contractTimeline');
 const { performContractCheckin } = require('./contractCheckin');
 const { sendWarmRitualEmail } = require('./emailService');
+const { publicKey } = require('./clientViews');
+const { sendPushToUser } = require('./webPush');
 const {
   REACTION_EMOJIS,
   MOOD_OPTIONS,
@@ -356,6 +358,13 @@ const sendPostcard = async (friendship, viewerId, body = {}) => {
     path: `/circle/${id(friendship._id)}`
   });
 
+  void sendPushToUser(recipientId, {
+    title: `${sender} sent a postcard`,
+    body: `${style.label}: ${text.slice(0, 140)}`,
+    url: `/circle/${publicKey(friendship._id, 'contract')}?view=home&event=${id(event._id)}`,
+    tag: `duo-${id(friendship._id)}`
+  });
+
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   return { success: true, duplicate: false, item: items[0] };
 };
@@ -632,6 +641,13 @@ const leaveCoffee = async (friendship, viewerId) => {
     message: 'They left a warm coffee on your table. No pressure to reply right now.',
     actionLabel: 'Visit your table',
     path: `/circle/${id(fresh._id)}`
+  });
+
+  void sendPushToUser(recipientId, {
+    title: `${senderName} was thinking of you`,
+    body: 'Left a warm coffee on your table. No reply needed.',
+    url: `/circle/${publicKey(fresh._id, 'contract')}?view=home&event=${id(event._id)}`,
+    tag: `duo-${id(fresh._id)}`
   });
 
   const items = await enrichEvents([event.toObject()], fresh, viewerId);
