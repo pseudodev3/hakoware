@@ -510,9 +510,11 @@
 
 .friend-pending-message .friend-message-bubble { opacity: .82; }
 .friend-pending-message .friend-message-bubble > p::after { display: none; }
-.friend-pending-message .friend-message-meta { margin-top: 8px; }
+.friend-pending-message .friend-message-meta { margin-top: 6px; }
 .friend-pending-message.has-failed .friend-message-meta { color: var(--aura-red); }
-.friend-message-retry { min-height: 44px; padding-inline: 12px; color: var(--accent-text); font-size: .75rem; font-weight: 640; }
+.friend-pending-actions { display: inline-flex; align-items: center; gap: 4px; }
+.friend-message-retry { min-height: 36px; padding-inline: 10px; color: var(--accent-text); font-size: .75rem; font-weight: 640; }
+.friend-message-dismiss { min-height: 36px; padding-inline: 8px; color: var(--text-muted); font-size: .75rem; font-weight: 560; }
 .friend-sending-icon { animation: friend-send-spin 1s linear infinite; }
 @keyframes friend-send-spin { to { transform: rotate(360deg); } }
 

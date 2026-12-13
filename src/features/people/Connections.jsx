@@ -16,7 +16,9 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   const [presence, setPresence] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
   const [jumpHighlightId, setJumpHighlightId] = useState(null);
+  const [pendingMessages, setPendingMessages] = useState([]);
   const alive = useRef(false), sequence = useRef(0), busyRef = useRef(false), context = useRef(''), messages = useRef(null), acknowledged = useRef('');
+  const latestConnectionRef = useRef(null), sendQueueRef = useRef([]), drainingRef = useRef(false);
   const composerRef = useRef(null), typingActiveRef = useRef(false), lastTypingPingRef = useRef(0), typingStopTimerRef = useRef(null), prevPartnerTypingRef = useRef(false), jumpTimerRef = useRef(null);
   useEffect(() => () => { if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current); }, []);
   const acknowledge = useCallback(connection => {
@@ -30,6 +32,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       const result = await (connectionId ? people.chat(connectionId) : people.connections());
       if (!alive.current || request !== sequence.current) return;
       if (connectionId) {
+        latestConnectionRef.current = result.connection;
         setData(current => ({ ...result, messages: [...(current?.messages || []).filter(value => value.sequence < (result.messages[0]?.sequence || Infinity)), ...result.messages], next: current?.messages?.length > 30 ? current.next : result.next }));
         if (result.presence) {
           prevPartnerTypingRef.current = Boolean(result.presence.typing);
@@ -41,11 +44,12 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
     } catch (err) { if (alive.current && request === sequence.current) { setError(err.message); if ([403, 404].includes(err.status)) setData(null); } }
   }, [connectionId, acknowledge]);
   useEffect(() => {
-    alive.current = true; context.current = `${userId}:${connectionId || 'list'}`; busyRef.current = false; setBusy(false); setData(null); setText(''); setError(''); setPresence(null); setReplyTo(null); acknowledged.current = ''; void load();
-    const visible = () => { if (document.visibilityState === 'visible' && !busyRef.current) void load(); };
-    const interval = setInterval(visible, connectionId ? 6000 : 30000);
-    window.addEventListener('focus', visible); document.addEventListener('visibilitychange', visible);
-    return () => { alive.current = false; sequence.current += 1; clearInterval(interval); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); };
+    alive.current = true; context.current = `${userId}:${connectionId || 'list'}`; busyRef.current = false; setBusy(false); setData(null); setText(''); setError(''); setPresence(null); setReplyTo(null); setPendingMessages([]); sendQueueRef.current = []; drainingRef.current = false; latestConnectionRef.current = null; acknowledged.current = ''; void load();
+    const visible = () => { if (document.visibilityState === 'visible' && !busyRef.current && !drainingRef.current) void load(); };
+    const onIncoming = (event) => { if (connectionId && event.detail?.connectionId === connectionId && !drainingRef.current) void load(); };
+    const interval = setInterval(visible, connectionId ? 5000 : 30000);
+    window.addEventListener('focus', visible); document.addEventListener('visibilitychange', visible); window.addEventListener('hakoware-incoming-message', onIncoming);
+    return () => { alive.current = false; sequence.current += 1; clearInterval(interval); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); window.removeEventListener('hakoware-incoming-message', onIncoming); };
   }, [userId, connectionId, load]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!alive.current || !connectionId) return;
@@ -89,7 +93,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   }, [connectionId, data?.connection, sendPresencePing]);
   const nearBottom = useRef(true);
   const followPreview = useCallback(() => { if (nearBottom.current && messages.current) messages.current.scrollTop = messages.current.scrollHeight; }, []);
-  useLayoutEffect(followPreview, [data?.messages, presence?.typing, replyTo, followPreview]);
+  useLayoutEffect(followPreview, [data?.messages, pendingMessages, presence?.typing, replyTo, followPreview]);
   const hasChat = Boolean(connectionId && data?.connection);
   useEffect(() => { if (hasChat && messages.current) messages.current.scrollTop = messages.current.scrollHeight; }, [hasChat]);
   const startReply = (message) => {
@@ -110,20 +114,92 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
     if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current);
     jumpTimerRef.current = setTimeout(() => setJumpHighlightId(null), 1400);
   };
+  const drainMessageQueue = useCallback(async () => {
+    if (drainingRef.current) return;
+    drainingRef.current = true;
+    const requestContext = context.current;
+    let anySucceeded = false;
+    try {
+      while (sendQueueRef.current.length > 0 && alive.current && requestContext === context.current) {
+        const job = sendQueueRef.current.shift();
+        const conn = latestConnectionRef.current || data?.connection;
+        if (!conn) break;
+        try {
+          const values = { text: job.text, ...(job.replyToId ? { replyToId: job.replyToId } : {}) };
+          const updated = await connectionAction(userId, conn, 'MESSAGE', values);
+          if (!alive.current || requestContext !== context.current) break;
+          latestConnectionRef.current = updated || conn;
+          anySucceeded = true;
+          const result = await people.chat(connectionId);
+          if (alive.current && requestContext === context.current) {
+            latestConnectionRef.current = result.connection;
+            setData(current => ({
+              ...result,
+              messages: [...(current?.messages || []).filter(value => value.sequence < (result.messages[0]?.sequence || Infinity)), ...result.messages],
+              next: current?.messages?.length > 30 ? current.next : result.next
+            }));
+            setPendingMessages(prev => prev.filter(item => item.id !== job.id));
+            acknowledge(result.connection);
+          }
+        } catch (err) {
+          if (!alive.current || requestContext !== context.current) break;
+          if (err.status === 409) {
+            await load();
+            if (alive.current && requestContext === context.current && !job.retriedConflict) {
+              sendQueueRef.current.unshift({ ...job, retriedConflict: true });
+              continue;
+            }
+          }
+          setPendingMessages(prev => prev.map(item => (
+            item.id === job.id ? { ...item, status: 'FAILED', error: err.message } : item
+          )));
+        }
+      }
+    } finally {
+      drainingRef.current = false;
+      if (anySucceeded && alive.current && requestContext === context.current) {
+        requestAnimationFrame(() => { if (messages.current && nearBottom.current) messages.current.scrollTop = messages.current.scrollHeight; });
+      }
+    }
+  }, [userId, connectionId, data?.connection, acknowledge, load]);
+  const enqueueMessage = (rawText = text, explicitReply = replyTo) => {
+    const clean = rawText.trim();
+    if (!clean || !data?.connection) return;
+    stopTypingNow();
+    const id = `pending:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const optimistic = {
+      id,
+      fromMe: true,
+      text: clean,
+      replyTo: explicitReply || null,
+      createdAt: new Date().toISOString(),
+      status: 'SENDING'
+    };
+    setText('');
+    setReplyTo(null);
+    setError('');
+    nearBottom.current = true;
+    setPendingMessages(prev => [...prev, optimistic]);
+    sendQueueRef.current.push({ id, text: clean, replyToId: explicitReply?.id || null });
+    void drainMessageQueue();
+    requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+  };
+  const retryPendingConnMessage = (entry) => {
+    if (!entry?.id || entry.status === 'SENDING') return;
+    setPendingMessages(prev => prev.map(item => (item.id === entry.id ? { ...item, status: 'SENDING', error: '' } : item)));
+    sendQueueRef.current.push({ id: entry.id, text: entry.text, replyToId: entry.replyTo?.id || null });
+    void drainMessageQueue();
+  };
   const act = async (connection, action) => {
-    if (busyRef.current) return; const requestContext = context.current, messageText = text, activeReplyId = replyTo?.id || null;
-    if (action === 'MESSAGE') stopTypingNow();
+    if (busyRef.current) return; const requestContext = context.current;
     busyRef.current = true; setBusy(true); setError(''); sequence.current += 1;
     try {
-      const values = action === 'MESSAGE' ? { text: messageText, ...(activeReplyId ? { replyToId: activeReplyId } : {}) } : {};
-      const updated = await connectionAction(userId, connection, action, values);
+      const updated = await connectionAction(userId, connection, action, {});
       if (!alive.current || requestContext !== context.current) return;
       if (action === 'ACCEPT' && updated?.status === 'CONNECTED' && !updated?.partner?.masked) {
         setRevealedConnection(updated);
       }
-      if (action === 'MESSAGE') { setText(''); setReplyTo(null); }
       await load();
-      if (action === 'MESSAGE') requestAnimationFrame(() => { if (alive.current && requestContext === context.current && messages.current) messages.current.scrollTop = messages.current.scrollHeight; });
     } catch (err) { if (alive.current && requestContext === context.current) { if (err.status === 409) await load(); setError(err.message); } }
     finally { if (requestContext === context.current) { busyRef.current = false; if (alive.current) setBusy(false); } }
   };
@@ -186,6 +262,23 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
             </button>
           </div>
         ))}
+        {pendingMessages.map(pending => (
+          <div key={pending.id} className="connection-message-row from-me">
+            <div className={`connection-message from-me is-pending ${pending.status === 'FAILED' ? 'is-failed' : ''}`}>
+              {pending.replyTo?.id && (
+                <div className="connection-reply-quote">
+                  <strong>{pending.replyTo.fromMe ? t('You') : pending.replyTo.actorName}</strong>
+                  <span>{pending.replyTo.text}</span>
+                </div>
+              )}
+              <p>{pending.text}</p>
+              <time>{pending.status === 'SENDING' ? t('Sending') : t('Delivery unconfirmed')}</time>
+              {pending.status === 'FAILED' && (
+                <button type="button" className="connection-retry-btn" onClick={() => retryPendingConnMessage(pending)}>{t('Retry message')}</button>
+              )}
+            </div>
+          </div>
+        ))}
         {presence?.typing && (
           <div className="connection-typing-row" role="status" aria-live="polite">
             <div className="connection-typing-bubble">
@@ -206,9 +299,9 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
           </button>
         </div>
       )}
-      <form className="connection-composer" onSubmit={event => { event.preventDefault(); if (text.trim()) void act(data.connection, 'MESSAGE'); }}>
-        <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); if (text.trim()) void act(data.connection, 'MESSAGE'); } }} />
-        <button type="submit" className="connection-compose-send" aria-label={busy ? t('Sending message') : t('Send message')} aria-busy={busy || undefined} disabled={busy || !text.trim()}>{busy ? <LoaderCircle size={18} className="btn-spinner-icon" /> : <Send size={17} />}</button>
+      <form className="connection-composer" onSubmit={event => { event.preventDefault(); enqueueMessage(); }}>
+        <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
+        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim()}><Send size={17} /></button>
       </form>
       <p className="people-note connection-note">{t('A Duo adds a shared rhythm only when you both accept it.')}</p>
     </>}

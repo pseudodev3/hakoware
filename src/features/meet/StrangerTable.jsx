@@ -15,11 +15,15 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
   const { isZh, t } = useLanguage();
   const [state, setState] = useState(null);
   const [draft, setDraft] = useState('');
+  const [pendingMessages, setPendingMessages] = useState([]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const listRef = useRef(null);
+  const inputRef = useRef(null);
   const aliveRef = useRef(true);
   const refreshedGradRef = useRef(null);
+  const sendQueueRef = useRef([]);
+  const drainingRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -53,7 +57,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [state?.messages?.length]);
+  }, [state?.messages?.length, pendingMessages.length]);
 
   const act = async (key, fn) => {
     if (busy) return;
@@ -74,12 +78,40 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
     }
   };
 
+  const drainStrangerQueue = useCallback(async () => {
+    if (drainingRef.current) return;
+    drainingRef.current = true;
+    try {
+      while (sendQueueRef.current.length > 0 && aliveRef.current) {
+        const job = sendQueueRef.current.shift();
+        try {
+          const next = await sendStrangerMessage(job.text);
+          if (!aliveRef.current) break;
+          setState(next);
+          setPendingMessages((prev) => prev.filter((item) => item.id !== job.id));
+          setError('');
+        } catch (err) {
+          if (!aliveRef.current) break;
+          setPendingMessages((prev) => prev.filter((item) => item.id !== job.id));
+          setError(err.message || t('Something slipped. Try again.'));
+        }
+      }
+    } finally {
+      drainingRef.current = false;
+    }
+  }, [t]);
+
   const handleSend = (event) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text) return;
+    const id = `stranger-pending-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setDraft('');
-    void act('send', () => sendStrangerMessage(text));
+    setError('');
+    setPendingMessages((prev) => [...prev, { id, text, mine: true }]);
+    sendQueueRef.current.push({ id, text });
+    void drainStrangerQueue();
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   };
 
   if (!state) {
@@ -235,17 +267,24 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
       )}
 
       <div className="stranger-messages" ref={listRef}>
-        {(!state.messages || state.messages.length === 0) ? (
+        {(!state.messages || state.messages.length === 0) && pendingMessages.length === 0 ? (
           <div className="stranger-room-empty">
             <p>{isZh ? <>你已与 <b>{state.strangerMask?.displayName || '一位新朋友'}</b> 坐到同一张桌。</> : <>You’re connected with <b>{state.strangerMask?.displayName || 'someone new'}</b>.</>}</p>
             <small>{t('Say hello. Be kind to the person on the other side.')}</small>
           </div>
         ) : (
-          state.messages.map((msg) => (
-            <div key={msg.id} className={`stranger-bubble ${msg.mine ? 'is-mine' : ''}`}>
-              <p>{msg.text}</p>
-            </div>
-          ))
+          <>
+            {(state.messages || []).map((msg) => (
+              <div key={msg.id} className={`stranger-bubble ${msg.mine ? 'is-mine' : ''}`}>
+                <p>{msg.text}</p>
+              </div>
+            ))}
+            {pendingMessages.map((msg) => (
+              <div key={msg.id} className="stranger-bubble is-mine" style={{ opacity: 0.78 }}>
+                <p>{msg.text}</p>
+              </div>
+            ))}
+          </>
         )}
       </div>
 
@@ -253,6 +292,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
 
       <form className="stranger-composer" onSubmit={handleSend}>
         <input
+          ref={inputRef}
           type="text"
           maxLength={500}
           placeholder={t('Say something real…')}
@@ -264,7 +304,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
             }
           }}
         />
-        <button type="submit" disabled={!draft.trim() || busy === 'send'} aria-label={t('Send')}>
+        <button type="submit" disabled={!draft.trim()} aria-label={t('Send')}>
           <Send size={16} />
         </button>
       </form>

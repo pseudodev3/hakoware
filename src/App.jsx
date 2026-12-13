@@ -366,6 +366,7 @@ function MainApp({ showToast }) {
       <Layout
       activeTab={activeTab}
       friendSpace={Boolean(friendKey)}
+      activeChat={{ contractKey: friendKey || null, connectionId: params.get('connection') || null }}
       onTabChange={navigateTo}
       onAddFriend={() => openNewContract()}
       pendingInvitations={pendingReceived}

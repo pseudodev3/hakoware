@@ -113,6 +113,8 @@
   .mobile-nav-item:active { transform:scale(.95); }
   .mobile-nav-item.active { color:var(--nav-color); background:transparent; border-color:transparent; box-shadow:none; font-weight:700; }
   .mobile-nav-item.active .nav-icon { stroke-width:2.35; }
+  .mobile-nav-icon-wrap { position:relative; display:inline-grid; place-items:center; }
+  .mobile-nav-dot { position:absolute; top:-2px; right:-4px; width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 2px var(--surface-card); }
   .mobile-nav-item .nav-icon { width:20px; height:20px; }
   .friend-space-layout .mobile-dock { display:none; }
 }

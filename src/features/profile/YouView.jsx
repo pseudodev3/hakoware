@@ -9,6 +9,7 @@ import { DuoIdentity } from '../../shared/components/DuoIdentity';
 import { PageHeading } from '../../shared/components/PageHeading';
 import { ProfileShowcase } from './ProfileShowcase';
 import { GameSoundSettings } from './GameSoundSettings';
+import { MessageNotificationSettings } from '../notifications/components/MessageNotificationSettings';
 import { BlockedPeople } from '../people/BlockedPeople';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LanguageToggle } from '../../i18n/LanguageToggle';
@@ -208,6 +209,7 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
       <section className="you-section you-secondary-section account-section" aria-label={t('Settings')}>
         <div className="you-section-heading"><div><h2>{t('Settings')}</h2></div></div>
         <LanguageToggle variant="card" />
+        <MessageNotificationSettings userId={String(userId)} showToast={showToast} />
         <GameSoundSettings userId={String(userId)} />
         <button className="account-logout-row" type="button" onClick={logout}>
           <span className="account-logout-icon"><LogOut size={18} strokeWidth={1.6} /></span>

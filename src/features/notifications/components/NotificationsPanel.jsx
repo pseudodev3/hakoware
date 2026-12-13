@@ -9,6 +9,19 @@ import { VoiceNotesInbox } from '../../debt/components/VoiceNotesInbox';
 import { ViewTabs } from '../../../shared/components/ViewTabs';
 import { getWorldActivity } from '../../../services/worldActivityService';
 import { WorldActivity } from './WorldActivity';
+import { IncomingMessageBanner } from './IncomingMessageBanner';
+import {
+  countUnreadMessageNotifications,
+  detectNewMessageAlerts,
+  getBrowserNotificationPermission,
+  messageAlertsEnabled,
+  parseMessageNotification,
+  playMessageChime,
+  requestBrowserNotificationPermission,
+  seedSeenMessageKeys,
+  setMessageAlertsEnabled,
+  showBrowserMessageNotification
+} from '../../../lib/messageNotifications';
 import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
 import './NotificationsPanel.css';
 
@@ -30,10 +43,12 @@ const dayGroup = (value) => {
   return 'Earlier';
 };
 
-export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWorldUnreadCountChange, worldUnreadCount = 0, viewerId, pendingInvitations, onRefresh, onNavigate, showToast }) => {
+export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMessageUnreadCountChange, onWorldUnreadCountChange, worldUnreadCount = 0, activeChat = null, viewerId, pendingInvitations, onRefresh, onNavigate, showToast }) => {
   const { lang, t } = useLanguage();
   const [section, setSection] = useState('you');
   const [notifications, setNotifications] = useState(() => peekUserNotifications().filter((item) => item.type !== 'CONTRACT_INVITE'));
+  const [incomingAlert, setIncomingAlert] = useState(null);
+  const [browserPermission, setBrowserPermission] = useState(() => getBrowserNotificationPermission());
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState('all');
@@ -47,7 +62,13 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
   const dialogRef = useRef(null);
   const countCallback = useRef(onUnreadCountChange);
   countCallback.current = onUnreadCountChange;
+  const msgCountCallback = useRef(onMessageUnreadCountChange);
+  msgCountCallback.current = onMessageUnreadCountChange;
   const worldCallback = useRef(onWorldUnreadCountChange); worldCallback.current = onWorldUnreadCountChange;
+  const activeChatRef = useRef(activeChat);
+  activeChatRef.current = activeChat;
+  const openNotificationRef = useRef(null);
+  const seenMessageStateRef = useRef({ owner: null, seeded: false, keys: new Set() });
   const openingActivity = useRef(null);
   openingActivity.current = { world: worldUnreadCount, personal: notifications.some(item => !item.read) || Boolean(pendingInvitations?.length) };
   useEffect(() => {
@@ -66,12 +87,56 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches);
   const shouldReduceMotion = useReducedMotion();
 
-  const applyItems = useCallback((next) => {
+  const applyItems = useCallback((next, { checkIncoming = false } = {}) => {
     itemsRef.current = next;
     setNotifications(next);
     countCallback.current?.(next.filter((item) => !item.read).length);
-  }, []);
-  const loadNotifications = useCallback(async ({ force = false } = {}) => {
+    msgCountCallback.current?.(countUnreadMessageNotifications(next));
+
+    const owner = String(viewerId || '');
+    if (seenMessageStateRef.current.owner !== owner) {
+      seenMessageStateRef.current = { owner, seeded: false, keys: new Set() };
+      setIncomingAlert(null);
+    }
+    if (!seenMessageStateRef.current.seeded) {
+      seenMessageStateRef.current.seeded = true;
+      seenMessageStateRef.current.keys = seedSeenMessageKeys(next);
+      return;
+    }
+    if (!checkIncoming) return;
+
+    const isFocused = document.visibilityState === 'visible' && document.hasFocus();
+    const { alerts, activeChatUpdated, nextSeen } = detectNewMessageAlerts(
+      next,
+      seenMessageStateRef.current.keys,
+      activeChatRef.current,
+      isFocused
+    );
+    seenMessageStateRef.current.keys = nextSeen;
+
+    for (const item of activeChatUpdated) {
+      window.dispatchEvent(new CustomEvent('hakoware-incoming-message', {
+        detail: { contractKey: item.contractKey || null, connectionId: item.connectionId || null }
+      }));
+    }
+
+    if (alerts.length > 0 && messageAlertsEnabled(viewerId)) {
+      const latest = alerts[0];
+      const { sender, preview } = parseMessageNotification(latest, t('New message'));
+      if (document.visibilityState === 'visible') {
+        setIncomingAlert(latest);
+      }
+      if (!isFocused && getBrowserNotificationPermission() === 'granted') {
+        showBrowserMessageNotification(latest, {
+          title: sender,
+          body: preview || t('Sent you a message'),
+          onOpen: (target) => openNotificationRef.current?.(target)
+        });
+      }
+      playMessageChime(viewerId);
+    }
+  }, [viewerId, t]);
+  const loadNotifications = useCallback(async ({ force = false, checkIncoming = true } = {}) => {
     if (busyRef.current) return;
     const request = ++requestRef.current;
     setLoading(true);
@@ -80,7 +145,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
       inFlightRef.current = pending;
       const data = await pending;
       if (request !== requestRef.current || busyRef.current) return;
-      applyItems((data || []).filter((item) => item.type !== 'CONTRACT_INVITE'));
+      applyItems((data || []).filter((item) => item.type !== 'CONTRACT_INVITE'), { checkIncoming });
       setLoadError(false);
     } catch {
       if (request === requestRef.current) setLoadError(true);
@@ -89,11 +154,30 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
     }
   }, [applyItems]);
   useEffect(() => {
-    void loadNotifications();
-    const refresh = () => void loadNotifications({ force: true });
-    const interval = setInterval(refresh, 30000);
+    void loadNotifications({ checkIncoming: false });
+    const refresh = () => void loadNotifications({ force: true, checkIncoming: true });
+    let timer = null;
+    const schedule = () => {
+      if (timer) clearInterval(timer);
+      const delay = document.visibilityState === 'visible' ? 8000 : 25000;
+      timer = setInterval(refresh, delay);
+    };
+    const onVisibility = () => {
+      setBrowserPermission(getBrowserNotificationPermission());
+      schedule();
+      if (document.visibilityState === 'visible') refresh();
+    };
+    schedule();
     window.addEventListener('hakoware-notifications-read', refresh);
-    return () => { clearInterval(interval); window.removeEventListener('hakoware-notifications-read', refresh); requestRef.current += 1; };
+    window.addEventListener('focus', onVisibility);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (timer) clearInterval(timer);
+      window.removeEventListener('hakoware-notifications-read', refresh);
+      window.removeEventListener('focus', onVisibility);
+      document.removeEventListener('visibilitychange', onVisibility);
+      requestRef.current += 1;
+    };
   }, [loadNotifications]);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 640px)');
@@ -160,6 +244,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
   };
   const openNotification = (notification) => {
     if (busyRef.current) return;
+    setIncomingAlert(null);
     if (!notification.read) void handleMarkAsRead(notificationId(notification));
     const destination = destinationFor(notification.type);
     if (notification.contractKey && destination === 'contracts') {
@@ -178,6 +263,17 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
     onNavigate?.(destination, destination === 'sparks' ? { legacy: true, focusActivityId: roomEvent ? 'room-event' : (notification.afterHoursActivityId || null) } : destination === 'arena' ? { section: 'bounties' } : undefined);
     onClose();
   };
+  openNotificationRef.current = openNotification;
+  const enableBrowserAlertsFromPanel = async () => {
+    const next = await requestBrowserNotificationPermission();
+    setBrowserPermission(next);
+    if (next === 'granted') {
+      setMessageAlertsEnabled(viewerId, true);
+      showToast?.(t('Browser message alerts enabled.'), 'SUCCESS');
+    } else if (next === 'denied') {
+      showToast?.(t('Browser alerts were blocked. You can allow them in browser settings.'), 'ERROR');
+    }
+  };
   const handleRespond = async (id, action) => {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); requestRef.current += 1;
@@ -194,6 +290,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
       case 'COSMETIC_GIFT': return <Gift size={16} strokeWidth={1.8} />;
       case 'CONNECTION_INVITE': return <UserPlus size={16} strokeWidth={1.8} />;
       case 'CONNECTION_ACCEPTED': return <UserCheck size={16} strokeWidth={1.8} />;
+      case 'CONTRACT_MESSAGE':
       case 'CONNECTION_MESSAGE': return <MessageSquare size={16} strokeWidth={1.8} />;
       case NOTIFICATION_TYPES.SPARK_REACTION:
       case NOTIFICATION_TYPES.SPARK_REPLY: return <Sparkles size={16} strokeWidth={1.8} />;
@@ -272,7 +369,13 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
     exit: { opacity: shouldReduceMotion ? 0 : 1, transform: shouldReduceMotion ? 'none' : offset },
     transition: { duration: shouldReduceMotion ? .1 : .24, ease: [0.32, 0.72, 0, 1] }
   };
-  return createPortal(<AnimatePresence initial={false}>
+  return createPortal(<>
+    <IncomingMessageBanner
+      notification={isOpen ? null : incomingAlert}
+      onOpen={(item) => openNotification(item)}
+      onDismiss={() => setIncomingAlert(null)}
+    />
+    <AnimatePresence initial={false}>
     {isOpen && <>
       <motion.div className="panel-backdrop" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .14 }} onClick={onClose} />
       <motion.aside ref={dialogRef} className="notifications-panel" role="dialog" aria-modal="true" aria-labelledby="activity-title" {...panelMotion}>
@@ -281,6 +384,12 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
           <div className="panel-heading"><h2 id="activity-title">{t('Activity')}</h2><p>{section === 'world' ? t('Flares, milestones, and Arena results.') : unreadCount ? t(unreadCount === 1 ? '{count} unread update' : '{count} unread updates', { count: unreadCount }) : t('You’re all caught up')}</p></div>
           <button className="close-panel" onClick={onClose} aria-label={t('Close activity')}><X size={20} /></button>
         </header>
+        {section === 'you' && browserPermission === 'default' && (
+          <button type="button" className="activity-browser-optin" onClick={() => void enableBrowserAlertsFromPanel()}>
+            <Bell size={14} strokeWidth={1.9} aria-hidden="true" />
+            <span>{t('Turn on browser alerts for new messages')}</span>
+          </button>
+        )}
         <ViewTabs id="activity-view" label={t('Activity')} className="activity-view-tabs" value={section} onChange={setSection} items={[{ value: 'you', label: t('For you'), count: unreadCount }, { value: 'world', label: t('Around Hakoware'), count: worldUnreadCount }]} />
         {section === 'you' && <div className="activity-filters" role="group" aria-label={t('Activity')}>
           {[['all', t('All')], ['unread', `${t('Unread')}${unreadCount ? ` · ${unreadCount}` : ''}`], ['voice', t('Voice')]].map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => { setFilter(id); setExpanded(null); }}>{label}</button>)}
@@ -323,5 +432,5 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
         <footer className="panel-footer">{section === 'you' ? <button className="mark-all-btn" disabled={busy || !unreadCount} onClick={() => void handleMarkAllRead()}><CheckCheck size={18} />{busy ? t('Updating…') : t('Mark all read')}</button> : <span className="world-footer-note">{t('Public game moments · Last 7 days')}</span>}<button className="activity-done" onClick={onClose}>{t('Done')}</button></footer>
       </motion.aside>
     </>}
-  </AnimatePresence>, document.body);
+  </AnimatePresence></>, document.body);
 };
