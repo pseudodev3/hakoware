@@ -2,6 +2,7 @@ const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
+const AuraTransaction = require('../models/AuraTransaction');
 
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -10,6 +11,8 @@ const MAX_OPEN_PLANS = 8;
 const MAX_SPECIAL_DATES = 6;
 const HANGOUT_XP = 50;
 const HANGOUT_AURA = 40;
+const MAX_REWARDED_HANGOUTS_PER_DAY = 2;
+const HANGOUT_REWARD_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PENDING_TTL_MS = 72 * 60 * 60 * 1000;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -107,20 +110,37 @@ const serializePlans = (friendship, viewerId) => {
 };
 
 const rewardRealLifeHangout = async (fresh, viewerId, label) => {
+  const recentRewarded = await ContractEvent.countDocuments({
+    friendshipId: fresh._id,
+    type: 'HANGOUT_CONFIRMED',
+    aura: { $gt: 0 },
+    createdAt: { $gte: new Date(Date.now() - HANGOUT_REWARD_WINDOW_MS) }
+  });
+  const canReward = recentRewarded < MAX_REWARDED_HANGOUTS_PER_DAY;
   const participants = await User.find({ _id: { $in: [fresh.user1, fresh.user2] } })
     .select('displayName equippedCharm')
     .lean();
   const hasOrbit = participants.some((u) => u.equippedCharm === 'ORBIT');
-  const xpGain = hasOrbit ? Math.round(HANGOUT_XP * 1.2) : HANGOUT_XP;
+  const xpGain = canReward ? (hasOrbit ? Math.round(HANGOUT_XP * 1.2) : HANGOUT_XP) : 0;
+  const baseAuraGain = canReward ? HANGOUT_AURA : 0;
   fresh.duoXP = (Number(fresh.duoXP) || 0) + xpGain;
   fresh.hangoutCount = (Number(fresh.hangoutCount) || 0) + 1;
 
-  for (const participant of participants) {
-    const auraGain = HANGOUT_AURA + (participant.equippedCharm === 'EMBER' ? 10 : 0);
-    await User.updateOne({ _id: participant._id }, { $inc: { auraBalance: auraGain } });
+  const cleanLabel = String(label || 'Hung out in real life').trim().slice(0, 100) || 'Hung out in real life';
+  if (canReward) {
+    for (const participant of participants) {
+      const auraGain = HANGOUT_AURA + (participant.equippedCharm === 'EMBER' ? 10 : 0);
+      await User.updateOne({ _id: participant._id }, { $inc: { auraBalance: auraGain } });
+      await AuraTransaction.create({
+        userId: participant._id,
+        amount: auraGain,
+        type: 'HANGOUT_CONFIRMED',
+        description: `Hung out in real life: ${cleanLabel}`,
+        metadata: { friendshipId: id(fresh._id) }
+      }).catch(() => {});
+    }
   }
 
-  const cleanLabel = String(label || 'Hung out in real life').trim().slice(0, 100) || 'Hung out in real life';
   const dateStamp = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   fresh.keepsakes = [
     ...(fresh.keepsakes || []).slice(-39),
@@ -139,7 +159,7 @@ const rewardRealLifeHangout = async (fresh, viewerId, label) => {
     userId: viewerId,
     type: 'HANGOUT_CONFIRMED',
     xp: xpGain,
-    aura: HANGOUT_AURA,
+    aura: baseAuraGain,
     metadata: { label: cleanLabel }
   }).catch(() => {});
 
@@ -150,10 +170,12 @@ const rewardRealLifeHangout = async (fresh, viewerId, label) => {
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
     title: 'Real-life memory stamped!',
-    message: `${cleanLabel} · +${HANGOUT_AURA} Aura & +${xpGain} Duo XP saved to your shelf.`
+    message: canReward
+      ? `${cleanLabel} · +${baseAuraGain} Aura & +${xpGain} Duo XP saved to your shelf.`
+      : `${cleanLabel} saved to your shelf.`
   }).catch(() => {});
 
-  return { xp: xpGain, aura: HANGOUT_AURA };
+  return { xp: xpGain, aura: baseAuraGain };
 };
 
 const addDuoPlan = async (friendship, viewerId, body = {}) => {
@@ -219,9 +241,15 @@ const confirmDuoPlan = async (friendship, viewerId, planId) => {
   const bothConfirmed = confirmed.has(id(fresh.user1)) && confirmed.has(id(fresh.user2));
   let rewards = null;
   if (bothConfirmed) {
-    target.completedAt = new Date();
-    target.pinned = false;
-    rewards = await rewardRealLifeHangout(fresh, viewerId, target.title);
+    const claimed = await Friendship.findOneAndUpdate(
+      { _id: fresh._id, plans: { $elemMatch: { _id: target._id, completedAt: null } } },
+      { $set: { 'plans.$.completedAt': new Date(), 'plans.$.pinned': false, 'plans.$.confirmedBy': [...confirmed] } },
+      { returnDocument: 'after' }
+    );
+    if (!claimed) fail(409, 'This plan was already confirmed.');
+    rewards = await rewardRealLifeHangout(claimed, viewerId, target.title);
+    await claimed.save();
+    return { success: true, completed: true, rewards, plans: serializePlans(claimed, viewerId) };
   } else {
     const recipientId = id(fresh.user1) === viewer ? fresh.user2 : fresh.user1;
     await Notification.create({
@@ -235,7 +263,7 @@ const confirmDuoPlan = async (friendship, viewerId, planId) => {
   }
 
   await fresh.save();
-  return { success: true, completed: bothConfirmed, rewards, plans: serializePlans(fresh, viewerId) };
+  return { success: true, completed: false, rewards, plans: serializePlans(fresh, viewerId) };
 };
 
 const confirmStandaloneHangout = async (friendship, viewerId, body = {}) => {
@@ -246,30 +274,33 @@ const confirmStandaloneHangout = async (friendship, viewerId, body = {}) => {
   const hc = fresh.hangoutCheck;
   const activePending = hc?.initiatedBy && hc?.initiatedAt && (Date.now() - new Date(hc.initiatedAt).getTime() < PENDING_TTL_MS);
 
-  let completed = false;
-  let rewards = null;
-
   if (activePending && id(hc.initiatedBy) !== viewer) {
     const finalLabel = hc.label || label || 'Hung out in real life';
-    fresh.hangoutCheck = { initiatedBy: null, label: '', initiatedAt: null };
-    rewards = await rewardRealLifeHangout(fresh, viewerId, finalLabel);
-    completed = true;
-  } else {
-    const finalLabel = label || (activePending ? hc.label : '') || 'Hung out in real life';
-    fresh.hangoutCheck = { initiatedBy: viewerId, label: finalLabel, initiatedAt: new Date() };
-    const recipientId = id(fresh.user1) === viewer ? fresh.user2 : fresh.user1;
-    await Notification.create({
-      toUserId: recipientId,
-      fromUserId: viewerId,
-      friendshipId: fresh._id,
-      type: 'CONTRACT_MESSAGE',
-      title: 'We hung out!',
-      message: `Tap confirm in Plans for “${finalLabel}”. Both earn +${HANGOUT_AURA} Aura & +${HANGOUT_XP} Duo XP.`
-    }).catch(() => {});
+    const claimed = await Friendship.findOneAndUpdate(
+      { _id: fresh._id, 'hangoutCheck.initiatedBy': hc.initiatedBy, 'hangoutCheck.initiatedAt': hc.initiatedAt },
+      { $set: { hangoutCheck: { initiatedBy: null, label: '', initiatedAt: null } } },
+      { returnDocument: 'after' }
+    );
+    if (!claimed) fail(409, 'This hangout was already confirmed.');
+    const rewards = await rewardRealLifeHangout(claimed, viewerId, finalLabel);
+    await claimed.save();
+    return { success: true, completed: true, rewards, plans: serializePlans(claimed, viewerId) };
   }
 
+  const finalLabel = label || (activePending ? hc.label : '') || 'Hung out in real life';
+  fresh.hangoutCheck = { initiatedBy: viewerId, label: finalLabel, initiatedAt: new Date() };
+  const recipientId = id(fresh.user1) === viewer ? fresh.user2 : fresh.user1;
+  await Notification.create({
+    toUserId: recipientId,
+    fromUserId: viewerId,
+    friendshipId: fresh._id,
+    type: 'CONTRACT_MESSAGE',
+    title: 'We hung out!',
+    message: `Tap confirm in Plans for “${finalLabel}”. Both earn +${HANGOUT_AURA} Aura & +${HANGOUT_XP} Duo XP.`
+  }).catch(() => {});
+
   await fresh.save();
-  return { success: true, completed, rewards, plans: serializePlans(fresh, viewerId) };
+  return { success: true, completed: false, rewards: null, plans: serializePlans(fresh, viewerId) };
 };
 
 const addSpecialDate = async (friendship, viewerId, body = {}) => {

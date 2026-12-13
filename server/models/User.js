@@ -6,7 +6,7 @@ const UserSchema = new mongoose.Schema({
   username: { type: String, trim: true, minlength: 3, maxlength: 20, default: undefined },
   usernameNormalized: { type: String, trim: true, lowercase: true, unique: true, sparse: true, index: true, default: undefined },
   email: { type: String, required: true, unique: true, trim: true, lowercase: true },
-  password: { type: String, required: true },
+  password: { type: String, required: true, select: false },
   avatar: { type: String, default: null },
   avatarStorageKey: { type: String, default: null },
   nenType: { type: String, enum: ['ENHANCER', 'TRANSMUTER', 'CONJURER', 'EMITTER', 'MANIPULATOR', 'SPECIALIST', null], default: null },
@@ -82,8 +82,8 @@ const UserSchema = new mongoose.Schema({
     interests: { type: [String], default: [] },
     intent: { type: String, enum: ['games', 'conversation', 'accountability'], default: 'games' }
   },
-  resetPasswordToken: String,
-  resetPasswordExpire: Date
+  resetPasswordToken: { type: String, select: false },
+  resetPasswordExpire: { type: Date, select: false }
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', UserSchema);

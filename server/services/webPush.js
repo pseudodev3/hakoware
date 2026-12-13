@@ -10,6 +10,17 @@ try {
 
 const MAX_SUBSCRIPTIONS_PER_USER = 8;
 const BASE64URL_RE = /^[A-Za-z0-9_-]{12,256}$/;
+const ALLOWED_PUSH_HOST_PATTERNS = Object.freeze([
+  /^web\.push\.apple\.com$/,
+  /^[a-z0-9-]+\.push\.apple\.com$/,
+  /^fcm\.googleapis\.com$/,
+  /^android\.googleapis\.com$/,
+  /^[a-z0-9-]+\.push\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^[a-z0-9-]+\.push\.services\.mozilla\.com$/,
+  /^[a-z0-9-]+\.notify\.windows\.com$/,
+  /^[a-z0-9-]+\.push\.samsungosp\.com$/
+]);
 let vapidInitialized = false;
 
 const fail = (status, message) => {
@@ -45,16 +56,12 @@ const isSafePushEndpoint = (raw) => {
     return false;
   }
   if (parsed.protocol !== 'https:') return false;
-  if (parsed.username || parsed.password) return false;
+  if (parsed.username || parsed.password || parsed.port) return false;
   const host = parsed.hostname.toLowerCase();
-  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
-  if (!host.includes('.')) return false;
+  if (!host || host.endsWith('.') || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
   const bareHost = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
-  if (ipaddr.isValid(bareHost)) {
-    const addr = ipaddr.parse(bareHost);
-    if (addr.range() !== 'unicast') return false;
-  }
-  return true;
+  if (ipaddr.isValid(bareHost)) return false;
+  return ALLOWED_PUSH_HOST_PATTERNS.some((pattern) => pattern.test(host));
 };
 
 const normalizeSubscription = (body = {}) => {
@@ -122,6 +129,10 @@ const sendPushToUser = async (userId, message = {}) => {
     let sent = 0;
 
     await Promise.allSettled(subs.map(async (sub) => {
+      if (!isSafePushEndpoint(sub?.endpoint)) {
+        if (sub?.endpoint) expiredEndpoints.push(sub.endpoint);
+        return;
+      }
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: sub.keys },

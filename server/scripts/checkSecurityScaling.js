@@ -39,7 +39,11 @@ async function run() {
     const passwords = ['first-concurrent-password', 'second-concurrent-password'];
     const results = await Promise.all(passwords.map(password => request('/auth/reset-password', { token: reset, password })));
     assert.deepEqual(results.map(result => result.status).sort(), [200, 400], 'only one concurrent reset may commit');
-    const saved = await User.findById(owner._id); const winner = results.findIndex(result => result.status === 200);
+    const defaultSaved = await User.findById(owner._id).lean();
+    assert.equal(defaultSaved.password, undefined, 'password hash must stay hidden from default queries');
+    assert.equal(defaultSaved.resetPasswordToken, undefined, 'reset token digest must stay hidden from default queries');
+    assert.equal(defaultSaved.pushSubscriptions, undefined, 'push subscriptions must stay hidden from default queries');
+    const saved = await User.findById(owner._id).select('+password +resetPasswordToken +resetPasswordExpire'); const winner = results.findIndex(result => result.status === 200);
     assert.equal(saved.authVersion, 1); assert.equal(saved.resetPasswordToken, undefined); assert.equal(saved.resetPasswordExpire, undefined);
     assert.equal(await bcrypt.compare(passwords[winner], saved.password), true);
     assert.equal(await bcrypt.compare(passwords[1 - winner], saved.password), false);
@@ -69,7 +73,7 @@ async function run() {
     } finally { bcrypt.hash = originalHash; }
     const boundaryPassword = 'é'.repeat(36);
     assert.equal((await request('/auth/reset-password', { token: await issueReset(), password: boundaryPassword })).status, 200);
-    assert.equal(await bcrypt.compare(boundaryPassword, (await User.findById(owner._id)).password), true);
+    assert.equal(await bcrypt.compare(boundaryPassword, (await User.findById(owner._id).select('+password')).password), true);
     let emailStarted, failFirst; const firstEmail = new Promise(resolve => { emailStarted = resolve; }); let latestDigest;
     sendReset = async (_email, url) => {
       const raw = new URLSearchParams(new URL(url).hash.slice(1)).get('token');
@@ -79,7 +83,7 @@ async function run() {
     const oldEmailRequest = request('/auth/forgot-password', { email: owner.email }); await firstEmail;
     const newerEmailRequest = await request('/auth/forgot-password', { email: owner.email }); assert.equal(newerEmailRequest.status, 200);
     failFirst(new Error('Simulated old email failure')); assert.equal((await oldEmailRequest).status, 200);
-    assert.equal((await User.findById(owner._id)).resetPasswordToken, latestDigest, 'an old email failure must not clear a newer reset link');
+    assert.equal((await User.findById(owner._id).select('+resetPasswordToken')).resetPasswordToken, latestDigest, 'an old email failure must not clear a newer reset link');
     console.log('Security: concurrent/replayed/expired reset tokens, UTF-8 bcrypt boundaries, atomic session revocation, JWT algorithms and private headers passed.');
 
     const now = new Date(); const people = await User.create(Array.from({ length: 64 }, (_, index) => ({ displayName: `Player ${index}`, username: `player${index}`, email: `player${index}@example.test`, password: 'isolated-fixture-only', notificationPreferences: { email: false }, privacySettings: { optOutPublicBankruptcy: index === 63 } })));
