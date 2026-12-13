@@ -44,14 +44,14 @@ button:is(.btn,.duel-primary,.people-primary,.next-move-action,.lp-action,.lp-de
 .btn-spinner-icon { animation:button-spin .9s linear infinite; }
 @keyframes button-spin { to { transform:rotate(360deg); } }
 button:is(.friend-compose-send,.connection-compose-send) {
-  flex:0 0 44px; width:44px; height:44px; min-height:44px; padding:0; display:grid; place-items:center;
-  border:1px solid color-mix(in srgb,var(--accent-lip) 42%,transparent); border-radius:14px;
+  flex:0 0 40px; width:40px; height:40px; min-height:40px; padding:0; display:grid; place-items:center;
+  border:0; border-radius:16px;
   background:var(--accent); color:var(--accent-ink);
-  box-shadow:0 2px 0 var(--accent-lip), inset 0 1px 0 rgba(255,255,255,.35);
-  transition:background-color 140ms var(--ease-out),transform var(--duration-micro) var(--ease-out),box-shadow 120ms var(--ease-out);
+  box-shadow:none;
+  transition:background-color 140ms var(--ease-out),transform var(--duration-micro) var(--ease-out);
 }
 button:is(.friend-compose-send,.connection-compose-send):disabled { background:var(--surface-soft); color:var(--text-muted); border-color:transparent; box-shadow:none; opacity:.55; }
-button:is(.friend-compose-send,.connection-compose-send):active:not(:disabled) { transform:translateY(2px) scale(.96); box-shadow:0 0 0 var(--accent-lip); }
+button:is(.friend-compose-send,.connection-compose-send):active:not(:disabled) { transform:scale(.95); box-shadow:none; }
 .friend-composer button:is(.friend-compose-voice,.friend-compose-emoji) { border-radius:12px; transition:color 140ms var(--ease-out),background-color 140ms var(--ease-out),transform var(--duration-micro) var(--ease-out); }
 .friend-composer button:is(.friend-compose-voice,.friend-compose-emoji):active:not(:disabled) { transform:scale(.96); }
 .friend-composer.friend-composer { border-radius:var(--radius-lg); }

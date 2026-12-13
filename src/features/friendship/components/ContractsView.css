@@ -1,5 +1,5 @@
 .contracts-view { max-width:1120px; margin:0 auto; display:flex; flex-direction:column; gap:24px; }
-.contracts-meta { display:flex; flex-wrap:wrap; gap:8px 20px; padding:14px 18px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-sm); color:var(--text-muted); font-size:.8125rem; }
+.contracts-meta { display:flex; flex-wrap:wrap; gap:8px 18px; padding:0 0 12px; border-bottom:1px solid var(--border-subtle); color:var(--text-muted); font-size:.8125rem; }
 .contracts-meta b { color:var(--text-primary); font-weight:620; margin-right:4px; font-variant-numeric:tabular-nums; }
 .contracts-meta .danger { color:var(--aura-red); }
 .contract-section { min-width:0; }
@@ -23,7 +23,7 @@
 .sent-row > b { font-size:.75rem; font-weight:560; flex:0 0 auto; }
 .contracts-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .circle-roster-tools { display:flex; align-items:center; justify-content:space-between; gap:14px 20px; flex-wrap:wrap; margin-bottom:20px; }
-.circle-search { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 240px; max-width:340px; padding:0 14px; border:1px solid var(--border-subtle); border-radius:var(--radius-full); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-sm); color:var(--text-muted); transition:border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
+.circle-search { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 240px; max-width:340px; padding:0 14px; border:1px solid var(--border-subtle); border-radius:var(--radius-full); background:var(--surface-card); color:var(--text-muted); transition:border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
 .circle-search:focus-within { border-color:var(--accent-text); box-shadow:0 0 0 3px var(--accent-soft); }
 .circle-search input { min-width:0; width:100%; min-height:44px; padding:8px 0; border:0; border-radius:0; outline:none; background:transparent; color:var(--text-primary); font-size:.875rem; }
 .circle-search input::-webkit-search-cancel-button { appearance:none; }

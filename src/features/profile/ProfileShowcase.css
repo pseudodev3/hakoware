@@ -44,6 +44,6 @@
 .showcase-form p { font-size:.75rem; line-height:1.6; color:var(--text-secondary); }
 .showcase-form .showcase-error { color:var(--aura-red); }
 .showcase-form-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
-@media(max-width:600px) { .profile-style-preview { grid-template-columns:1fr; gap:0; } .profile-style-finish { padding-bottom:0; } }
+@media(max-width:600px) { .profile-style-preview { grid-template-columns:1fr; gap:10px; } }
 @media(max-width:360px) { .showcase-frames { grid-template-columns:repeat(2,1fr); } }
 @media(max-width:380px) { .showcase-finishes { grid-template-columns:repeat(2,minmax(0,1fr)); } }
