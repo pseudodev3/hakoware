@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { markUserActive } = require('../services/chatPresence');
 
 module.exports = async function auth(req, res, next) {
   const token = req.header('x-auth-token');
@@ -23,6 +24,7 @@ module.exports = async function auth(req, res, next) {
     }
 
     req.user = { id: String(user._id) };
+    markUserActive(req.user.id);
     return next();
   } catch {
     return res.status(401).json({ msg: 'Token is not valid' });

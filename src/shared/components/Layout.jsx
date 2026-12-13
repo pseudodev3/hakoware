@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Compass, Home, LogOut, Moon, PanelLeft, Plus, Sun, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
+import { Bell, Compass, Globe, Home, LogOut, Moon, PanelLeft, Plus, Sun, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { LanguageToggle } from '../../i18n/LanguageToggle';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
 import { trackChatViewport } from '../../lib/chatViewport';
 import { NotificationsPanel } from '../../features/notifications/components/NotificationsPanel';
@@ -16,6 +18,7 @@ const NAV_ITEMS = [
 
 export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingInvitations = [], onRefresh, showToast, friendSpace = false }) => {
   const { user, logout, bootstrapData } = useAuth();
+  const { lang, toggleLang, t } = useLanguage();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showAccountActions, setShowAccountActions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -27,7 +30,8 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const closeNotifications = useCallback(() => setShowNotifications(false), []);
   const closeAccountActions = () => setShowAccountActions(false);
   const accountAction = action => { setShowAccountActions(false); action(); };
-  const currentLabel = activeTab === 'contracts' ? 'Table' : (NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Table');
+  const rawLabel = activeTab === 'contracts' ? 'Table' : (NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Table');
+  const currentLabel = t(rawLabel);
   const totalBadge = unreadCount + worldUnreadCount + pendingInvitations.length;
 
   useEffect(() => { applyTheme(theme); }, [theme]);
@@ -57,20 +61,20 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
 
   const toggleTheme = () => setTheme((current) => current === 'dark' ? 'light' : 'dark');
   const ThemeIcon = theme === 'dark' ? Sun : Moon;
-  const themeLabel = theme === 'dark' ? 'Use light mode' : 'Use dark mode';
+  const themeLabel = theme === 'dark' ? t('Use light mode') : t('Use dark mode');
 
   return (
     <div ref={shellRef} className={`app-layout ${circleContext ? 'circle-context' : ''} ${friendSpace ? 'friend-space-layout' : ''} ${sidebarOpen ? 'is-sidebar-open' : ''}`}>
-      {sidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarOpen(false)} />}
+      {sidebarOpen && <button type="button" className="sidebar-backdrop" aria-label={t('Close navigation menu')} onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-hidden={!sidebarOpen}>
         <div className="sidebar-top-row">
-          <span className="sidebar-heading">Menu</span>
-          <button type="button" className="sidebar-close-btn" onClick={() => setSidebarOpen(false)} aria-label="Hide sidebar">
+          <span className="sidebar-heading">{t('Menu')}</span>
+          <button type="button" className="sidebar-close-btn" onClick={() => setSidebarOpen(false)} aria-label={t('Hide sidebar')}>
             <X size={18} />
           </button>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Main navigation">
+        <nav className="sidebar-nav" aria-label={t('Main navigation')}>
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
@@ -82,7 +86,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
               <span className="nav-icon-badge" aria-hidden="true">
                 <item.icon size={18} strokeWidth={2} />
               </span>
-              <span>{item.label}<small>{item.description}</small></span>
+              <span>{t(item.label)}<small>{t(item.description)}</small></span>
 
               {item.id === 'home' && pendingInvitations.length > 0 && <b className="nav-count">{pendingInvitations.length}</b>}
             </button>
@@ -92,25 +96,29 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
         <div className="sidebar-footer">
           <button className="new-contract-btn" onClick={() => { setSidebarOpen(false); onAddFriend(); }}>
             <Plus size={18} strokeWidth={2} />
-            <span>New Duo</span>
+            <span>{t('New Duo')}</span>
           </button>
 
-          <button className="sidebar-user" onClick={() => { setSidebarOpen(false); onTabChange('you'); }} aria-label="Open your profile">
+          <button className="sidebar-user" onClick={() => { setSidebarOpen(false); onTabChange('you'); }} aria-label={t('Your profile')}>
             <UserAvatar person={user} size="sm" className="sidebar-avatar" decorative />
             <span className="sidebar-user-copy">
               <strong>{user?.displayName}</strong>
-              <small>{user?.username ? `@${user.username}` : 'Your profile'}</small>
+              <small>{user?.username ? `@${user.username}` : t('Your profile')}</small>
             </span>
           </button>
 
           <div className="sidebar-utility-row">
             <button className="utility-btn" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
               <ThemeIcon size={17} strokeWidth={1.8} />
-              <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+              <span>{theme === 'dark' ? t('Light mode') : t('Dark mode')}</span>
             </button>
-            <button className="logout-btn" onClick={logout} aria-label="Sign out">
+            <button className="utility-btn" onClick={toggleLang} aria-label={t('Switch language')}>
+              <Globe size={17} strokeWidth={1.8} />
+              <span>{lang === 'zh' ? 'English' : '简体中文'}</span>
+            </button>
+            <button className="logout-btn" onClick={logout} aria-label={t('Sign out')}>
               <LogOut size={17} strokeWidth={1.8} />
-              <span>Sign out</span>
+              <span>{t('Sign out')}</span>
             </button>
           </div>
         </div>
@@ -123,7 +131,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
               type="button"
               className="sidebar-toggle-btn"
               onClick={() => setSidebarOpen((value) => !value)}
-              aria-label={sidebarOpen ? 'Hide navigation sidebar' : 'Show navigation sidebar'}
+              aria-label={sidebarOpen ? t('Hide navigation sidebar') : t('Show navigation sidebar')}
               aria-expanded={sidebarOpen}
             >
               <PanelLeft size={19} strokeWidth={1.9} />
@@ -132,17 +140,18 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
           </div>
           <span className="mobile-page-title">{currentLabel}</span>
           <div className="header-actions">
-            <button type="button" className="header-aura" onClick={() => onTabChange('you')} aria-label={`Your balance: ${user?.auraBalance || 0} Aura. Open your profile.`}>
-              <Zap size={15} strokeWidth={2} /><span>{user?.auraBalance || 0}</span><small>Aura</small>
+            <button type="button" className="header-aura" onClick={() => onTabChange('you')} aria-label={`${user?.auraBalance || 0} ${t('Aura')}`}>
+              <Zap size={15} strokeWidth={2} /><span>{user?.auraBalance || 0}</span><small>{t('Aura')}</small>
             </button>
+            <LanguageToggle className="is-header" />
             <button type="button" className="notification-btn desktop-theme-btn" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
               <ThemeIcon size={18} strokeWidth={1.8} />
             </button>
-            <button className="notification-btn" onClick={() => setShowNotifications(true)} aria-label="Open notifications">
+            <button className="notification-btn" onClick={() => setShowNotifications(true)} aria-label={t('Open notifications')}>
               <Bell size={19} strokeWidth={1.8} />
               {totalBadge > 0 && <span className="notification-badge">{totalBadge > 99 ? '99+' : totalBadge}</span>}
             </button>
-            <button type="button" className="header-account-btn" onClick={() => setShowAccountActions(true)} aria-label="Open account actions" aria-haspopup="dialog" aria-expanded={showAccountActions}>
+            <button type="button" className="header-account-btn" onClick={() => setShowAccountActions(true)} aria-label={t('Open account actions')} aria-haspopup="dialog" aria-expanded={showAccountActions}>
               <UserAvatar person={user} size="sm" decorative />
             </button>
           </div>
@@ -152,7 +161,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
       </main>
 
       <div className="mobile-dock">
-        <nav className="mobile-nav" aria-label="Main navigation">
+        <nav className="mobile-nav" aria-label={t('Main navigation')}>
         {NAV_ITEMS.map((item) => (
           <button
             key={item.id}
@@ -162,30 +171,33 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
             aria-current={activeTab === item.id ? 'page' : undefined}
           >
             <item.icon className="nav-icon" size={20} strokeWidth={1.8} />
-            <span>{item.label}</span>
+            <span>{t(item.label)}</span>
           </button>
         ))}
         </nav>
       </div>
 
-      {showAccountActions && <ActionSheet title="Your space" onClose={closeAccountActions} footer={
-        <button type="button" className="header-account-balance" onClick={() => accountAction(() => onTabChange('you'))} aria-label={`Your balance: ${user?.auraBalance || 0} Aura. Open your profile.`}>
-          <Zap size={18} strokeWidth={1.8} /><span>Aura balance</span><strong>{Number(user?.auraBalance || 0).toLocaleString()}</strong>
+      {showAccountActions && <ActionSheet title={t('Your space')} onClose={closeAccountActions} footer={
+        <button type="button" className="header-account-balance" onClick={() => accountAction(() => onTabChange('you'))} aria-label={`${user?.auraBalance || 0} ${t('Aura')}`}>
+          <Zap size={18} strokeWidth={1.8} /><span>{t('Aura balance')}</span><strong>{Number(user?.auraBalance || 0).toLocaleString()}</strong>
         </button>
       }>
         <div className="header-account-summary">
           <UserAvatar person={user} size="md" decorative />
-          <div><strong>{user?.displayName}</strong><span>{user?.username ? `@${user.username}` : 'Your account'}</span></div>
+          <div><strong>{user?.displayName}</strong><span>{user?.username ? `@${user.username}` : t('Your account')}</span></div>
         </div>
         <div className="header-account-actions">
           <button type="button" onClick={() => accountAction(() => onTabChange('you'))}>
-            <UserRound size={20} strokeWidth={1.8} /><span><strong>Your profile</strong><small>Look, Aura themes &amp; settings</small></span>
+            <UserRound size={20} strokeWidth={1.8} /><span><strong>{t('Your profile')}</strong><small>{t('Look, Aura themes & settings')}</small></span>
           </button>
           <button type="button" onClick={() => accountAction(onAddFriend)}>
-            <UserRoundPlus size={20} strokeWidth={1.8} /><span><strong>Add a friend</strong><small>Start a Duo together</small></span>
+            <UserRoundPlus size={20} strokeWidth={1.8} /><span><strong>{t('Add a friend')}</strong><small>{t('Start a Duo together')}</small></span>
+          </button>
+          <button type="button" onClick={toggleLang} aria-label={t('Switch language')}>
+            <Globe size={20} strokeWidth={1.8} /><span><strong>{t('Language')}</strong><small>{lang === 'zh' ? '当前：简体中文（点此切换 English）' : 'Current: English (tap for 简体中文)'}</small></span>
           </button>
           <button type="button" onClick={toggleTheme} aria-label={themeLabel}>
-            <ThemeIcon size={20} strokeWidth={1.8} /><span><strong>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</strong><small>Switch appearance</small></span>
+            <ThemeIcon size={20} strokeWidth={1.8} /><span><strong>{theme === 'dark' ? t('Light mode') : t('Dark mode')}</strong><small>{t('Switch appearance')}</small></span>
           </button>
         </div>
       </ActionSheet>}

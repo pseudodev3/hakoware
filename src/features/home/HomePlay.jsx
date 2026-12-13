@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { getCardCollection, getPlayHub } from '../../services/cardService';
 import { CardArtwork } from '../cards/CardArtwork';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './HomePlay.css';
 
 export const HomePlay = ({ user, onNavigate }) => {
+  const { isZh, t } = useLanguage();
   const [collection, setCollection] = useState(null);
   const [hub, setHub] = useState(null);
 
@@ -42,14 +44,14 @@ export const HomePlay = ({ user, onNavigate }) => {
   const openCollection = () => onNavigate('arena', { section: 'cards' });
 
   return (
-    <section className="home-play crew-collection" aria-label="Collectible charms and exchanges">
+    <section className="home-play crew-collection" aria-label={t('Collectible charms')}>
       <div className="home-play-heading">
-        <h2>Charms</h2>
-        <button type="button" onClick={openCollection}>Collection </button>
+        <h2>{t('Charms')}</h2>
+        <button type="button" onClick={openCollection}>{t('Collection ')}</button>
       </div>
       <p className="home-play-copy">
-        {collection ? `${ownedCharms.length} of ${charms.length} charms collected` : 'Collectible charms'}
-        {Number.isFinite(Number(balance)) && balance != null ? ` · ${Number(balance)} Aura` : ''}
+        {collection ? (isZh ? `已收集 ${ownedCharms.length} / ${charms.length} 个小物` : `${ownedCharms.length} of ${charms.length} charms collected`) : t('Collectible charms')}
+        {Number.isFinite(Number(balance)) && balance != null ? ` · ${Number(balance)} ${t('Aura')}` : ''}
       </p>
       {received > 0 && (
         <button
@@ -57,7 +59,7 @@ export const HomePlay = ({ user, onNavigate }) => {
           className="home-play-offers"
           onClick={() => onNavigate('arena', { section: 'cards', focusTradeId: collection.trades.find((trade) => trade.status === 'PENDING' && !trade.mine).id })}
         >
-          {received} trade offer{received === 1 ? '' : 's'} waiting
+          {isZh ? `${received} 条交换请求待处理` : `${received} trade offer${received === 1 ? '' : 's'} waiting`}
         </button>
       )}
       <div className={`home-play-tiles ${shelf.length === 1 ? 'has-one' : ''}`}>
@@ -66,7 +68,7 @@ export const HomePlay = ({ user, onNavigate }) => {
             type="button"
             key={card.id}
             className="home-play-tool"
-            aria-label={`${card.name}. Open your collectible charms`}
+            aria-label={`${card.name}. ${t('Collectible charms')}`}
             onClick={openCollection}
           >
             <span className="home-play-tool-surface">
@@ -79,12 +81,12 @@ export const HomePlay = ({ user, onNavigate }) => {
                   <strong>{card.name}</strong>
                   <small>
                     {card.id === equippedId
-                      ? 'Active power-up charm'
+                      ? t('Active power-up charm')
                       : card.owned === 0 && card.reserved > 0
-                        ? 'Reserved for trade'
+                        ? t('Reserved for trade')
                         : card.owned > 0
-                          ? `${card.owned} in your collection`
-                          : 'Daily coaster drop'}
+                          ? (isZh ? `已拥有 ${card.owned} 个` : `${card.owned} in your collection`)
+                          : t('Daily coaster drop')}
                   </small>
                 </span>
               </span>
@@ -96,8 +98,8 @@ export const HomePlay = ({ user, onNavigate }) => {
         <button type="button" className="home-play-empty" onClick={openCollection}>
           <Sparkles size={26} strokeWidth={1.5} aria-hidden="true" />
           <span>
-            <strong>Collectible charms</strong>
-            <small>Flip today’s coaster to collect passive power-ups &amp; trade spares.</small>
+            <strong>{t('Collectible charms')}</strong>
+            <small>{t('Flip today’s coaster to collect passive power-ups & trade spares.')}</small>
           </span>
         </button>
       )}

@@ -107,6 +107,10 @@ export const sendContractMessage = async (friendshipId, payload) => {
   return result;
 };
 
+export const pingDuoPresence = (friendshipId, typing = false) => (
+  api.post(`/friendships/${friendshipId}/presence`, { typing: Boolean(typing) })
+);
+
 export const markContractTimelineRead = async (friendshipId, eventIds) => {
   await api.post(`/friendships/${friendshipId}/timeline/read`, { eventIds });
   invalidateResource(RESOURCE_KEYS.notifications);

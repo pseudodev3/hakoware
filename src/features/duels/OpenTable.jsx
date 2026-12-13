@@ -3,9 +3,11 @@ import { EyeOff } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { CardArtwork } from '../cards/CardArtwork';
 import { enterOpenTable, getOpenTable, leaveOpenTable } from '../../services/duelService';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export const OpenTable = ({ onNavigate }) => {
   const { user } = useAuth(), userId = String(user.uid || user.id || user._id);
+  const { t } = useLanguage();
   const [data, setData] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const alive = useRef(false), sequence = useRef(0), busyRef = useRef(false), seat = useRef(null), pending = useRef(null), navigate = useRef(onNavigate);
   navigate.current = onNavigate;
@@ -49,16 +51,16 @@ export const OpenTable = ({ onNavigate }) => {
     } finally { if (alive.current && request === sequence.current) { busyRef.current = false; setBusy(false); } }
   };
   const waiting = data?.status === 'WAITING', ready = data?.status === 'MATCHED' && ['ACTIVE', 'INVITED'].includes(data.roundStatus);
-  return <section className={`open-table ${waiting ? 'is-waiting' : ''}`} aria-label="Open table">
+  return <section className={`open-table ${waiting ? 'is-waiting' : ''}`} aria-label={t('Veiled play')}>
     <div className="open-table-copy">
-      <span className="open-table-veil-tag"><EyeOff size={13} aria-hidden="true" /><span>Veiled play</span></span>
-      <h2>{waiting ? 'Waiting for a player' : ready ? 'Your round is ready' : 'Meet through play, not profiles'}</h2>
-      <p className="open-table-description">{waiting ? 'Keep this screen open to meet the next player. Inactive seats close automatically.' : ready ? 'Pick up the veiled round you started at the open table.' : 'Play a veiled one-on-one card round with someone new. Real names stay private unless you both choose to stay in touch.'}</p>
+      <span className="open-table-veil-tag"><EyeOff size={13} aria-hidden="true" /><span>{t('Veiled play')}</span></span>
+      <h2>{waiting ? t('Waiting for a player') : ready ? t('Your round is ready') : t('Meet through play, not profiles')}</h2>
+      <p className="open-table-description">{waiting ? t('Keep this screen open to meet the next player. Inactive seats close automatically.') : ready ? t('Pick up the veiled round you started at the open table.') : t('Play a veiled one-on-one card round with someone new. Real names stay private unless you both choose to stay in touch.')}</p>
       <div className="open-table-actions">
-        {ready ? <button type="button" className="duel-primary" onClick={() => onNavigate('arena', { section: 'duels', duelId: data.duelId })}>Open your round</button> : <button type="button" className={waiting ? 'duel-text-action' : 'duel-primary'} disabled={!data || busy} onClick={() => void act(waiting)}>{busy ? waiting ? 'Leaving…' : 'Taking a seat…' : waiting ? 'Leave table' : 'Play someone new'}</button>}
-        <span className="open-table-meta" role="status">{!data ? error ? 'Table unavailable' : 'Checking the table…' : waiting ? 'Matching you quietly…' : 'Free deck, no Aura at stake'}</span>
+        {ready ? <button type="button" className="duel-primary" onClick={() => onNavigate('arena', { section: 'duels', duelId: data.duelId })}>{t('Open your round')}</button> : <button type="button" className={waiting ? 'duel-text-action' : 'duel-primary'} disabled={!data || busy} onClick={() => void act(waiting)}>{busy ? waiting ? t('Leaving…') : t('Taking a seat…') : waiting ? t('Leave table') : t('Play someone new')}</button>}
+        <span className="open-table-meta" role="status">{!data ? error ? t('Table unavailable') : t('Checking the table…') : waiting ? t('Matching you quietly…') : t('Free deck, no Aura at stake')}</span>
       </div>
-      {error && <div className="duel-error" role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={() => void load()}>Check table</button></div>}
+      {error && <div className="duel-error" role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={() => void load()}>{t('Check table')}</button></div>}
     </div>
     <div className="open-table-art" aria-hidden="true"><CardArtwork cardId="WATCHER" size={78} /><CardArtwork cardId="ORBIT" size={90} /><CardArtwork cardId="GHOST" size={78} /></div>
   </section>;

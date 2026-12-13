@@ -32,6 +32,7 @@ import { prefetchCheckinState, prefetchWarmTabs } from './services/prefetchServi
 import Toast from './components/Toast';
 import { applyCircleSeen, markCircleSeen, readCircleSeen } from './lib/circleActivity';
 import { PageMetadata } from './shared/components/PageMetadata';
+import { useLanguage } from './i18n/LanguageContext';
 
 const isJoinLink = () => new URLSearchParams(window.location.search).get('join') === '1';
 const Arena = lazy(() => import('./features/arena/components/Arena').then(module => ({ default: module.Arena })));
@@ -59,6 +60,7 @@ const TestSessionBar = ({ user }) => {
 
 function MainApp({ showToast }) {
   const { user, isAuthenticated, bootstrapData, refreshBootstrap, refreshUser } = useAuth();
+  const { t } = useLanguage();
   const shouldReduceMotion = useReducedMotion();
   const joining = isJoinLink();
   const [hasEntered, setHasEntered] = useState(joining);
@@ -390,7 +392,7 @@ function MainApp({ showToast }) {
           onRefresh={loadData}
           onActivitySeen={markActivitySeen}
         />}
-        {friendKey && !openedFriend && <div className="friend-unavailable"><h1>This friend space is unavailable.</h1><p>It may have ended or your circle needs a refresh.</p><button onClick={() => void loadData()}>Refresh circle</button><button onClick={() => navigateTo('home')}>Back to your circle</button></div>}
+        {friendKey && !openedFriend && <div className="friend-unavailable"><h1>{t('This friend space is unavailable.')}</h1><p>{t('It may have ended or your circle needs a refresh.')}</p><button onClick={() => void loadData()}>{t('Refresh circle')}</button><button onClick={() => navigateTo('home')}>{t('Back to your circle')}</button></div>}
         {!friendKey && activeTab === 'home' && (
           <HomeView
             user={user}

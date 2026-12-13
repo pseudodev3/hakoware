@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Heart, Mail, Send, Sparkles } from 'lucide-react';
 import { ActionSheet } from '../../../shared/components/ActionSheet';
 import { sendCarePostcard } from '../../../services/friendshipService';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import './DuoCare.css';
 
 const POSTCARD_STYLES = [
@@ -19,6 +20,7 @@ const PROMPTS = [
 ];
 
 export const CarePostcardSheet = ({ friendshipId, partnerName, onClose, onSent }) => {
+  const { t } = useLanguage();
   const [style, setStyle] = useState('THINKING');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,16 +41,16 @@ export const CarePostcardSheet = ({ friendshipId, partnerName, onClose, onSent }
       onSent?.(result.item);
       onClose?.();
     } catch (err) {
-      setError(err.message || 'Could not send your postcard.');
+      setError(err.message || t('Could not send your postcard.'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <ActionSheet title={`Send a postcard to ${partnerName}`} onClose={() => { if (!busy) onClose?.(); }}>
+    <ActionSheet title={t('Send a postcard to {name}', { name: partnerName })} onClose={() => { if (!busy) onClose?.(); }}>
       <form className="postcard-composer" onSubmit={submit}>
-        <div className="postcard-style-row" role="group" aria-label="Postcard stamp">
+        <div className="postcard-style-row" role="group" aria-label={t('Postcard')}>
           {POSTCARD_STYLES.map((item) => (
             <button
               type="button"
@@ -58,39 +60,42 @@ export const CarePostcardSheet = ({ friendshipId, partnerName, onClose, onSent }
               onClick={() => setStyle(item.id)}
             >
               <Mail size={14} aria-hidden="true" />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </button>
           ))}
         </div>
 
         <div className={`postcard-preview tone-${selected.tone}`}>
           <div className="postcard-preview-top">
-            <span className="postcard-stamp"><Heart size={12} aria-hidden="true" /> {selected.stamp}</span>
-            <small>To {partnerName}</small>
+            <span className="postcard-stamp"><Heart size={12} aria-hidden="true" /> {t(selected.stamp)}</span>
+            <small>{t('To {name}', { name: partnerName })}</small>
           </div>
           <textarea
             rows={3}
             maxLength={320}
-            aria-label={`Write a postcard to ${partnerName}`}
-            placeholder={`Write something warm for ${partnerName}…`}
+            aria-label={t('Write something warm for {name}…', { name: partnerName })}
+            placeholder={t('Write something warm for {name}…', { name: partnerName })}
             value={text}
             onChange={(e) => setText(e.target.value)}
             required
           />
           <div className="postcard-preview-foot">
-            <span>Counts as a warm check-in if due</span>
+            <span>{t('Counts as a warm check-in if due')}</span>
             <small>{text.length}/320</small>
           </div>
         </div>
 
         <div className="postcard-prompts">
-          <span className="postcard-prompts-label"><Sparkles size={13} aria-hidden="true" /> Need a spark?</span>
+          <span className="postcard-prompts-label"><Sparkles size={13} aria-hidden="true" /> {t('Need a spark?')}</span>
           <div className="postcard-prompts-list">
-            {PROMPTS.map((prompt) => (
-              <button type="button" key={prompt} onClick={() => setText(prompt)}>
-                {prompt}
-              </button>
-            ))}
+            {PROMPTS.map((prompt) => {
+              const label = t(prompt);
+              return (
+                <button type="button" key={prompt} onClick={() => setText(label)}>
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -98,7 +103,7 @@ export const CarePostcardSheet = ({ friendshipId, partnerName, onClose, onSent }
 
         <button type="submit" className="btn btn-aura w-full" disabled={busy || !text.trim()}>
           <Send size={15} />
-          <span>{busy ? 'Sending postcard…' : `Send “${selected.label}” postcard`}</span>
+          <span>{busy ? t('Sending postcard…') : t('Send “{label}” postcard', { label: t(selected.label) })}</span>
         </button>
       </form>
     </ActionSheet>

@@ -146,8 +146,8 @@
 
 :root {
   --bg-primary: var(--bg-dark);
-  --font-display: 'Bricolage Grotesque', 'Public Sans', sans-serif;
-  --font-main: 'Public Sans', Arial, sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Public Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-main: 'Public Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif;
   --font-mono: var(--font-main);
   --radius-xs: 8px;
   --radius-sm: 12px;
@@ -230,6 +230,30 @@ h1, h2, h3 {
   font-weight: 550;
   letter-spacing: 0;
   text-transform: none;
+}
+
+html[lang='zh-CN'] body {
+  line-height: 1.62;
+}
+
+html[lang='zh-CN'] h1,
+html[lang='zh-CN'] h2,
+html[lang='zh-CN'] h3 {
+  letter-spacing: 0;
+}
+
+html[lang='zh-CN'] .lp-hero h1,
+html[lang='zh-CN'] .first-contract-card h1,
+html[lang='zh-CN'] .page-heading h1,
+html[lang='zh-CN'] .home-return-heading h1,
+html[lang='zh-CN'] .auth-header h1,
+html[lang='zh-CN'] .auth-invitation h2,
+html[lang='zh-CN'] .lp-section-intro h2,
+html[lang='zh-CN'] .lp-pressure-copy h2,
+html[lang='zh-CN'] .lp-final-section h2,
+html[lang='zh-CN'] .duo-identity h2 {
+  letter-spacing: 0;
+  line-height: 1.24;
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }

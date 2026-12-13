@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Pause, Play, Square, Trash2 } from 'lucide-react';
 import { fetchVoiceNoteAudio, markVoiceNoteListened, sendVoiceNote } from '../../../services/voiceNoteService';
 import { resolveApiMediaUrl } from '../../../lib/api';
+import { useLanguage } from '../../../i18n/LanguageContext';
 
 export const VoiceMessage = ({ voice }) => {
+  const { t } = useLanguage();
   const playerRef = useRef(null);
   const urlRef = useRef(null);
   const aliveRef = useRef(true);
@@ -26,20 +28,21 @@ export const VoiceMessage = ({ voice }) => {
         urlRef.current = URL.createObjectURL(blob);
         const player = new Audio(urlRef.current);
         player.onended = () => { if (aliveRef.current) setPlaying(false); };
-        player.onerror = () => { if (aliveRef.current) { setPlaying(false); setError('Couldn’t play this note. Try again.'); } };
+        player.onerror = () => { if (aliveRef.current) { setPlaying(false); setError(t('Couldn’t play this note. Try again.')); } };
         playerRef.current = player;
       }
       await playerRef.current.play();
       if (!aliveRef.current) { playerRef.current.pause(); return; }
       setPlaying(true);
       if (voice.isRecipient && !voice.listened) void markVoiceNoteListened(voice.id);
-    } catch { if (aliveRef.current) setError('Couldn’t play this note. Try again.'); }
+    } catch { if (aliveRef.current) setError(t('Couldn’t play this note. Try again.')); }
     finally { if (aliveRef.current) setLoading(false); }
   };
-  return <div className={`friend-voice-message ${playing ? 'is-playing' : ''}`}><button type="button" onClick={() => void toggle()} disabled={loading} aria-label={playing ? 'Pause voice message' : 'Play voice message'}>{playing ? <Pause size={17} /> : <Play size={17} />}</button><div className="friend-voice-body"><div className="friend-voice-wave" aria-hidden="true">{[36, 72, 54, 92, 48, 84, 62, 100, 52, 78, 40, 66].map((h, i) => <i key={i} style={{ '--bar-h': `${h}%`, '--bar-d': `${i * 75}ms` }} />)}</div><span><strong>{loading ? 'Loading voice…' : 'Voice note'}</strong><small>{Math.floor((voice.duration || 0) / 60)}:{String(Math.floor((voice.duration || 0) % 60)).padStart(2, '0')}</small></span></div>{error && <p role="status">{error}</p>}</div>;
+  return <div className={`friend-voice-message ${playing ? 'is-playing' : ''}`}><button type="button" onClick={() => void toggle()} disabled={loading} aria-label={playing ? 'Pause voice message' : 'Play voice message'}>{playing ? <Pause size={17} /> : <Play size={17} />}</button><div className="friend-voice-body"><div className="friend-voice-wave" aria-hidden="true">{[36, 72, 54, 92, 48, 84, 62, 100, 52, 78, 40, 66].map((h, i) => <i key={i} style={{ '--bar-h': `${h}%`, '--bar-d': `${i * 75}ms` }} />)}</div><span><strong>{loading ? t('Loading voice…') : t('Voice note')}</strong><small>{Math.floor((voice.duration || 0) / 60)}:{String(Math.floor((voice.duration || 0) % 60)).padStart(2, '0')}</small></span></div>{error && <p role="status">{error}</p>}</div>;
 };
 
 export const VoiceMessageComposer = ({ friendshipId, onSend, onCancel }) => {
+  const { t } = useLanguage();
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [preview, setPreview] = useState(null);
@@ -68,7 +71,7 @@ export const VoiceMessageComposer = ({ friendshipId, onSend, onCancel }) => {
   };
   const start = async () => {
     if (busy) return;
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setError('Voice recording isn’t supported here. You can send a text message.'); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setError(t('Voice recording isn’t supported here. You can send a text message.')); return; }
     setBusy(true); setError('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -82,13 +85,13 @@ export const VoiceMessageComposer = ({ friendshipId, onSend, onCancel }) => {
         stream.getTracks().forEach((track) => track.stop()); clearInterval(timerRef.current);
         if (!aliveRef.current) return;
         const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || 'audio/webm' });
-        if (!blob.size) { setError('No audio was captured. Try recording again.'); return; }
+        if (!blob.size) { setError(t('No audio was captured. Try recording again.')); return; }
         const value = { blob, url: URL.createObjectURL(blob), duration: Math.min(60, Math.max(1, Math.round((Date.now() - startedAt) / 1000))) };
         previewRef.current = value; setPreview(value); setRecording(false);
       };
       recorder.start(); setSeconds(0); setRecording(true);
       timerRef.current = setInterval(() => { const elapsed = Math.floor((Date.now() - startedAt) / 1000); setSeconds(Math.min(60, elapsed)); if (elapsed >= 60) stop(); }, 250);
-    } catch { if (aliveRef.current) setError('Allow microphone access to record a voice message.'); }
+    } catch { if (aliveRef.current) setError(t('Allow microphone access to record a voice message.')); }
     finally { if (aliveRef.current) setBusy(false); }
   };
   const discard = () => {
@@ -111,9 +114,9 @@ export const VoiceMessageComposer = ({ friendshipId, onSend, onCancel }) => {
     finally { if (aliveRef.current) setBusy(false); }
   };
   return <div className="friend-voice-composer">
-    <div className="friend-voice-record-row"><span>{recording ? `Recording · ${seconds}s / 60s` : preview ? 'Listen before sending' : 'Leave a voice message · up to 60s'}</span>{!preview && <button type="button" disabled={busy} onClick={recording ? stop : () => void start()} aria-label={recording ? 'Stop voice recording' : 'Start voice recording'}>{recording ? <Square size={18} /> : <Mic size={18} />}</button>}</div>
+    <div className="friend-voice-record-row"><span>{recording ? t('Recording · {seconds}s / 60s', { seconds }) : preview ? t('Listen before sending') : t('Leave a voice message · up to 60s')}</span>{!preview && <button type="button" disabled={busy} onClick={recording ? stop : () => void start()} aria-label={recording ? 'Stop voice recording' : 'Start voice recording'}>{recording ? <Square size={18} /> : <Mic size={18} />}</button>}</div>
     {preview && <audio controls src={preview.url} aria-label="Preview your voice recording" />}
     {error && <p role="status">{error}</p>}
-    <div className="friend-voice-composer-actions"><button type="button" onClick={onCancel} disabled={busy}>Cancel</button>{preview && <><button type="button" onClick={discard} disabled={busy} aria-label="Discard voice recording"><Trash2 size={17} /></button><button type="button" className="friend-send-voice" onClick={() => void send()} disabled={busy}>{busy ? 'Sending…' : 'Send voice'}</button></>}</div>
+    <div className="friend-voice-composer-actions"><button type="button" onClick={onCancel} disabled={busy}>{t('Cancel')}</button>{preview && <><button type="button" onClick={discard} disabled={busy} aria-label={t('Delete')}><Trash2 size={17} /></button><button type="button" className="friend-send-voice" onClick={() => void send()} disabled={busy}>{busy ? t('Sending…') : t('Send voice')}</button></>}</div>
   </div>;
 };

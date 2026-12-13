@@ -42,6 +42,7 @@
 .sidebar-user-copy strong { display:block; font-size:.875rem; font-weight:660; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sidebar-user-copy small { display:block; font-size:.75rem; color:var(--text-muted); margin-top:1px; overflow-wrap:anywhere; }
 .sidebar-utility-row { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.sidebar-utility-row .logout-btn { grid-column:1 / -1; }
 .utility-btn,.logout-btn { display:flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:0 8px; border-radius:11px; font-size:.75rem; font-weight:580; color:var(--text-muted); transition:color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .utility-btn:active,.logout-btn:active { transform:scale(.96); }
 

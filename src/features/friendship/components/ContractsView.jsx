@@ -7,6 +7,7 @@ import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { respondToInvitation } from '../../../services/friendshipService';
 import { getBankruptPartner, getContractSides } from '../contractState';
 import { circleRoster, filterCircleRoster } from '../../../lib/circleRoster';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import './ContractsView.css';
 import './DuoCare.css';
 
@@ -22,6 +23,7 @@ const FALLBACK_NAMES = {
 };
 
 export const ContractsView = ({ user, friendships, pendingReceived, pendingSent, pendingExternal = [], templates = [], onAction, onAddFriend, onRefresh, onNavigate, showToast, socialContracts = {}, socialStatus = 'ready', onOpenFriend, onAcceptedFriend }) => {
+  const { isZh, t } = useLanguage();
   const [respondingId, setRespondingId] = useState(null);
   const [query, setQuery] = useState(''), [filter, setFilter] = useState('all'), [now, setNow] = useState(Date.now);
   const userId = user.uid || user.id || user._id;
@@ -57,12 +59,12 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
 
   return (
     <div className="contracts-view">
-      <PageHeading title="Circle">
-        <Button variant="aura" icon={Plus} onClick={onAddFriend}>New Duo</Button>
+      <PageHeading title={t('Circle')}>
+        <Button variant="aura" icon={Plus} onClick={onAddFriend}>{t('New Duo')}</Button>
       </PageHeading>
       {pendingReceived.length > 0 && (
         <section className="contract-section priority-invites">
-          <div className="contract-section-title"><h2>Challenges</h2><span>{pendingReceived.length}</span></div>
+          <div className="contract-section-title"><h2>{t('Challenges')}</h2><span>{pendingReceived.length}</span></div>
           <div className="invite-list">
             {pendingReceived.map((friendship) => {
               const inviter = friendship.user1;
@@ -72,12 +74,12 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
                 <article className={`invite-card ${chaos ? 'chaos' : ''}`} key={id}>
                   <div className="invite-avatar">{chaos ? <Dice5 size={18} /> : inviter?.displayName?.[0]?.toUpperCase() || '?'}</div>
                   <div className="invite-copy">
-                    <strong>{inviter?.displayName || 'Someone'}</strong>
-                    <span>{inviter?.username ? `@${inviter.username} · ` : ''}{modeName(friendship.templateId)} · {friendship.user2Perspective?.limit || 7}-day rule</span>
+                    <strong>{inviter?.displayName || t('Someone')}</strong>
+                    <span>{inviter?.username ? `@${inviter.username} · ` : ''}{t(modeName(friendship.templateId))} · {friendship.user2Perspective?.limit || 7}d</span>
                   </div>
                   <div className="invite-actions">
-                    <button className="invite-action decline" disabled={respondingId === id} onClick={() => respond(friendship, 'DECLINE')} aria-label="Decline contract"><X size={17} /></button>
-                    <button className="invite-action accept" disabled={respondingId === id} onClick={() => respond(friendship, 'ACCEPT')} aria-label="Accept contract"><Check size={17} /></button>
+                    <button className="invite-action decline" disabled={respondingId === id} onClick={() => respond(friendship, 'DECLINE')} aria-label={t('Decline')}><X size={17} /></button>
+                    <button className="invite-action accept" disabled={respondingId === id} onClick={() => respond(friendship, 'ACCEPT')} aria-label={t('Accept')}><Check size={17} /></button>
                   </div>
                 </article>
               );
@@ -86,21 +88,21 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
         </section>
       )}
 
-      <div className="contracts-meta" aria-label="Contract summary">
-        <span><b>{friendships.length}</b> active</span>
-        {completeSeasons > 0 && <span><b>{completeSeasons}</b> report{completeSeasons === 1 ? '' : 's'} ready</span>}
-        {bankruptPartners > 0 && <span className="danger"><b>{bankruptPartners}</b> bankrupt partner{bankruptPartners === 1 ? '' : 's'}</span>}
-        {chaosContracts > 0 && <span><b>{chaosContracts}</b> Chaos</span>}
+      <div className="contracts-meta" aria-label={t('Circle')}>
+        <span><b>{friendships.length}</b> {t('Active')}</span>
+        {completeSeasons > 0 && <span><b>{completeSeasons}</b> {t('Recap')}</span>}
+        {bankruptPartners > 0 && <span className="danger"><b>{bankruptPartners}</b> {isZh ? '待恢复' : `bankrupt partner${bankruptPartners === 1 ? '' : 's'}`}</span>}
+        {chaosContracts > 0 && <span><b>{chaosContracts}</b> {t('Chaos')}</span>}
       </div>
 
-      <section className="your-table-card" aria-label="Seats at your table">
+      <section className="your-table-card" aria-label={t('Your table')}>
         <div className="your-table-head">
           <div>
-            <h2>Your table</h2>
-            <p>Small by design so every person counts. Keep the people you actually want to show up for.</p>
+            <h2>{t('Your table')}</h2>
+            <p>{t('Small by design so every person counts. Keep the people you actually want to show up for.')}</p>
           </div>
           <span className="your-table-count">
-            {friendships.length <= 8 ? `${friendships.length} of 8 seats` : `${friendships.length} at your table`}
+            {friendships.length <= 8 ? t('{count} of 8 seats', { count: friendships.length }) : t('{count} at your table', { count: friendships.length })}
           </span>
         </div>
         <div className="your-table-seats">
@@ -108,13 +110,13 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
             const seatFriend = friendships[index];
             if (seatFriend) {
               const { partner } = getContractSides(seatFriend, userId);
-              const firstName = (partner?.displayName || 'Friend').trim().split(/\s+/)[0];
+              const firstName = (partner?.displayName || t('Friend')).trim().split(/\s+/)[0];
               return (
                 <button
                   type="button"
                   key={seatFriend._id || seatFriend.id}
                   className="table-seat is-filled"
-                  aria-label={`Open your space with ${partner?.displayName || 'your friend'}`}
+                  aria-label={partner?.displayName || t('Your friend')}
                   onClick={() => onOpenFriend(seatFriend)}
                 >
                   <UserAvatar person={partner} size="sm" decorative />
@@ -127,11 +129,11 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
                 type="button"
                 key={`open-seat-${index}`}
                 className="table-seat is-open"
-                aria-label={`Invite someone to seat ${index + 1}`}
+                aria-label={t('Open seat')}
                 onClick={onAddFriend}
               >
                 <span className="table-seat-plus" aria-hidden="true"><Plus size={15} /></span>
-                <span>Open seat</span>
+                <span>{t('Open seat')}</span>
               </button>
             );
           })}
@@ -141,20 +143,20 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
 
       {waitingOnThem > 0 && (
         <section className="contract-section compact-section">
-          <div className="contract-section-title"><h2>Waiting</h2><span>{waitingOnThem}</span></div>
+          <div className="contract-section-title"><h2>{t('Waiting')}</h2><span>{waitingOnThem}</span></div>
           <div className="sent-list">
             {pendingSent.map((friendship) => (
               <div className="sent-row" key={friendship._id || friendship.id}>
                 <Clock3 size={15} strokeWidth={1.8} />
-                <div><span>{friendship.user2?.displayName || friendship.user2DisplayName}</span><small>{friendship.user2?.username ? `@${friendship.user2.username} · ` : ''}{modeName(friendship.templateId)}</small></div>
-                <b>Pending</b>
+                <div><span>{friendship.user2?.displayName || friendship.user2DisplayName}</span><small>{friendship.user2?.username ? `@${friendship.user2.username} · ` : ''}{t(modeName(friendship.templateId))}</small></div>
+                <b>{t('Pending')}</b>
               </div>
             ))}
             {pendingExternal.map((invite) => (
               <div className="sent-row" key={invite.id}>
                 <Mail size={15} strokeWidth={1.8} />
-                <div><span>{invite.recipientEmail}</span><small>{modeName(invite.templateId)}</small></div>
-                <b>Invite sent</b>
+                <div><span>{invite.recipientEmail}</span><small>{t(modeName(invite.templateId))}</small></div>
+                <b>{t('Invite sent')}</b>
               </div>
             ))}
           </div>
@@ -162,11 +164,11 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
       )}
 
       <section className="contract-section active-contract-section">
-        {friendships.length > 0 && <div className="circle-roster-tools"><div className="circle-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search your circle" placeholder="Name, @handle or Duo" value={query} onChange={event => setQuery(event.target.value)} />{query && <button type="button" aria-label="Clear circle search" onClick={() => setQuery('')}><X size={17} /></button>}</div><div className="circle-roster-filters" role="group" aria-label="Filter your circle">{[{ id:'all', label:'All', count:roster.length }, { id:'unread', label:'Unread', count:socialStatus === 'ready' ? roster.filter(row => row.unread).length : null }, { id:'due', label:'Check-in due', count:roster.filter(row => row.due).length }].map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}{item.count !== null && <span>{item.count}</span>}</button>)}</div></div>}
-        <div className="contract-section-title"><h2>{filter === 'unread' ? 'Unread' : filter === 'due' ? 'Check-in due' : 'Active'}</h2><span aria-live="polite">{updatesUnavailable ? socialStatus === 'loading' ? 'Loading updates…' : 'Updates unavailable' : visible.length}{!updatesUnavailable && query.trim() && ` of ${friendships.length}`}</span></div>
+        {friendships.length > 0 && <div className="circle-roster-tools"><div className="circle-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label={t('Name, @handle or Duo')} placeholder={t('Name, @handle or Duo')} value={query} onChange={event => setQuery(event.target.value)} />{query && <button type="button" aria-label={t('Clear')} onClick={() => setQuery('')}><X size={17} /></button>}</div><div className="circle-roster-filters" role="group" aria-label={t('Circle')}>{[{ id:'all', label:t('All'), count:roster.length }, { id:'unread', label:t('Unread'), count:socialStatus === 'ready' ? roster.filter(row => row.unread).length : null }, { id:'due', label:t('Check-in due'), count:roster.filter(row => row.due).length }].map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}{item.count !== null && <span>{item.count}</span>}</button>)}</div></div>}
+        <div className="contract-section-title"><h2>{filter === 'unread' ? t('Unread') : filter === 'due' ? t('Check-in due') : t('Active')}</h2><span aria-live="polite">{updatesUnavailable ? socialStatus === 'loading' ? t('Loading…') : t('Unavailable') : visible.length}{!updatesUnavailable && query.trim() && ` / ${friendships.length}`}</span></div>
         {friendships.length === 0 ? (
-          <div className="contracts-empty"><Swords size={28} strokeWidth={1.6} /><h2>It starts with one person.</h2><p>Invite a friend and pick a rhythm you can both keep.</p><Button variant="aura" icon={Plus} onClick={onAddFriend}>Invite your person</Button></div>
-        ) : updatesUnavailable ? <div className="circle-roster-empty" role="status"><p>{socialStatus === 'loading' ? 'Opening your circle’s updates…' : 'Your updates couldn’t load. Your friends are still in All.'}</p><button type="button" onClick={() => setFilter('all')}>Show all friends</button></div> : !visible.length ? <div className="circle-roster-empty" role="status"><h3>{query.trim() ? 'No matching Duos.' : filter === 'unread' ? 'You’re caught up.' : 'No check-ins due.'}</h3><p>{query.trim() ? 'Try a name, handle or your Duo’s name.' : filter === 'unread' ? 'New updates from your people will appear here.' : 'Your shared spaces are still ready to open.'}</p><button type="button" onClick={resetFilters}>Show all friends</button></div> : (
+          <div className="contracts-empty"><Swords size={28} strokeWidth={1.6} /><h2>{t('It starts with one person.')}</h2><p>{t('Invite a friend and pick a rhythm you can both keep.')}</p><Button variant="aura" icon={Plus} onClick={onAddFriend}>{t('Invite your person')}</Button></div>
+        ) : updatesUnavailable ? <div className="circle-roster-empty" role="status"><p>{socialStatus === 'loading' ? t('Loading…') : t('Unavailable')}</p><button type="button" onClick={() => setFilter('all')}>{t('Show all friends')}</button></div> : !visible.length ? <div className="circle-roster-empty" role="status"><h3>{query.trim() ? t('No matching Duos.') : filter === 'unread' ? t('You’re caught up.') : t('No check-ins due.')}</h3><p>{query.trim() ? t('Try a name, handle or your Duo’s name.') : filter === 'unread' ? t('New updates from your people will appear here.') : t('Your shared spaces are still ready to open.')}</p><button type="button" onClick={resetFilters}>{t('Show all friends')}</button></div> : (
           <div className="contracts-grid">
             {visible.map(({ friendship }) => (
               <FriendCard

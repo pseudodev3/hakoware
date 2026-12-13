@@ -18,6 +18,7 @@ import { OpenTable } from './OpenTable';
 import { GroupLobby } from './GroupLobby';
 import { GroupTableSpace } from './GroupTableSpace';
 import { PlayRewards, RoundReward } from './PlayRewards';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './Duels.css';
 import '../cards/CozyGames.css';
 
@@ -46,6 +47,7 @@ export const DuelSpace = props => props.focusDuelId?.startsWith('table_') ? <Gro
 
 const FriendDuelSpace = ({ focusDuelId, onNavigate }) => {
   const { user, refreshUser } = useAuth(), userId = String(user.uid || user.id || user._id);
+  const { t } = useLanguage();
   const [data, setData] = useState(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false), [selected, setSelected] = useState(null), [guess, setGuess] = useState(''), [target, setTarget] = useState('');
   const [synced, setSynced] = useState(false);
@@ -123,44 +125,44 @@ const FriendDuelSpace = ({ focusDuelId, onNavigate }) => {
   const open = room => onNavigate('arena', { section: 'duels', duelId: room.id });
   const back = () => onNavigate('arena', { section: 'duels' });
   const cards = Object.fromEntries((data?.cards || []).map(card => [card.id, card]));
-  const rulesSheet = rules && <ActionSheet title="How duels work" onClose={() => setRules(false)}>
+  const rulesSheet = rules && <ActionSheet title={t('How duels work')} onClose={() => setRules(false)}>
     <p className="duel-rules-intro">Two cards in hand. Play one, keep one hidden. A correct Flare guess wins; otherwise, the higher held rank wins when the deck runs out.</p>
     <div className="duel-rule-cards">{Object.values(cards).map(card => <article key={card.id}><CardArtwork cardId={card.id} size={42} /><div><strong>{card.rank} · {card.name}</strong><small>{card.copies} in the deck</small><p>{card.effect}</p></div></article>)}</div>
     <p className="duel-rules-note">Ghost blocks moves aimed at its owner until their next turn. Equal final ranks draw. A round takes at most eight turns; you can return later to play yours.</p>
     <p className="duel-rules-note">The twelve-card deck is free. Play two turns and finish for +5 Aura, with +5 more for a win and +2 for an Aura moment. Your first three qualifying rounds per day count across duels and group tables. Invitations and idle rounds expire after seven days.</p>
   </ActionSheet>;
-  const errorNotice = error && !leaving && <div className="duel-error" role="alert"><p>{error}</p><button type="button" disabled={busy || loading} onClick={() => void load({ quiet: Boolean(data) })}>Refresh duels</button></div>;
+  const errorNotice = error && !leaving && <div className="duel-error" role="alert"><p>{error}</p><button type="button" disabled={busy || loading} onClick={() => void load({ quiet: Boolean(data) })}>{t('Retry')}</button></div>;
   if (!focusDuelId) {
     const rooms = data?.rooms || [], partners = data?.partners || [];
     const live = rooms.filter(room => ['INVITED', 'ACTIVE'].includes(room.status)).sort((a, b) => Number(b.myTurn || !b.invitedByMe && b.status === 'INVITED') - Number(a.myTurn || !a.invitedByMe && a.status === 'INVITED'));
     const recent = rooms.filter(room => room.status === 'FINISHED').slice(0, 6);
     const available = partners.filter(partner => !['INVITED', 'ACTIVE'].includes(partner.status));
-    return <section ref={root} className="duel-lobby" aria-label="Card duels">
-      <div className="duel-lobby-intro"><p>One on one, or with the crew.</p><button className="duel-text-action" type="button" onClick={() => setRules(true)} disabled={!data}><BookOpen size={16} />How to play</button></div>
-      {errorNotice}{loading && !data && <p role="status" className="duel-loading">Finding your table…</p>}
-      {live.length > 0 && <section className="duel-lobby-section"><h2>At the table</h2>{live.map(room => <button type="button" className="duel-room-row" key={room.id} onClick={() => open(room)}><UserAvatar person={room.partner} size="sm" decorative /><span><strong>{room.partner.displayName}</strong><small>{stateCopy(room)}</small></span><span className={room.myTurn || room.status === 'INVITED' && !room.invitedByMe ? 'duel-row-ready' : ''}>{room.status === 'INVITED' ? room.invitedByMe ? 'View' : 'Review' : room.myTurn ? 'Play' : 'Open'}</span></button>)}</section>}
+    return <section ref={root} className="duel-lobby" aria-label={t('Card table')}>
+      <div className="duel-lobby-intro"><p>{t('One on one, or with the crew.')}</p><button className="duel-text-action" type="button" onClick={() => setRules(true)} disabled={!data}><BookOpen size={16} />{t('How to play')}</button></div>
+      {errorNotice}{loading && !data && <p role="status" className="duel-loading">{t('Finding your table…')}</p>}
+      {live.length > 0 && <section className="duel-lobby-section"><h2>{t('At the table')}</h2>{live.map(room => <button type="button" className="duel-room-row" key={room.id} onClick={() => open(room)}><UserAvatar person={room.partner} size="sm" decorative /><span><strong>{room.partner.displayName}</strong><small>{t(stateCopy(room))}</small></span><span className={room.myTurn || room.status === 'INVITED' && !room.invitedByMe ? 'duel-row-ready' : ''}>{room.status === 'INVITED' ? room.invitedByMe ? t('View') : t('Review') : room.myTurn ? t('Play') : t('Open')}</span></button>)}</section>}
       <OpenTable onNavigate={onNavigate} />
       <GroupLobby userId={userId} onNavigate={onNavigate} />
-      {!loading && data && <section className="duel-lobby-section"><h2>Friends</h2>{available.length ? available.map(room => <button type="button" className="duel-room-row" key={room.id} onClick={() => open(room)}><UserAvatar person={room.partner} size="sm" decorative /><span><strong>{room.partner.displayName}</strong><small>{room.score.you || room.score.partner ? `${room.score.you} wins · ${room.score.partner} losses` : 'Invite to a duel'}</small></span><Swords size={19} aria-hidden="true" /></button>) : <p className="duel-empty">{partners.length ? 'Your friends already have a place at the table.' : 'Your next opponent could be someone new.'}</p>}</section>}
-      {recent.length > 0 && <section className="duel-lobby-section"><h2>Recent rounds</h2>{recent.map(room => <button type="button" className="duel-room-row" key={room.id} onClick={() => open(room)}><Trophy size={21} aria-hidden="true" /><span><strong>{room.partner.displayName}</strong><small>{stateCopy(room)}</small></span><span>View result</span></button>)}</section>}
+      {!loading && data && <section className="duel-lobby-section"><h2>{t('Friends')}</h2>{available.length ? available.map(room => <button type="button" className="duel-room-row" key={room.id} onClick={() => open(room)}><UserAvatar person={room.partner} size="sm" decorative /><span><strong>{room.partner.displayName}</strong><small>{room.score.you || room.score.partner ? `${room.score.you} - ${room.score.partner}` : t('Invite to a duel')}</small></span><Swords size={19} aria-hidden="true" /></button>) : <p className="duel-empty">{partners.length ? t('Your friends already have a place at the table.') : t('Your next opponent could be someone new.')}</p>}</section>}
+      {recent.length > 0 && <section className="duel-lobby-section"><h2>{t('Recent rounds')}</h2>{recent.map(room => <button type="button" className="duel-room-row" key={room.id} onClick={() => open(room)}><Trophy size={21} aria-hidden="true" /><span><strong>{room.partner.displayName}</strong><small>{t(stateCopy(room))}</small></span><span>{t('View result')}</span></button>)}</section>}
       {data?.rewards && <PlayRewards data={data.rewards} />}
       <DeckWardrobe userId={userId} />
       {rulesSheet}
     </section>;
   }
-  if (!data) return <section ref={root} className="duel-space"><button type="button" className="duel-text-action" onClick={back}><ArrowLeft size={16} />All duels</button>{errorNotice}{loading && <p role="status" className="duel-loading">Opening your table…</p>}</section>;
+  if (!data) return <section ref={root} className="duel-space"><button type="button" className="duel-text-action" onClick={back}><ArrowLeft size={16} />{t('All duels')}</button>{errorNotice}{loading && <p role="status" className="duel-loading">{t('Opening your space…')}</p>}</section>;
   const partner = data.partner.displayName, cardId = selected === null ? null : data.hand[selected], card = cards[cardId];
   const completed = data.status === 'FINISHED', active = data.status === 'ACTIVE', invited = data.status === 'INVITED';
-  const headline = active ? data.myTurn ? 'Your turn. Play one.' : data.partner.atTable ? `${partner} is thinking.` : `Waiting for ${partner}.` : completed ? data.winner === 'YOU' ? 'You won.' : data.winner === 'PARTNER' ? `${partner} won.` : 'A draw.' : invited ? data.invitedByMe ? 'The invitation is out.' : 'A duel with your name on it.' : data.status === 'NONE' ? 'Settle it with cards.' : stateCopy(data) + '.';
+  const headline = active ? data.myTurn ? t('Your turn. Play one.') : data.partner.atTable ? `${partner}` : t('Waiting for {name}.', { name: partner }) : completed ? data.winner === 'YOU' ? t('You won.') : data.winner === 'PARTNER' ? `${partner} ${t('They won')}` : t('A draw.') : invited ? data.invitedByMe ? t('The invitation is out.') : t('A duel with your name on it.') : data.status === 'NONE' ? t('Settle it with cards.') : t(stateCopy(data));
   const blocked = data.protected.partner && ['SIGNAL_FLARE', 'WATCHER', 'ORBIT'].includes(cardId) || data.protected.partner && cardId === 'PURIFY' && target === 'OPPONENT';
   const choiceReady = card && (cardId !== 'SIGNAL_FLARE' || guess) && (cardId !== 'PURIFY' || target);
   const conversation = () => data.casual ? data.connectionStatus === 'CONNECTED' ? onNavigate('contracts', { section: 'connections', connectionId: data.connectionId }) : back() : onNavigate('friend', { contractKey: data.contractKey });
   return <section ref={root} className="duel-space" aria-label={`Duel with ${partner}`}>
-    <div className="duel-toolbar"><button type="button" className="duel-text-action" onClick={back}><ArrowLeft size={16} />All duels</button><button type="button" className="duel-text-action" onClick={() => setRules(true)}><BookOpen size={16} />Rules</button>{data.casual && <PersonActions person={data.partner} connectionId={data.connectionId} onBlocked={back} />}</div>
-    <div className="duel-opponents"><UserAvatar person={data.partner} size="sm" decorative /><div><div className="duel-opponents-heading"><strong>You &amp; {partner}</strong>{data.partner.masked && <span className="duel-veiled-chip"><EyeOff size={11} aria-hidden="true" /><span>Veiled</span></span>}</div><small className={`seat-presence ${data.partner.atTable ? 'is-present' : ''}`}>{data.partner.atTable ? 'At the table' : 'Away, can rejoin anytime'}</small><span className="duel-score-line">{data.score.you}–{data.score.partner} <small>{data.score.draws} draws</small></span></div>{active && <span className="duel-round-meta">Turn {data.turn}<small>{data.remaining} in the deck</small></span>}</div>
+    <div className="duel-toolbar"><button type="button" className="duel-text-action" onClick={back}><ArrowLeft size={16} />{t('All duels')}</button><button type="button" className="duel-text-action" onClick={() => setRules(true)}><BookOpen size={16} />{t('Rules')}</button>{data.casual && <PersonActions person={data.partner} connectionId={data.connectionId} onBlocked={back} />}</div>
+    <div className="duel-opponents"><UserAvatar person={data.partner} size="sm" decorative /><div><div className="duel-opponents-heading"><strong>{t('You & {name}', { name: partner })}</strong>{data.partner.masked && <span className="duel-veiled-chip"><EyeOff size={11} aria-hidden="true" /><span>{t('Veiled play')}</span></span>}</div><small className={`seat-presence ${data.partner.atTable ? 'is-present' : ''}`}>{data.partner.atTable ? t('At the table') : t('Away, can rejoin anytime')}</small><span className="duel-score-line">{data.score.you}–{data.score.partner} <small>{data.score.draws}</small></span></div>{active && <span className="duel-round-meta">#{data.turn}<small>{data.remaining}</small></span>}</div>
     <TableConnection {...connection} synced={synced} onRefresh={() => void load({ quiet: true })} />
     <h1 className="duel-title" ref={title} tabIndex={-1}>{headline}</h1>
-    <p className="duel-state-copy" role="status" aria-live="polite">{active ? data.myTurn ? 'Keep the other card hidden.' : 'Your card stays hidden. Come back for your next move.' : completed ? duelResultCopy(data, cards) : invited ? data.invitedByMe ? `Waiting for ${partner} to accept.` : 'A free deck, a few clever moves, and room for a rematch.' : data.status === 'NONE' ? `Invite ${partner} to one short round.` : 'No cards or Aura were spent. Invite them when you feel like another round.'}</p>
+    <p className="duel-state-copy" role="status" aria-live="polite">{active ? data.myTurn ? t('Keep the other card hidden.') : t('Your card stays hidden. Come back for your next move.') : completed ? duelResultCopy(data, cards) : invited ? data.invitedByMe ? t('Waiting for {name}.', { name: partner }) : t('Meet through play, not profiles') : data.status === 'NONE' ? t('Settle it with cards.') : t('Free deck, no Aura at stake')}</p>
     {errorNotice}
     {active && <>
       {data.moves.length > 0 && <div className={`duel-last-move ${data.moves.at(-1).blocked ? 'is-blocked' : ''}`} key={`${data.matchId}:${data.moves.at(-1).turn}`}><CardArtwork cardId={data.moves.at(-1).cardId} size={36} /><div><p>{moveCopy(data.moves.at(-1), cards, partner)}</p><AuraMoment moment={data.auraMoments?.find(moment => moment.turn === data.moves.at(-1).turn)} /></div></div>}

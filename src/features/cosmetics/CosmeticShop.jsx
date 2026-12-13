@@ -10,6 +10,7 @@ import { CardArtwork } from '../cards/CardArtwork';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { Button } from '../../shared/components/Button';
 import { ViewTabs } from '../../shared/components/ViewTabs';
+import { useLanguage } from '../../i18n/LanguageContext';
 import '../../shared/components/ProfileDecoration.css';
 import './CosmeticShop.css';
 
@@ -21,6 +22,7 @@ const PackArt = ({ pack }) => <div className={`shop-pack-art ${pack.bundle ? 'is
 
 export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearReturn }) => {
   const { user, refreshUser } = useAuth();
+  const { isZh, t } = useLanguage();
   const userId = String(user?.uid || user?.id || user?._id || '');
   const uid = useId().replaceAll(':', '');
   const [shop, setShop] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState('');
@@ -108,53 +110,53 @@ export const CosmeticShop = ({ onChanged, onBusyChange, returnOrderId, onClearRe
       if (actor === owner.current) { busyRef.current = false; if (alive.current) setBusy(null); }
     }
   };
-  const saveButton = pack => <button type="button" className={`shop-save ${pack.saved ? 'is-saved' : ''}`} aria-pressed={Boolean(pack.saved)} aria-label={`${pack.saved ? 'Remove' : 'Save'} ${pack.name}`} disabled={!shop || locked} onClick={() => void wish(pack)}><Bookmark size={17} fill={pack.saved ? 'currentColor' : 'none'} /><span>{busy?.kind === 'save' && busy.id === pack.id ? 'Saving…' : pack.saved ? 'Saved' : 'Wishlist'}</span></button>;
-  return <section ref={root} className="cosmetic-shop" aria-label="Style shop" aria-busy={locked}>
+  const saveButton = pack => <button type="button" className={`shop-save ${pack.saved ? 'is-saved' : ''}`} aria-pressed={Boolean(pack.saved)} aria-label={pack.name} disabled={!shop || locked} onClick={() => void wish(pack)}><Bookmark size={17} fill={pack.saved ? 'currentColor' : 'none'} /><span>{busy?.kind === 'save' && busy.id === pack.id ? t('Saving…') : pack.saved ? t('Saved') : t('Wishlist')}</span></button>;
+  return <section ref={root} className="cosmetic-shop" aria-label={t('Style shop')} aria-busy={locked}>
     {!selected ? <>
-      <div className="shop-hero"><div className="shop-hero-copy"><h2>Unlock with Aura.</h2><p>Matching cards, backs, frames and profile backdrops, earned purely by showing up and playing.</p><span className="shop-launch-note"><Zap size={14} aria-hidden="true" />Your balance: {Number(user?.auraBalance || 0)} Aura · Zero real-money paywalls</span></div><div className="shop-hero-art" aria-hidden="true"><CardArtwork cardId="OATH" finishId="porcelain" size={90} /><CardArtwork cardId="ORBIT" finishId="nocturne" size={112} /><CardArtwork cardId="EMBER" finishId="prism" size={90} /></div></div>
-      <ViewTabs id={`shop-${uid}`} label="Shop collections" className="shop-tabs" value={filter} onChange={value => { if (!busyRef.current && !commerceRef.current) setFilter(value); }} items={[{ value: 'all', label: 'Collections' }, { value: 'saved', label: 'Saved', count: savedCount }, { value: 'owned', label: 'Owned', count: ownedCount }]} />
+      <div className="shop-hero"><div className="shop-hero-copy"><h2>{t('Unlock with Aura.')}</h2><p>{t('Matching cards, backs, frames and profile backdrops, earned purely by showing up and playing.')}</p><span className="shop-launch-note"><Zap size={14} aria-hidden="true" />{isZh ? `当前余额：${Number(user?.auraBalance || 0)} 光环值 · 零付费墙` : `Your balance: ${Number(user?.auraBalance || 0)} Aura · Zero real-money paywalls`}</span></div><div className="shop-hero-art" aria-hidden="true"><CardArtwork cardId="OATH" finishId="porcelain" size={90} /><CardArtwork cardId="ORBIT" finishId="nocturne" size={112} /><CardArtwork cardId="EMBER" finishId="prism" size={90} /></div></div>
+      <ViewTabs id={`shop-${uid}`} label={t('Collections')} className="shop-tabs" value={filter} onChange={value => { if (!busyRef.current && !commerceRef.current) setFilter(value); }} items={[{ value: 'all', label: t('Collections') }, { value: 'saved', label: t('Saved'), count: savedCount }, { value: 'owned', label: t('Owned'), count: ownedCount }]} />
       <div role="tabpanel" id={`shop-${uid}-panel-${filter}`} aria-labelledby={`shop-${uid}-tab-${filter}`}>
         {visible.length ? <div className="shop-grid">{visible.map(pack => {
           const cost = auraCostFor(pack);
           return <article key={pack.id} className="shop-pack" style={{ '--shop-accent': pack.accent }}>
-            <button type="button" className="shop-pack-preview" data-open-pack={pack.id} aria-label={`Preview ${pack.name}`} onClick={() => open(pack)}><PackArt pack={pack} /></button>
-            <div className="shop-pack-caption"><span>{pack.bundle ? 'THE FULL COLLECTION' : `EDITION ${pack.number}`}</span>{pack.owned && <small><Check size={12} />Owned</small>}</div><h3>{pack.name}</h3><p>{pack.headline}</p><small className="shop-pack-includes">{pack.bundle ? '3 finishes · 3 card backs · 3 frames · 3 backdrops' : 'Deck finish · Card back · Frame · Backdrop'}</small>{!pack.owned && <p className="shop-pack-price"><Zap size={15} aria-hidden="true" /> {cost} Aura <small>permanent unlock</small></p>}
-            <div className="shop-pack-actions"><button type="button" onClick={() => open(pack)}>{pack.owned ? 'Wear this edition' : `Preview & unlock`}</button>{!pack.owned && saveButton(pack)}</div>
+            <button type="button" className="shop-pack-preview" data-open-pack={pack.id} aria-label={pack.name} onClick={() => open(pack)}><PackArt pack={pack} /></button>
+            <div className="shop-pack-caption"><span>{pack.bundle ? t('THE FULL COLLECTION') : `EDITION ${pack.number}`}</span>{pack.owned && <small><Check size={12} />{t('Owned')}</small>}</div><h3>{pack.name}</h3><p>{pack.headline}</p><small className="shop-pack-includes">{pack.bundle ? '3 finishes · 3 card backs · 3 frames · 3 backdrops' : 'Deck finish · Card back · Frame · Backdrop'}</small>{!pack.owned && <p className="shop-pack-price"><Zap size={15} aria-hidden="true" /> {cost} {t('Aura')} <small>{t('permanent unlock')}</small></p>}
+            <div className="shop-pack-actions"><button type="button" onClick={() => open(pack)}>{pack.owned ? t('Wear this edition') : t('Preview & unlock')}</button>{!pack.owned && saveButton(pack)}</div>
           </article>;
-        })}</div> : <div className="shop-empty"><Bookmark size={26} /><h3>{filter === 'owned' ? 'Your collection starts here.' : 'Keep your favourites here.'}</h3><p>{filter === 'owned' ? 'Unlock any theme using normal Aura earned from check-ins, daily coasters, and games.' : 'Bookmark a theme to track your next Aura goal.'}</p><button type="button" onClick={() => setFilter('all')}>Browse collections</button></div>}
+        })}</div> : <div className="shop-empty"><Bookmark size={26} /><h3>{filter === 'owned' ? t('Your collection starts here.') : t('Keep your favourites here.')}</h3><p>{filter === 'owned' ? t('Unlock any theme using normal Aura earned from check-ins, daily coasters, and games.') : t('Bookmark a theme to track your next Aura goal.')}</p><button type="button" onClick={() => setFilter('all')}>{t('Browse collections')}</button></div>}
       </div>
-      <p className="shop-footnote">Every theme is permanently unlockable with regular Aura. Earn Aura from hangouts, check-ins, Daily Coaster flips, mini-games, and card duels.</p>
+      <p className="shop-footnote">{t('Every theme is permanently unlockable with regular Aura. Earn Aura from hangouts, check-ins, Daily Coaster flips, mini-games, and card duels.')}</p>
     </> : <>
-      <button className="shop-back" type="button" disabled={locked} onClick={() => setSelectedId(null)}><ArrowLeft size={17} />All collections</button>
-      <div className="shop-detail-heading"><p className="eyebrow">{selected.bundle ? 'THE COMPLETE SET' : `EDITION ${selected.number}`}</p><h2 ref={detailHeading} tabIndex={-1}>{selected.name}</h2><p>{selected.description}</p></div>
-      {selected.bundle && <div className="shop-edition-switch" role="group" aria-label="Preview an edition">{collectionFor(selected).map(pack => <button type="button" key={pack.id} aria-pressed={edition.id === pack.id} onClick={() => setEditionId(pack.id)}>{pack.name}</button>)}</div>}
-      <div className="shop-detail-grid"><div className={`shop-card-stage edition-${edition.id}`}><div className="shop-card-pair"><PlayingCardBack backId={edition.id} size={126} decorative /><CardArtwork cardId={previewCard} finishId={edition.finishId} size={176} /></div><span>{edition.name} FRONT &amp; BACK</span></div><div className="shop-detail-copy">
+      <button className="shop-back" type="button" disabled={locked} onClick={() => setSelectedId(null)}><ArrowLeft size={17} />{t('All collections')}</button>
+      <div className="shop-detail-heading"><p className="eyebrow">{selected.bundle ? t('THE COMPLETE SET') : `EDITION ${selected.number}`}</p><h2 ref={detailHeading} tabIndex={-1}>{selected.name}</h2><p>{selected.description}</p></div>
+      {selected.bundle && <div className="shop-edition-switch" role="group" aria-label={t('Collections')}>{collectionFor(selected).map(pack => <button type="button" key={pack.id} aria-pressed={edition.id === pack.id} onClick={() => setEditionId(pack.id)}>{pack.name}</button>)}</div>}
+      <div className="shop-detail-grid"><div className={`shop-card-stage edition-${edition.id}`}><div className="shop-card-pair"><PlayingCardBack backId={edition.id} size={126} decorative /><CardArtwork cardId={previewCard} finishId={edition.finishId} size={176} /></div><span>{edition.name}</span></div><div className="shop-detail-copy">
         <div className="shop-aura-unlock-box">
           <div className="shop-aura-unlock-meta">
-            <span>{selected.owned ? 'Unlocked permanently' : `Unlock with normal Aura`}</span>
-            <strong><Zap size={15} aria-hidden="true" /> {selected.owned ? 'Owned' : `${auraCostFor(selected)} Aura`}</strong>
+            <span>{selected.owned ? t('Unlocked permanently') : t('Unlock with normal Aura')}</span>
+            <strong><Zap size={15} aria-hidden="true" /> {selected.owned ? t('Owned') : `${auraCostFor(selected)} ${t('Aura')}`}</strong>
           </div>
-          {!selected.owned && <small>Your balance: {Number(user?.auraBalance || 0)} Aura{Number(user?.auraBalance || 0) < auraCostFor(selected) ? ` · Need ${auraCostFor(selected) - Number(user?.auraBalance || 0)} more` : ' · Ready to unlock'}</small>}
+          {!selected.owned && <small>{isZh ? `当前余额：${Number(user?.auraBalance || 0)} 光环值${Number(user?.auraBalance || 0) < auraCostFor(selected) ? ` · 还差 ${auraCostFor(selected) - Number(user?.auraBalance || 0)}` : ' · 可直接解锁'}` : `Your balance: ${Number(user?.auraBalance || 0)} Aura${Number(user?.auraBalance || 0) < auraCostFor(selected) ? ` · Need ${auraCostFor(selected) - Number(user?.auraBalance || 0)} more` : ' · Ready to unlock'}`}</small>}
           <div className="shop-detail-actions">
             {selected.owned ? (
-              <Button variant="aura" disabled={locked} loading={busy?.kind === 'apply'} onClick={() => void apply()}>Wear {edition.name}</Button>
+              <Button variant="aura" disabled={locked} loading={busy?.kind === 'apply'} onClick={() => void apply()}>{t('Wear {name}', { name: edition.name })}</Button>
             ) : (
               <>
                 <Button variant="aura" icon={Zap} disabled={locked || Number(user?.auraBalance || 0) < auraCostFor(selected)} loading={busy?.kind === 'unlock'} onClick={() => void unlockWithAura(selected)}>
-                  Unlock for {auraCostFor(selected)} Aura
+                  {t('Unlock for {cost} Aura', { cost: auraCostFor(selected) })}
                 </Button>
                 {saveButton(selected)}
               </>
             )}
           </div>
         </div>
-        <fieldset className="shop-card-picker"><legend>Try it on a card</legend><div>{CARDS.map(([id,name]) => <button type="button" key={id} aria-label={`Preview ${name}`} aria-pressed={previewCard === id} disabled={locked} onClick={() => setPreviewCard(id)}><CardArtwork cardId={id} finishId={edition.finishId} size={40} /><span>{name}</span></button>)}</div></fieldset>
-        <div className="shop-profile-preview" data-profile-decoration={edition.decorationId}><UserAvatar person={{ ...user, avatarFrame: edition.frameId }} size="lg" decorative /><span><strong>{user.displayName}</strong><small>{user.username ? '@' + user.username : 'Your profile'}<br />{edition.name} frame + backdrop</small></span></div>
-        <div className="shop-included"><h3>In the collection</h3><p><Layers size={16} />{selected.bundle ? 'All three finishes for your whole collection' : 'A finish for every card in your collection'}</p><p><Layers size={16} />{selected.bundle ? 'Three matching card backs, visible across the table' : 'A matching card back, visible across the table'}</p><p><Sparkles size={16} />{selected.bundle ? 'Gilt, Prismatic and Ceramic avatar frames' : 'A signature avatar frame'}</p><p><Palette size={16} />{selected.bundle ? 'All three profile backdrops' : 'A matching profile backdrop'}</p><p><Check size={16} />Permanent unlock with Aura</p></div>
+        <fieldset className="shop-card-picker"><legend>{t('Try it on a card')}</legend><div>{CARDS.map(([id,name]) => <button type="button" key={id} aria-label={name} aria-pressed={previewCard === id} disabled={locked} onClick={() => setPreviewCard(id)}><CardArtwork cardId={id} finishId={edition.finishId} size={40} /><span>{name}</span></button>)}</div></fieldset>
+        <div className="shop-profile-preview" data-profile-decoration={edition.decorationId}><UserAvatar person={{ ...user, avatarFrame: edition.frameId }} size="lg" decorative /><span><strong>{user.displayName}</strong><small>{user.username ? '@' + user.username : t('Your profile')}<br />{edition.name}</small></span></div>
+        <div className="shop-included"><h3>{t('In the collection')}</h3><p><Layers size={16} />{selected.bundle ? 'All three finishes for your whole collection' : 'A finish for every card in your collection'}</p><p><Layers size={16} />{selected.bundle ? 'Three matching card backs, visible across the table' : 'A matching card back, visible across the table'}</p><p><Sparkles size={16} />{selected.bundle ? 'Gilt, Prismatic and Ceramic avatar frames' : 'A signature avatar frame'}</p><p><Palette size={16} />{selected.bundle ? 'All three profile backdrops' : 'A matching profile backdrop'}</p><p><Check size={16} />{t('Permanent unlock with Aura')}</p></div>
       </div></div>
     </>}
-    {loading && <p className="shop-status" role="status">Opening your saved collections…</p>}
+    {loading && <p className="shop-status" role="status">{t('Loading…')}</p>}
     {notice && <p className="shop-status" role="status">{notice}</p>}
-    {error && <p className="shop-error" role="alert">{error}<button type="button" disabled={Boolean(busy)} onClick={() => void load()}>Refresh shop</button></p>}
+    {error && <p className="shop-error" role="alert">{error}<button type="button" disabled={Boolean(busy)} onClick={() => void load()}>{t('Refresh shop')}</button></p>}
   </section>;
 };

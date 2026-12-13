@@ -8,6 +8,8 @@ const Notification = require('../models/Notification');
 const DuelRoom = require('../models/DuelRoom');
 const GroupTable = require('../models/GroupTable');
 const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quietIdentity');
+const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
+const connRoomKey = (key) => `conn:${String(key || '')}`;
 const FIELDS = 'displayName username usernameNormalized avatar avatarFrame isTestAccount testOwnerId';
 const id = value => String(value?._id || value || '');
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -140,7 +142,9 @@ const mutate = async (userId, key, action, body) => {
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(body?.clientId || '') || !Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Refresh this connection before trying again.');
   const text = action === 'MESSAGE' && typeof body.text === 'string' ? body.text.trim() : '';
   if (action === 'MESSAGE' && (!text || text.length > 1000)) fail(400, 'Write a message of 1–1,000 characters.');
-  const signature = digest(JSON.stringify([action, body.revision, text]));
+  const replyToId = action === 'MESSAGE' && body.replyToId ? String(body.replyToId).trim() : null;
+  if (replyToId && !mongoose.isValidObjectId(replyToId)) fail(400, 'Invalid reply target.');
+  const signature = digest(JSON.stringify(replyToId ? [action, body.revision, text, replyToId] : [action, body.revision, text]));
   await flush(initial);
   const connection = await read(key);
   const prior = connection.receipts.find(value => value.userId === userId && value.key === body.clientId);
@@ -167,8 +171,18 @@ const mutate = async (userId, key, action, body) => {
   else if (action === 'UNBLOCK') { blockedBy = blockedBy.filter(value => value !== userId); status = 'NONE'; }
   else if (action === 'MESSAGE') {
     if (status !== 'CONNECTED' || blockedBy.length) fail(403, 'Chat opens after you both accept a connection.');
+    let replyTo = null;
+    if (replyToId) {
+      const target = await Message.findOne({ _id: replyToId, connectionId: key }).select('_id senderId text').lean();
+      if (!target) fail(404, 'That message is no longer available to reply to.');
+      replyTo = {
+        id: id(target),
+        senderId: String(target.senderId),
+        text: String(target.text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+      };
+    }
     sequence += 1;
-    outbox.push({ key: `message:${sequence}`, kind: 'message', data: { _id: digest(`message:${key}:${userId}:${body.clientId}`).slice(0, 24), connectionId: key, senderId: userId, sequence, text, createdAt: stamp } });
+    outbox.push({ key: `message:${sequence}`, kind: 'message', data: { _id: digest(`message:${key}:${userId}:${body.clientId}`).slice(0, 24), connectionId: key, senderId: userId, sequence, text, ...(replyTo ? { replyTo } : {}), createdAt: stamp } });
   } else fail(400, 'Choose a valid connection action.');
   if (['REQUEST', 'ACCEPT', 'MESSAGE'].includes(action)) {
     const maskLabel = maskFor(actor).displayName;
@@ -198,6 +212,7 @@ const mutate = async (userId, key, action, body) => {
     fail(409, 'This connection changed. Refresh and try again.');
   }
   const committed = await read(key); await flush(committed);
+  if (action === 'MESSAGE') clearRoomTyping(connRoomKey(key), userId);
   return { success: true, connection: view(committed, other, userId, friendAlready) };
 };
 const requestConnection = async (userId, username, body) => {
@@ -219,7 +234,31 @@ const getChat = async (userId, key, before) => {
   const messages = await Message.find({ connectionId: key, ...(before ? { sequence: { $lt: Number(before) } } : {}) }).sort({ sequence: -1 }).limit(31).lean();
   // Recheck consent after I/O. A concurrent block prevents the response too.
   await visibleRelation(userId, key);
-  return { connection: view(connection, other, userId, true), messages: messages.slice(0, 30).reverse().map(value => ({ id: id(value), sequence: value.sequence, fromMe: value.senderId === userId, text: value.text, createdAt: value.createdAt })), next: messages.length > 30 ? messages[29].sequence : null };
+  return {
+    connection: view(connection, other, userId, true),
+    messages: messages.slice(0, 30).reverse().map(value => ({
+      id: id(value),
+      sequence: value.sequence,
+      fromMe: value.senderId === userId,
+      text: value.text,
+      replyTo: value.replyTo?.id ? {
+        id: String(value.replyTo.id),
+        fromMe: value.replyTo.senderId === userId,
+        actorName: value.replyTo.senderId === userId ? 'You' : (other.displayName || 'Connected'),
+        text: String(value.replyTo.text || '')
+      } : null,
+      createdAt: value.createdAt
+    })),
+    next: messages.length > 30 ? messages[29].sequence : null,
+    presence: getRoomPresence(connRoomKey(key), id(other))
+  };
+};
+const updateChatPresence = async (userId, key, body = {}) => {
+  const { connection, other } = await visibleRelation(userId, key);
+  if (connection.status !== 'CONNECTED') fail(403, 'Chat opens after you both accept a connection.');
+  const roomKey = connRoomKey(key);
+  setRoomTyping(roomKey, userId, Boolean(body?.typing));
+  return { presence: getRoomPresence(roomKey, id(other)) };
 };
 const seen = async (userId, key, revision) => {
   const { connection } = await visibleRelation(userId, key);
@@ -268,4 +307,4 @@ const listBlocked = async userId => {
     return view(value, other || { displayName: 'Unavailable account' }, userId, other ? known.has(id(other)) : true);
   }) };
 };
-module.exports = { ensure, getPerson, getConnection, getTablePeer, prepareDuel, listConnections, listBlocked, mutate, requestConnection, requestByConnection, requestTablePeer, getChat, seen, blockPerson, blockTablePeer, reportPerson, reportByConnection, reportTablePeer, visibleRelation, blocked, pairId, publicPerson, sameScope };
+module.exports = { ensure, getPerson, getConnection, getTablePeer, prepareDuel, listConnections, listBlocked, mutate, requestConnection, requestByConnection, requestTablePeer, getChat, updateChatPresence, seen, blockPerson, blockTablePeer, reportPerson, reportByConnection, reportTablePeer, visibleRelation, blocked, pairId, publicPerson, sameScope };

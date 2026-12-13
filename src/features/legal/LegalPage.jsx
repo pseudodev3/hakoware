@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, Mail, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './LegalPage.css';
 
 const EFFECTIVE_DATE = 'October 13, 2026';
@@ -161,19 +162,20 @@ const pages = {
 };
 
 export const LegalPage = ({ type = 'privacy' }) => {
+  const { t } = useLanguage();
   const page = pages[type] || pages.privacy;
 
   return (
     <main className="legal-page">
       <div className="legal-shell">
         <header className="legal-header">
-          <Link className="legal-back" to="/"><ArrowLeft size={16} /> Back to Hakoware</Link>
+          <Link className="legal-back" to="/"><ArrowLeft size={16} /> {t('Back to Hakoware')}</Link>
           <img src="/hakoware-mark-v2.png" alt="Hakoware" />
         </header>
 
         <section className="legal-hero">
           <div className="legal-eyebrow"><ShieldCheck size={14} /> {page.eyebrow}</div>
-          <h1>{page.title}</h1>
+          <h1>{t(page.title)}</h1>
           <p>{page.intro}</p>
           <span>Effective {EFFECTIVE_DATE}</span>
         </section>
