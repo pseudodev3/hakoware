@@ -1,0 +1,94 @@
+.msg-alert-banner {
+  position: fixed;
+  top: max(6px, calc(env(safe-area-inset-top) + 6px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9500;
+  width: min(410px, calc(100% - 20px));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 6px 7px 10px;
+  border-radius: 18px;
+  border: 1px solid var(--border-active);
+  background: color-mix(in srgb, var(--surface-card) 96%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: var(--shadow-lg);
+  animation: msg-alert-drop 200ms var(--ease-out) both;
+}
+@keyframes msg-alert-drop {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(.98); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.msg-alert-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  text-align: left;
+  border-radius: 12px;
+  transition: background-color 140ms var(--ease-out);
+}
+.msg-alert-open:active { opacity: .85; }
+.msg-alert-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.msg-alert-copy {
+  flex: 1;
+  min-width: 0;
+}
+.msg-alert-copy strong {
+  display: block;
+  font-size: .8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-alert-copy span {
+  display: block;
+  margin-top: 2px;
+  font-size: .8125rem;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-alert-cta {
+  flex: 0 0 auto;
+  font-size: .75rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  padding-inline: 4px;
+}
+.msg-alert-close {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--text-muted);
+  transition: color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .msg-alert-open:hover { background: var(--surface-soft); }
+  .msg-alert-close:hover { background: var(--surface-soft-strong); color: var(--text-primary); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg-alert-banner { animation: none; }
+}

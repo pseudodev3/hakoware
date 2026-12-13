@@ -57,7 +57,6 @@ const CONVERSATION_SPARKS = [
   'How are you actually doing, not the quick version?'
 ];
 const readDraft = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
-const readRetry = (key) => { try { const value = JSON.parse(localStorage.getItem(key)); return /^[a-zA-Z0-9_-]{16,80}$/.test(value?.clientId || '') && typeof value.text === 'string' ? value : null; } catch { return null; } };
 
 export const FriendSpace = ({ friendship, currentUserId, socialState, focusEventId, initialContract = false, onBack, onAction, onRefresh, onActivitySeen }) => {
   const { user: authUser } = useAuth();
@@ -92,9 +91,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [unavailable, setUnavailable] = useState(false);
   const draftKey = `hakoware:message-draft:${currentUserId}:${id}`;
   const [draft, setDraft] = useState(() => readDraft(draftKey).slice(0, 1000));
-  const [pendingMessage, setPendingMessage] = useState(null);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState('');
+  const [pendingMessages, setPendingMessages] = useState([]);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [newUpdates, setNewUpdates] = useState(false);
   const listRef = useRef(null);
@@ -112,10 +109,10 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   }, []);
   const scrollRef = useRef(null);
   const acknowledged = useRef(new Set());
-  const failedSend = useRef(readRetry(`${draftKey}:retry`));
   const pendingReads = useRef(new Set());
   const readBusy = useRef(false);
-  const sendBusy = useRef(false);
+  const sendQueueRef = useRef([]);
+  const drainingRef = useRef(false);
   const roomRef = useRef(room);
   const milestoneHistory = useRef(null);
   const typingActiveRef = useRef(false);
@@ -158,7 +155,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   }, [draft, draftKey]);
   useLayoutEffect(() => {
     if (nearBottomRef.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [draft, voiceOpen, panel, pendingMessage, presence?.typing, replyTo]);
+  }, [draft, voiceOpen, panel, pendingMessages, presence?.typing, replyTo]);
   useEffect(() => {
     const list = listRef.current;
     if (!list || overlayOpen || !window.ResizeObserver) return undefined;
@@ -221,10 +218,14 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setActionMenu(null);
     void load();
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
-    const timer = setInterval(refresh, miniGameOpen && !overlayOpen ? 4000 : 15000);
+    const onIncoming = (event) => {
+      if (event.detail?.contractKey && event.detail.contractKey === friendship.contractKey) void load();
+    };
+    const timer = setInterval(refresh, miniGameOpen && !overlayOpen ? 4000 : 5000);
     document.addEventListener('visibilitychange', refresh);
-    return () => { aliveRef.current = false; requestRef.current += 1; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [load, miniGameOpen, overlayOpen]);
+    window.addEventListener('hakoware-incoming-message', onIncoming);
+    return () => { aliveRef.current = false; requestRef.current += 1; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('hakoware-incoming-message', onIncoming); };
+  }, [load, miniGameOpen, overlayOpen, friendship.contractKey]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!aliveRef.current || unavailable) return;
     void pingDuoPresence(id, isTyping).then((res) => {
@@ -335,29 +336,96 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     if (result.item?.checkin?.status === 'CHECKED_IN') playGameSound('checkin', currentUserId, result.item.id);
     scrollRef.current = { bottom: true }; nearBottomRef.current = true;
     setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
-    setSendError(''); setNewUpdates(false);
+    setNewUpdates(false);
     void load(); void callbacks.current.onRefresh?.();
   };
-  const sendText = async (event, retryText, retryReply = null) => {
+  const drainSendQueue = useCallback(async () => {
+    if (drainingRef.current) return;
+    drainingRef.current = true;
+    let anySucceeded = false;
+    try {
+      while (sendQueueRef.current.length > 0 && aliveRef.current) {
+        const job = sendQueueRef.current.shift();
+        try {
+          const payload = { clientId: job.clientId, text: job.text, ...(job.replyToId ? { replyToId: job.replyToId } : {}) };
+          const result = await sendContractMessage(id, payload);
+          if (!aliveRef.current) break;
+          anySucceeded = true;
+          if (result.item?.checkin?.status === 'CHECKED_IN') playGameSound('checkin', currentUserId, result.item.id);
+          if (nearBottomRef.current) scrollRef.current = { bottom: true };
+          setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
+          setPendingMessages((prev) => prev.filter((item) => item.id !== job.clientId));
+          setNewUpdates(false);
+        } catch (err) {
+          if (!aliveRef.current) break;
+          if (err.status === 404 || err.status === 403) {
+            setUnavailable(true);
+            sendQueueRef.current = [];
+            setPendingMessages([]);
+            break;
+          }
+          const failureMsg = err.message || t('Couldn’t confirm delivery. Retry to send it once.');
+          setPendingMessages((prev) => prev.map((item) => (
+            item.id === job.clientId ? { ...item, status: 'FAILED', error: failureMsg } : item
+          )));
+        }
+      }
+    } finally {
+      drainingRef.current = false;
+      if (anySucceeded && aliveRef.current && sendQueueRef.current.length === 0) {
+        void load();
+        void callbacks.current.onRefresh?.();
+      }
+    }
+  }, [id, currentUserId, load, t]);
+  const sendText = (event) => {
     event?.preventDefault();
-    const text = (retryText ?? draft).trim();
-    if (!text || sendBusy.current) return;
+    const text = draft.trim();
+    if (!text) return;
     stopTypingNow();
-    const activeReply = retryReply ?? replyTo;
-    const payload = failedSend.current?.text === text && (failedSend.current?.replyToId || null) === (activeReply?.id || null)
-      ? failedSend.current
-      : { clientId: crypto.randomUUID(), text, ...(activeReply?.id ? { replyToId: activeReply.id } : {}) };
-    failedSend.current = payload; sendBusy.current = true; setSending(true); setSendError('');
-    try { localStorage.setItem(`${draftKey}:retry`, JSON.stringify(payload)); } catch { /* The in-memory retry key still prevents duplicate sends. */ }
-    setPendingMessage({ id: payload.clientId, text, replyTo: activeReply || null, createdAt: new Date().toISOString(), status: 'SENDING' });
+    const clientId = crypto.randomUUID();
+    const activeReply = replyTo;
+    const optimistic = {
+      id: clientId,
+      type: 'MESSAGE',
+      mine: true,
+      text,
+      replyTo: activeReply || null,
+      createdAt: new Date().toISOString(),
+      status: 'SENDING',
+      error: ''
+    };
+    setDraft('');
     setReplyTo(null);
     setPlusMenuOpen(false);
     setActionMenu(null);
-    try {
-      await send(payload);
-      if (aliveRef.current) { failedSend.current = null; try { localStorage.removeItem(`${draftKey}:retry`); } catch { /* Optional local storage. */ } setPendingMessage(null); setDraft((value) => value.trim() === text ? '' : value); composerRef.current?.focus({ preventScroll: true }); }
-    } catch (err) { if (aliveRef.current) { setSendError(err.message || 'Couldn’t confirm delivery. Retry to send it once.'); setPendingMessage((value) => ({ ...value, status: 'FAILED' })); } }
-    finally { sendBusy.current = false; if (aliveRef.current) setSending(false); }
+    nearBottomRef.current = true;
+    scrollRef.current = { bottom: true };
+    setPendingMessages((prev) => [...prev, optimistic]);
+    sendQueueRef.current.push({
+      clientId,
+      text,
+      replyToId: activeReply?.id || null,
+      replyTo: activeReply || null
+    });
+    void drainSendQueue();
+    requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+  };
+  const retryPendingMessage = (entry) => {
+    if (!entry?.id || entry.status === 'SENDING') return;
+    setPendingMessages((prev) => prev.map((item) => (
+      item.id === entry.id ? { ...item, status: 'SENDING', error: '' } : item
+    )));
+    sendQueueRef.current.push({
+      clientId: entry.id,
+      text: entry.text,
+      replyToId: entry.replyTo?.id || null,
+      replyTo: entry.replyTo || null
+    });
+    void drainSendQueue();
+  };
+  const dismissPendingMessage = (clientId) => {
+    setPendingMessages((prev) => prev.filter((item) => item.id !== clientId));
   };
   const handleKeep = async (item) => {
     if (!item?.id || item.kept || keepingId) return;
@@ -560,7 +628,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const readyCapsules = friendship.story?.readyCapsuleCount || 0;
   const daysTogether = friendship.story?.daysTogether || 0;
   const showHealth = !overlayOpen && (summary.needsAction || checkinAvailable || friendship.season?.status === 'COMPLETE');
-  const pendingTimelineItem = pendingMessage && { ...pendingMessage, type: 'MESSAGE', mine: true };
+  const firstPendingItem = pendingMessages[0] || null;
   const roomStyle = {
     ...duoStyle(friendship),
     ...(friendship.identity?.palette ? {} : { '--duo-accent': 'var(--accent)', '--duo-ink': 'var(--accent-ink)' })
@@ -818,8 +886,34 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           {shared && <div className="friend-first-shared"><span>{t('First check-in together')}</span><strong>{t('Both showed up.')}</strong><p>{t('You + {name} earned {xp} Duo XP together.', { name: partner?.displayName, xp: shared.xp })}</p><button onClick={() => onActivitySeen?.([shared])} aria-label={t('Close')}><X size={16} /></button></div>}
           {focusOutsidePage && <section className="friend-opened-update" aria-label={t('Opened from Activity')}><span>{t('Opened from Activity')}</span>{renderItem(room.focusItem)}</section>}
           {!room.items.length && !error && <div className="friend-space-empty"><div className="friend-empty-badge"><MessageCircle size={26} strokeWidth={1.7} /></div><strong>{t('Pull up a chair with {name}.', { name: partner?.displayName })}</strong><p>{t('Drop a message, send a warm postcard, or leave a voice note. Everything you keep stays on your shelf.')}</p><button type="button" className="btn btn-aura btn-sm" onClick={() => setPostcardOpen(true)}><Mail size={15} />{t('Send first postcard')}</button></div>}
-          {room.items.map((item, index) => <React.Fragment key={item.id}>{(index === 0 || dateLabel(room.items[index - 1].createdAt, lang, t) !== dateLabel(item.createdAt, lang, t)) && <div className="friend-timeline-date"><span>{dateLabel(item.createdAt, lang, t)}</span></div>}{renderItem(item, room.items[index - 1], room.items[index + 1] || pendingTimelineItem)}</React.Fragment>)}
-          {pendingMessage && <article className={`friend-event conversation mine friend-pending-message ${messagesTogether(room.items.at(-1), pendingTimelineItem) ? 'is-grouped-before' : ''} ${pendingMessage.status === 'FAILED' ? 'has-failed' : ''}`}><div className="friend-bubble-row"><div className="friend-bubble-stage"><div className="friend-message-bubble">{renderReplyQuote(pendingMessage.replyTo)}<p>{pendingMessage.text}</p><span className="friend-message-meta" role="status">{pendingMessage.status === 'SENDING' ? <><LoaderCircle size={14} className="friend-sending-icon" />{t('Sending')}</> : <><AlertCircle size={14} />{t('Delivery unconfirmed')}</>}</span></div></div></div>{pendingMessage.status === 'FAILED' && <button className="friend-message-retry" type="button" onClick={() => void sendText(null, pendingMessage.text, pendingMessage.replyTo)}>{t('Retry message')}</button>}</article>}
+          {room.items.map((item, index) => <React.Fragment key={item.id}>{(index === 0 || dateLabel(room.items[index - 1].createdAt, lang, t) !== dateLabel(item.createdAt, lang, t)) && <div className="friend-timeline-date"><span>{dateLabel(item.createdAt, lang, t)}</span></div>}{renderItem(item, room.items[index - 1], room.items[index + 1] || firstPendingItem)}</React.Fragment>)}
+          {pendingMessages.map((pending, idx) => {
+            const prevItem = idx === 0 ? room.items.at(-1) : pendingMessages[idx - 1];
+            const nextItem = pendingMessages[idx + 1] || null;
+            return (
+              <article key={pending.id} className={`friend-event conversation mine friend-pending-message ${messagesTogether(prevItem, pending) ? 'is-grouped-before' : ''} ${messagesTogether(pending, nextItem) ? 'is-grouped-after' : ''} ${pending.status === 'FAILED' ? 'has-failed' : ''}`}>
+                <div className="friend-bubble-row">
+                  <div className="friend-bubble-stage">
+                    <div className="friend-message-bubble">
+                      {renderReplyQuote(pending.replyTo)}
+                      <p>{pending.text}</p>
+                      <span className="friend-message-meta" role="status">
+                        {pending.status === 'SENDING'
+                          ? <><LoaderCircle size={13} className="friend-sending-icon" />{t('Sending')}</>
+                          : <><AlertCircle size={13} />{t('Delivery unconfirmed')}</>}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                {pending.status === 'FAILED' && (
+                  <div className="friend-pending-actions">
+                    <button className="friend-message-retry" type="button" onClick={() => retryPendingMessage(pending)}>{t('Retry message')}</button>
+                    <button className="friend-message-dismiss" type="button" onClick={() => dismissPendingMessage(pending.id)}>{t('Dismiss')}</button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
           {presence?.typing && (
             <div className="friend-typing-row" role="status" aria-live="polite">
               <span className="friend-msg-avatar" aria-hidden="true"><UserAvatar person={partner} size="sm" decorative /></span>
@@ -857,13 +951,12 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         )}
         {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { const activeReplyId = replyTo?.id; await send(activeReplyId ? { ...payload, replyToId: activeReplyId } : payload); if (aliveRef.current) { setVoiceOpen(false); setReplyTo(null); } }} /> : <form className={`friend-composer ${draft.trim() ? 'has-draft' : ''}`} onSubmit={sendText}>
           <div className="friend-compose-tools">
-            <button type="button" className={`friend-compose-tool ${plusMenuOpen ? 'is-open' : ''}`} onClick={() => setPlusMenuOpen((v) => !v)} disabled={sending} aria-label={t('More options')} aria-expanded={plusMenuOpen} title={t('More')}><Plus size={18} /></button>
-            <button type="button" className="friend-compose-tool tool-voice" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }} disabled={sending} aria-label={t('Record a voice message')} title={t('Voice message')}><Mic size={18} /></button>
+            <button type="button" className={`friend-compose-tool ${plusMenuOpen ? 'is-open' : ''}`} onClick={() => setPlusMenuOpen((v) => !v)} aria-label={t('More options')} aria-expanded={plusMenuOpen} title={t('More')}><Plus size={18} /></button>
+            <button type="button" className="friend-compose-tool tool-voice" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }} aria-label={t('Record a voice message')} title={t('Voice message')}><Mic size={18} /></button>
           </div>
-          <div className="friend-compose-field" data-draft={draft}><textarea ref={composerRef} aria-label={t('Write to {name}…', { name: partner?.displayName || t('Your friend') })} placeholder={t('Write to {name}…', { name: partnerFirst })} value={draft} maxLength={1000} rows={1} onChange={(event) => { const nextVal = event.target.value; setDraft(nextVal); signalTyping(nextVal); if (pendingMessage?.status === 'FAILED' && nextVal.trim() !== pendingMessage.text) setPendingMessage(null); }} onBlur={stopTypingNow} onKeyDown={(event) => { if (event.key === 'Escape') { setPlusMenuOpen(false); setReplyTo(null); } if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229 && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); void sendText(); } }} /></div>
-          <button className="friend-compose-send" type="submit" disabled={!draft.trim() || sending} aria-label={sending ? t('Sending message') : t('Send message')}>{sending ? <LoaderCircle size={18} className="friend-sending-icon" /> : <Send size={17} />}</button>
+          <div className="friend-compose-field" data-draft={draft}><textarea ref={composerRef} aria-label={t('Write to {name}…', { name: partner?.displayName || t('Your friend') })} placeholder={t('Write to {name}…', { name: partnerFirst })} value={draft} maxLength={1000} rows={1} onChange={(event) => { const nextVal = event.target.value; setDraft(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={(event) => { if (event.key === 'Escape') { setPlusMenuOpen(false); setReplyTo(null); } if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229 && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); sendText(); } }} /></div>
+          <button className="friend-compose-send" type="submit" disabled={!draft.trim()} aria-label={t('Send message')}><Send size={17} /></button>
         </form>}
-        {sendError && <p className="friend-send-error" role="status">{sendError} {t('Your message is kept here so you can retry.')}</p>}
         {draft.length >= 850 && <div className="friend-composer-context"><small className="friend-message-count">{draft.length}/1000</small></div>}
       </>}
       </div>

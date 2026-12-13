@@ -5,6 +5,7 @@ import { useLanguage } from '../../i18n/LanguageContext';
 import { LanguageToggle } from '../../i18n/LanguageToggle';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
 import { trackChatViewport } from '../../lib/chatViewport';
+import { syncUnreadDocumentBadge } from '../../lib/messageNotifications';
 import { NotificationsPanel } from '../../features/notifications/components/NotificationsPanel';
 import { UserAvatar } from './UserAvatar';
 import { ActionSheet } from './ActionSheet';
@@ -16,13 +17,14 @@ const NAV_ITEMS = [
   { id: 'you', label: 'You', description: 'Profile & Aura themes', icon: UserRound }
 ];
 
-export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingInvitations = [], onRefresh, showToast, friendSpace = false }) => {
+export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingInvitations = [], onRefresh, showToast, friendSpace = false, activeChat = null }) => {
   const { user, logout, bootstrapData } = useAuth();
   const { lang, toggleLang, t } = useLanguage();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showAccountActions, setShowAccountActions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(bootstrapData?.notifications?.unreadCount || 0);
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [worldUnreadCount, setWorldUnreadCount] = useState(0);
   const [theme, setTheme] = useState(getInitialTheme);
   const shellRef = useRef(null);
@@ -33,6 +35,12 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const rawLabel = activeTab === 'contracts' ? 'Table' : (NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Table');
   const currentLabel = t(rawLabel);
   const totalBadge = unreadCount + worldUnreadCount + pendingInvitations.length;
+  const tableUnreadCount = unreadMessageCount + pendingInvitations.length;
+
+  useEffect(() => {
+    syncUnreadDocumentBadge(unreadCount + pendingInvitations.length);
+    return () => syncUnreadDocumentBadge(0);
+  }, [unreadCount, pendingInvitations.length]);
 
   useEffect(() => { applyTheme(theme); }, [theme]);
   useEffect(() => { setShowAccountActions(false); setSidebarOpen(false); }, [activeTab, friendSpace, user?.uid, user?.id, user?._id]);
@@ -88,7 +96,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
               </span>
               <span>{t(item.label)}<small>{t(item.description)}</small></span>
 
-              {item.id === 'home' && pendingInvitations.length > 0 && <b className="nav-count">{pendingInvitations.length}</b>}
+              {item.id === 'home' && tableUnreadCount > 0 && <b className="nav-count">{tableUnreadCount > 99 ? '99+' : tableUnreadCount}</b>}
             </button>
           ))}
         </nav>
@@ -170,7 +178,10 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
             onClick={() => onTabChange(item.id)}
             aria-current={activeTab === item.id ? 'page' : undefined}
           >
-            <item.icon className="nav-icon" size={20} strokeWidth={1.8} />
+            <span className="mobile-nav-icon-wrap" aria-hidden="true">
+              <item.icon className="nav-icon" size={20} strokeWidth={1.8} />
+              {item.id === 'home' && tableUnreadCount > 0 && <i className="mobile-nav-dot" />}
+            </span>
             <span>{t(item.label)}</span>
           </button>
         ))}
@@ -206,8 +217,10 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
         isOpen={showNotifications}
         onClose={closeNotifications}
         onUnreadCountChange={setUnreadCount}
+        onMessageUnreadCountChange={setUnreadMessageCount}
         onWorldUnreadCountChange={setWorldUnreadCount}
         worldUnreadCount={worldUnreadCount}
+        activeChat={activeChat}
         viewerId={user?.uid || user?.id || user?._id}
         pendingInvitations={pendingInvitations}
         onRefresh={onRefresh}
