@@ -19,7 +19,8 @@
     "check:chat-viewport": "node --test scripts/checkChatViewport.mjs",
     "generate:game-audio": "node scripts/generateGameAudio.mjs",
     "check:session-boundaries": "node --test scripts/checkSessionBoundaries.mjs",
-    "check:chat-links": "node scripts/checkChatLinks.mjs"
+    "check:chat-links": "node scripts/checkChatLinks.mjs",
+    "check:i18n": "node --test scripts/checkI18n.mjs"
   },
   "dependencies": {
     "framer-motion": "12.35.0",

@@ -9,15 +9,16 @@ import {
   removeDuoSpecialDate,
   togglePinDuoPlan
 } from '../../../services/friendshipService';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import './DuoCare.css';
 
-const countdownText = (days) => {
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Tomorrow';
-  return `In ${days}d`;
-};
-
 export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onOpenPact }) => {
+  const { t } = useLanguage();
+  const countdownText = (days) => {
+    if (days === 0) return t('Today');
+    if (days === 1) return t('Tomorrow');
+    return t('In {days}d', { days });
+  };
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState('');
   const [hangoutNote, setHangoutNote] = useState('');
@@ -28,7 +29,7 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
   const [error, setError] = useState('');
   const [celebrate, setCelebrate] = useState('');
 
-  const partnerFirst = (partnerName || 'Friend').trim().split(/\s+/)[0];
+  const partnerFirst = (partnerName || t('Friend')).trim().split(/\s+/)[0];
   const data = plans || { items: [], pinned: null, pendingHangout: null, hangoutCount: 0, specialDates: [] };
   const specialDates = data.specialDates || [];
 
@@ -41,12 +42,12 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
       const result = await action();
       if (result?.plans) onUpdated?.(result.plans, result.rewards);
       if (result?.completed) {
-        setCelebrate(`Memory stamped on your Shelf · +${result.rewards?.aura || 40} Aura & +${result.rewards?.xp || 50} Duo XP`);
+        setCelebrate(t('Memory stamped on your Shelf · +{aura} Aura & +{xp} Duo XP', { aura: result.rewards?.aura || 40, xp: result.rewards?.xp || 50 }));
       } else if (successMsg) {
         setCelebrate(successMsg);
       }
     } catch (err) {
-      setError(err.message || 'Could not update plans.');
+      setError(err.message || t('Could not update plans.'));
     } finally {
       setBusy('');
     }
@@ -69,7 +70,7 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
       const res = await confirmStandaloneHangout(friendshipId, hangoutNote.trim());
       setHangoutNote('');
       return res;
-    }, `Sent to ${partnerFirst}. Once they tap confirm, you both get +40 Aura & +50 Duo XP.`);
+    }, t('Sent to {name}. Once they tap confirm, you both get +40 Aura & +50 Duo XP.', { name: partnerFirst }));
   };
 
   const submitSpecialDate = (event) => {
@@ -85,22 +86,22 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
 
   return (
     <div className="duo-plans-panel">
-      <section className="plans-irl-card" aria-label="Get off the screen">
+      <section className="plans-irl-card" aria-label={t('Get off the screen')}>
         <div className="plans-irl-head">
           <div>
-            <h2>Get off the screen</h2>
-            <p>Texting keeps the light on. Meeting up or calling for real is what counts most. Both confirm to earn +40 Aura &amp; +50 Duo XP.</p>
+            <h2>{t('Get off the screen')}</h2>
+            <p>{t('Texting keeps the light on. Meeting up or calling for real is what counts most. Both confirm to earn +40 Aura & +50 Duo XP.')}</p>
           </div>
           {data.hangoutCount > 0 && (
-            <span className="plans-irl-count">{data.hangoutCount} real {data.hangoutCount === 1 ? 'hangout' : 'hangouts'}</span>
+            <span className="plans-irl-count">{t(data.hangoutCount === 1 ? '{count} real hangout' : '{count} real hangouts', { count: data.hangoutCount })}</span>
           )}
         </div>
 
         {data.pendingHangout && !data.pendingHangout.initiatedByMe ? (
           <div className="plans-confirm-banner">
             <div>
-              <strong>{partnerFirst} says you hung out</strong>
-              <small>“{data.pendingHangout.label}”. Confirm to stamp this on your Shelf.</small>
+              <strong>{t('{name} says you hung out', { name: partnerFirst })}</strong>
+              <small>{t('“{label}”. Confirm to stamp this on your Shelf.', { label: data.pendingHangout.label })}</small>
             </div>
             <button
               type="button"
@@ -108,25 +109,25 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
               disabled={Boolean(busy)}
               onClick={() => void run('confirm-standalone', () => confirmStandaloneHangout(friendshipId, data.pendingHangout.label))}
             >
-              <Check size={14} /> Confirm · +40 Aura
+              <Check size={14} /> {t('Confirm · +40 Aura')}
             </button>
           </div>
         ) : data.pendingHangout?.initiatedByMe ? (
           <p className="plans-waiting-note">
             <Coffee size={14} aria-hidden="true" />
-            <span>Waiting for {partnerFirst} to confirm “{data.pendingHangout.label}”.</span>
+            <span>{t('Waiting for {name} to confirm “{label}”.', { name: partnerFirst, label: data.pendingHangout.label })}</span>
           </p>
         ) : (
           <form className="plans-irl-form" onSubmit={submitHangout}>
             <input
               type="text"
               maxLength={80}
-              placeholder="Just hung out or called? (e.g. Coffee, 1hr call…)"
+              placeholder={t('Just hung out or called? (e.g. Coffee, 1hr call…)')}
               value={hangoutNote}
               onChange={(e) => setHangoutNote(e.target.value)}
             />
             <button type="submit" className="btn btn-aura btn-sm" disabled={Boolean(busy)}>
-              <Check size={14} /> {busy === 'hangout' ? 'Saving…' : 'We hung out'}
+              <Check size={14} /> {busy === 'hangout' ? t('Saving…') : t('We hung out')}
             </button>
           </form>
         )}
@@ -135,17 +136,17 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
         {error && <p className="duo-care-error" role="alert">{error}</p>}
       </section>
 
-      <section className="plans-list-section" aria-label="Someday and upcoming plans">
+      <section className="plans-list-section" aria-label={t('Next hangout & someday list')}>
         <div className="plans-section-head">
-          <h3><MapPin size={15} aria-hidden="true" /> Next hangout &amp; someday list</h3>
-          <small>Pin one plan to keep it at the top of chat.</small>
+          <h3><MapPin size={15} aria-hidden="true" /> {t('Next hangout & someday list')}</h3>
+          <small>{t('Pin one plan to keep it at the top of chat.')}</small>
         </div>
 
         <form className="plans-add-form" onSubmit={submitPlan}>
           <input
             type="text"
             maxLength={100}
-            placeholder="Try that ramen spot, Sunday walk, catch-up call…"
+            placeholder={t('Try that ramen spot, Sunday walk, catch-up call…')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
@@ -154,24 +155,24 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
             type="text"
             className="plans-when-input"
             maxLength={40}
-            placeholder="When? (optional)"
+            placeholder={t('When? (optional)')}
             value={when}
             onChange={(e) => setWhen(e.target.value)}
           />
           <button type="submit" className="duo-care-chip-btn" disabled={Boolean(busy) || !title.trim()}>
-            <Plus size={14} /> Add
+            <Plus size={14} /> {t('Add')}
           </button>
         </form>
 
         {data.items.length === 0 ? (
-          <p className="plans-empty">Nothing pinned yet. Drop one thing you actually want to do together so “we should hang out sometime” actually happens.</p>
+          <p className="plans-empty">{t('Nothing pinned yet. Drop one thing you actually want to do together so “we should hang out sometime” actually happens.')}</p>
         ) : (
           <ul className="plans-list">
             {data.items.map((item) => (
               <li key={item.id} className={`plan-row ${item.pinned ? 'is-pinned' : ''}`}>
                 <div className="plan-row-copy">
                   <strong>
-                    {item.pinned && <span className="plan-next-tag">Next</span>}
+                    {item.pinned && <span className="plan-next-tag">{t('Next')}</span>}
                     {item.title}
                   </strong>
                   {item.when && <small><Calendar size={11} aria-hidden="true" /> {item.when}</small>}
@@ -181,22 +182,22 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
                     type="button"
                     className={`plan-action-btn ${item.partnerConfirmed && !item.myConfirmed ? 'is-ready' : ''}`}
                     disabled={Boolean(busy) || item.myConfirmed}
-                    onClick={() => void run(`done-${item.id}`, () => confirmDuoPlan(friendshipId, item.id), `Marked done. Waiting for ${partnerFirst} to confirm.`)}
+                    onClick={() => void run(`done-${item.id}`, () => confirmDuoPlan(friendshipId, item.id), t('Marked done. Waiting for {name} to confirm.', { name: partnerFirst }))}
                   >
                     <Check size={13} />
                     <span>
                       {item.myConfirmed
-                        ? `Waiting on ${partnerFirst}`
+                        ? t('Waiting on {name}', { name: partnerFirst })
                         : item.partnerConfirmed
-                          ? 'Confirm done'
-                          : 'We did this'}
+                          ? t('Confirm done')
+                          : t('We did this')}
                     </span>
                   </button>
                   <button
                     type="button"
                     className={`plan-icon-btn ${item.pinned ? 'is-pinned' : ''}`}
-                    aria-label={item.pinned ? 'Unpin from chat' : 'Pin as next hangout'}
-                    title={item.pinned ? 'Unpin' : 'Pin as next'}
+                    aria-label={item.pinned ? t('Unpin from chat') : t('Pin as next hangout')}
+                    title={item.pinned ? t('Unpin') : t('Pin as next')}
                     disabled={Boolean(busy)}
                     onClick={() => void run(`pin-${item.id}`, () => togglePinDuoPlan(friendshipId, item.id))}
                   >
@@ -205,8 +206,8 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
                   <button
                     type="button"
                     className="plan-icon-btn"
-                    aria-label="Remove plan"
-                    title="Remove"
+                    aria-label={t('Remove plan')}
+                    title={t('Remove')}
                     disabled={Boolean(busy)}
                     onClick={() => void run(`del-${item.id}`, () => removeDuoPlan(friendshipId, item.id))}
                   >
@@ -219,17 +220,17 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
         )}
       </section>
 
-      <section className="plans-list-section" aria-label="Private special dates">
+      <section className="plans-list-section" aria-label={t('Special dates')}>
         <div className="plans-section-head">
-          <h3><Cake size={15} aria-hidden="true" /> Special dates</h3>
-          <small className="plans-private-note"><Lock size={11} aria-hidden="true" /> Only visible to you. Quietly nudges you on the day.</small>
+          <h3><Cake size={15} aria-hidden="true" /> {t('Special dates')}</h3>
+          <small className="plans-private-note"><Lock size={11} aria-hidden="true" /> {t('Only visible to you. Quietly nudges you on the day.')}</small>
         </div>
 
         <form className="plans-date-form" onSubmit={submitSpecialDate}>
           <input
             type="text"
             maxLength={60}
-            placeholder={`${partnerFirst}’s birthday, big interview, exam…`}
+            placeholder={t('{name}’s birthday, big interview, exam…', { name: partnerFirst })}
             value={dateTitle}
             onChange={(e) => setDateTitle(e.target.value)}
             required
@@ -237,7 +238,7 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
           <input
             type="date"
             className="plans-date-input"
-            aria-label="Date"
+            aria-label={t('Date')}
             value={dateKey}
             onChange={(e) => setDateKey(e.target.value)}
             required
@@ -248,10 +249,10 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
             aria-pressed={annual}
             onClick={() => setAnnual((v) => !v)}
           >
-            {annual ? 'Every year' : 'One time'}
+            {annual ? t('Every year') : t('One time')}
           </button>
           <button type="submit" className="duo-care-chip-btn" disabled={Boolean(busy) || !dateTitle.trim() || !dateKey}>
-            <Plus size={14} /> Save
+            <Plus size={14} /> {t('Save')}
           </button>
         </form>
 
@@ -264,12 +265,12 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
                     <span className={`plan-day-tag ${item.daysUntil === 0 ? 'is-today' : ''}`}>{countdownText(item.daysUntil)}</span>
                     {item.title}
                   </strong>
-                  <small>{item.displayDate}{item.annual ? ' · repeats yearly' : ''}</small>
+                  <small>{item.displayDate}{item.annual ? t(' · repeats yearly') : ''}</small>
                 </div>
                 <button
                   type="button"
                   className="plan-icon-btn"
-                  aria-label={`Remove ${item.title}`}
+                  aria-label={`${t('Remove')} ${item.title}`}
                   disabled={Boolean(busy)}
                   onClick={() => void run(`del-date-${item.id}`, () => removeDuoSpecialDate(friendshipId, item.id))}
                 >
@@ -284,7 +285,7 @@ export const DuoPlansPanel = ({ friendshipId, partnerName, plans, onUpdated, onO
       <div className="plans-pact-footer">
         <button type="button" className="plans-pact-link" onClick={onOpenPact}>
           <SlidersHorizontal size={14} aria-hidden="true" />
-          <span>Pact details &amp; check-in rhythm</span>
+          <span>{t('Pact details & check-in rhythm')}</span>
         </button>
       </div>
     </div>

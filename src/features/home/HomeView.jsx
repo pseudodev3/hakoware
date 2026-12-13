@@ -11,6 +11,7 @@ import { getBankruptPartner, getContractSides } from '../friendship/contractStat
 import './HomeView.css';
 import { HomeReunion } from './HomeReunion';
 import { DuelReturn } from '../duels/DuelReturn';
+import { formatRelativeCompact, useLanguage } from '../../i18n/LanguageContext';
 
 const contractState = (friendship, userId) => {
   const user1Id = friendship.user1?._id || friendship.user1;
@@ -49,6 +50,7 @@ const priority = (friendship, userId, socialContracts = {}) => {
 
 
 export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboundCount = 0, worldEvent, onAction, onAddFriend, onNavigate, onRefresh, showToast, socialPresence = { pulse: [], contracts: {} }, socialStatus = 'ready', onActivitySeen, onOpenFriend, onAcceptedFriend }) => {
+  const { lang, t } = useLanguage();
   const userId = user.uid || user.id || user._id;
   const socialContracts = socialPresence?.contracts || {};
   const newestActivityAt = (friendship) => {
@@ -89,12 +91,7 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
     if (friendship) onOpenFriend?.(friendship, { focusEventId: item.id });
   };
 
-  const pulseTime = (value) => {
-    const diff = Math.max(0, Date.now() - new Date(value).getTime());
-    if (diff < 60 * 1000) return 'now';
-    if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)}m`;
-    return `${Math.floor(diff / 3600000)}h`;
-  };
+  const pulseTime = (value) => formatRelativeCompact(value, lang);
 
 
   const respondToPending = async (invitation, action) => {
@@ -103,33 +100,33 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
     setRespondingInviteId(id);
     const result = await respondToInvitation(id, action);
     if (result.success) {
-      showToast?.(action === 'ACCEPT' ? 'Contract accepted.' : 'Contract declined.', 'SUCCESS');
+      showToast?.(action === 'ACCEPT' ? t('Contract accepted.') : t('Contract declined.'), 'SUCCESS');
       const refreshedContracts = await onRefresh?.();
       if (action === 'ACCEPT') onAcceptedFriend?.(invitation, refreshedContracts);
     } else {
-      showToast?.(result.error || 'Could not update contract', 'ERROR');
+      showToast?.(result.error || t('Could not update contract'), 'ERROR');
     }
     setRespondingInviteId(null);
   };
 
   if (friendships.length === 0 && pendingInvitations.length > 0) {
     const invitation = pendingInvitations[0];
-    const inviter = invitation?.user1?.username ? `@${invitation.user1.username}` : (invitation?.user1?.displayName || 'Someone');
+    const inviter = invitation?.user1?.username ? `@${invitation.user1.username}` : (invitation?.user1?.displayName || t('Someone'));
     const mode = String(invitation?.templateId || 'DONT_GHOST').replaceAll('_', ' ').toLowerCase();
     return (
       <div className="home-view onboarding-home">
         <section className="first-contract-card pending-first-contract">
           <div className="first-contract-mark pending"><UserPlus size={24} strokeWidth={1.8} /></div>
-          <p className="eyebrow">Challenge received</p>
-          <h1>{inviter} put you under contract.</h1>
-          <p className="first-contract-copy">They picked <strong>{mode}</strong>. Accept to start Season 1.</p>
+          <p className="eyebrow">{t('Challenge received')}</p>
+          <h1>{t('{inviter} put you under contract.', { inviter })}</h1>
+          <p className="first-contract-copy">{t('They picked')} <strong>{mode}</strong>. {t('Accept to start Season 1.')}</p>
           <div className="first-contract-actions">
             <Button
               variant="secondary"
               disabled={respondingInviteId === (invitation._id || invitation.id)}
               onClick={() => respondToPending(invitation, 'DECLINE')}
             >
-              Decline
+              {t('Decline')}
             </Button>
             <Button
               variant="aura"
@@ -137,12 +134,12 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
               loading={respondingInviteId === (invitation._id || invitation.id)}
               onClick={() => respondToPending(invitation, 'ACCEPT')}
             >
-              Accept & start
+              {t('Accept & start')}
             </Button>
           </div>
           {pendingInvitations.length > 1 && (
             <button className="pending-count-note pending-count-button" type="button" onClick={() => onNavigate('contracts')}>
-              +{pendingInvitations.length - 1} more challenge{pendingInvitations.length === 2 ? '' : 's'} waiting · Review all
+              {t('+{count} more waiting · Review all', { count: pendingInvitations.length - 1 })}
             </button>
           )}
         </section>
@@ -157,13 +154,13 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       <div className="home-view onboarding-home">
         <section className="first-contract-card pending-first-contract">
           <div className="first-contract-mark pending"><Clock3 size={24} strokeWidth={1.8} /></div>
-          <p className="eyebrow">Challenge sent</p>
-          <h1>Your first move is made.</h1>
-          <p className="first-contract-copy">Your friend’s acceptance starts the season. Send them a quick heads-up so they know where to find your invite.</p>
-          <ol className="onboarding-path" aria-label="Your first Duo"><li className="complete"><span>01</span>Invite your person</li><li className="current"><span>02</span>They accept</li><li><span>03</span>Check in together</li></ol>
+          <p className="eyebrow">{t('Challenge sent')}</p>
+          <h1>{t('Your first move is made.')}</h1>
+          <p className="first-contract-copy">{t('Your friend’s acceptance starts the season. Send them a quick heads-up so they know where to find your invite.')}</p>
+          <ol className="onboarding-path" aria-label="Your first Duo"><li className="complete"><span>01</span>{t('Invite your person')}</li><li className="current"><span>02</span>{t('They accept')}</li><li><span>03</span>{t('Check in together')}</li></ol>
           <div className="first-contract-actions">
-            <Button variant="aura" onClick={() => onNavigate('contracts')}>View your invitation</Button>
-            <Button variant="secondary" onClick={() => onNavigate('arena', { section: 'duels' })}>Play someone new</Button>
+            <Button variant="aura" onClick={() => onNavigate('contracts')}>{t('View your invitation')}</Button>
+            <Button variant="secondary" onClick={() => onNavigate('arena', { section: 'duels' })}>{t('Play someone new')}</Button>
           </div>
         </section>
         <DuelReturn userId={userId} onNavigate={onNavigate} />
@@ -178,15 +175,15 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       <div className="home-view onboarding-home">
         <section className="first-contract-card">
           <div className="first-contract-mark"><img src="/hakoware-mark-v2.png" alt="" /></div>
-          <p className="eyebrow">You’re in, {identity}</p>
-          <h1>Who do you want<br />to show up for?</h1>
-          <p className="first-contract-copy">A far-away friend. Your gym partner. The person you keep meaning to call. Start with them.</p>
-          <ol className="onboarding-path" aria-label="Your first Duo"><li className="current"><span>01</span>Invite your person</li><li><span>02</span>Pick your pace</li><li><span>03</span>Check in together</li></ol>
+          <p className="eyebrow">{t('You’re in, {identity}', { identity })}</p>
+          <h1>{t('Who do you want')}<br />{t('to show up for?')}</h1>
+          <p className="first-contract-copy">{t('A far-away friend. Your gym partner. The person you keep meaning to call. Start with them.')}</p>
+          <ol className="onboarding-path" aria-label="Your first Duo"><li className="current"><span>01</span>{t('Invite your person')}</li><li><span>02</span>{t('Pick your pace')}</li><li><span>03</span>{t('Check in together')}</li></ol>
           <div className="first-contract-actions">
-            <Button variant="aura" icon={UserPlus} onClick={onAddFriend}>Invite your first friend</Button>
-            <Button variant="secondary" onClick={() => onNavigate('arena', { section: 'duels' })}>Play someone new</Button>
+            <Button variant="aura" icon={UserPlus} onClick={onAddFriend}>{t('Invite your first friend')}</Button>
+            <Button variant="secondary" onClick={() => onNavigate('arena', { section: 'duels' })}>{t('Play someone new')}</Button>
           </div>
-          <p className="onboarding-short-rule">Invite someone you know. Your private Duo booth, keepsake shelf, and sealed notes open up when they accept.</p>
+          <p className="onboarding-short-rule">{t('Invite someone you know. Your private Duo booth, keepsake shelf, and sealed notes open up when they accept.')}</p>
         </section>
         <DuelReturn userId={userId} onNavigate={onNavigate} />
         <HomePlay user={user} onNavigate={onNavigate} />
@@ -198,17 +195,17 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
   return (
     <div className="home-view circle-first-home crew-home">
       <div className="home-top-bar">
-        <div className="home-return-heading"><h1>Good to see you, {user.displayName || user.username}.</h1><p>{hot.length ? 'Your people are waiting.' : hasNewUpdates ? 'Pick up where you left off.' : 'Keep a little time for your people.'}</p></div>
+        <div className="home-return-heading"><h1>{t('Good to see you, {name}.', { name: user.displayName || user.username })}</h1><p>{hot.length ? t('Your people are waiting.') : hasNewUpdates ? t('Pick up where you left off.') : t('Keep a little time for your people.')}</p></div>
         <div className="home-quick-actions" role="group" aria-label="Quick actions">
-          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>Save a seat</span></button>
-          <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>Table ({friendships.length}/8)</span></button>
-          <button type="button" className="home-quick-pill" onClick={() => onNavigate('arena', { section: 'stranger' })}><Swords size={14} aria-hidden="true" /><span>Talk to someone new</span></button>
+          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>{t('Save a seat')}</span></button>
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>{t('Table ({count}/8)', { count: friendships.length })}</span></button>
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('arena', { section: 'stranger' })}><Swords size={14} aria-hidden="true" /><span>{t('Talk to someone new')}</span></button>
         </div>
       </div>
       {hot.length === 0 && !hasNewUpdates && pendingInvitations.length === 0 && (
         <div className="home-caught-up" role="status">
-          <strong>You’re all caught up with your people.</strong>
-          <span>Close the app and go enjoy your day, or pin a real-life hangout next time you talk.</span>
+          <strong>{t('You’re all caught up with your people.')}</strong>
+          <span>{t('Close the app and go enjoy your day, or pin a real-life hangout next time you talk.')}</span>
         </div>
       )}
       <InstallAppBanner />
@@ -223,8 +220,8 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
           <button type="button" className="home-sealed-ready-banner" onClick={() => onOpenFriend?.(first.item)}>
             <span className="home-sealed-ready-icon" aria-hidden="true"><Cake size={16} /></span>
             <span>
-              <strong>{first.date.daysUntil === 0 ? 'Today' : 'Tomorrow'}: {first.date.title}</strong>
-              <small>Just for you. Open your space with {partner?.displayName || 'your friend'} to say something nice.</small>
+              <strong>{t('{day}: {title}', { day: first.date.daysUntil === 0 ? t('Today') : t('Tomorrow'), title: first.date.title })}</strong>
+              <small>{t('Just for you. Open your space with {name} to say something nice.', { name: partner?.displayName || t('Your friend') })}</small>
             </span>
           </button>
         );
@@ -236,8 +233,8 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
           <button type="button" className="home-sealed-ready-banner" onClick={() => onOpenFriend?.(firstReady)}>
             <span className="home-sealed-ready-icon" aria-hidden="true"><LockOpen size={16} /></span>
             <span>
-              <strong>Sealed note ready with {partner?.displayName || 'your friend'}</strong>
-              <small>Open their Duo space and break the seal on your shelf.</small>
+              <strong>{t('Sealed note ready with {name}', { name: partner?.displayName || t('Your friend') })}</strong>
+              <small>{t('Open their Duo space and break the seal on your shelf.')}</small>
             </span>
           </button>
         );
@@ -252,19 +249,19 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
         const id = invitation?._id || invitation?.id;
         const inviter = invitation?.user1?.username
           ? `@${invitation.user1.username}`
-          : (invitation?.user1?.displayName || 'Someone');
+          : (invitation?.user1?.displayName || t('Someone'));
         return (
           <div className="circle-pending-link">
-            <span><strong>{inviter}</strong> challenged you{pendingInvitations.length > 1 ? ` · +${pendingInvitations.length - 1}` : ''}</span>
+            <span>{t('{inviter} challenged you', { inviter })}{pendingInvitations.length > 1 ? ` · +${pendingInvitations.length - 1}` : ''}</span>
             <div>
-              <button type="button" className="circle-pending-review" onClick={() => onNavigate('contracts')}>Review</button>
+              <button type="button" className="circle-pending-review" onClick={() => onNavigate('contracts')}>{t('Review')}</button>
               <button
                 type="button"
                 className="circle-pending-accept"
                 disabled={respondingInviteId === id}
                 onClick={() => respondToPending(invitation, 'ACCEPT')}
               >
-                {respondingInviteId === id ? 'Accepting…' : 'Accept'}
+                {respondingInviteId === id ? t('Accepting…') : t('Accept')}
               </button>
             </div>
           </div>
@@ -272,8 +269,8 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       })()}
 
       <div className={`home-hangout ${!visible.length && !pulse.length ? 'is-quiet' : ''}`}>
-        {(visible.length > 0 || pulse.length > 0) && <section className="home-friends" aria-label="Conversations">
-          {visible.length > 0 && <><div className="home-friends-heading"><h2>More from your circle</h2><button type="button" onClick={() => onNavigate('contracts')}>Your circle</button></div>
+        {(visible.length > 0 || pulse.length > 0) && <section className="home-friends" aria-label={t('Conversations')}>
+          {visible.length > 0 && <><div className="home-friends-heading"><h2>{t('More from your circle')}</h2><button type="button" onClick={() => onNavigate('contracts')}>{t('Your circle')}</button></div>
           <div className="circle-contracts crew-conversations">{visible.map((friendship) => (
             <FriendCard
               key={friendship._id || friendship.id}
@@ -287,10 +284,10 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
           ))}</div></>}
 
           {pulse.length > 0 && (
-            <section className="circle-pulse" aria-label="While you were gone">
+            <section className="circle-pulse" aria-label={t('While you were gone')}>
               <div className="circle-pulse-heading">
-                <span>While you were gone</span>
-                <button type="button" onClick={() => onActivitySeen?.(shownPulse)} aria-label={`Dismiss these ${shownPulse.length} updates`}>Dismiss shown</button>
+                <span>{t('While you were gone')}</span>
+                <button type="button" onClick={() => onActivitySeen?.(shownPulse)} aria-label={t('Dismiss shown')}>{t('Dismiss shown')}</button>
               </div>
               <div className="circle-pulse-list">
                 {shownPulse.map((item) => (
@@ -302,7 +299,7 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
                   </button>
                 ))}
               </div>
-              {pulse.length > 4 && <button className="circle-pulse-more" type="button" onClick={() => setShowAllPulse((value) => !value)}>{showAllPulse ? 'Show less' : `See ${pulse.length - 4} more`}</button>}
+              {pulse.length > 4 && <button className="circle-pulse-more" type="button" onClick={() => setShowAllPulse((value) => !value)}>{showAllPulse ? t('Show less') : t('See {count} more', { count: pulse.length - 4 })}</button>}
             </section>
           )}
         </section>}

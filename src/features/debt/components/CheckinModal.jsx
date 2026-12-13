@@ -6,6 +6,7 @@ import { performCheckin } from '../../../services/friendshipService';
 import { getContractBounty, peekContractBounty } from '../../../services/bountyService';
 import { useDebt } from '../../../hooks/useDebt';
 import { playGameSound } from '../../../lib/gameSounds';
+import { formatShortDate, useLanguage } from '../../../i18n/LanguageContext';
 import './CheckinModal.css';
 
 const CHECKIN_STATUSES = [
@@ -16,6 +17,7 @@ const CHECKIN_STATUSES = [
 ];
 
 export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRefresh, showToast }) => {
+  const { lang, t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [bounty, setBounty] = useState(null);
   const [bountyLoading, setBountyLoading] = useState(false);
@@ -132,30 +134,30 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
 
   const lastInteraction = perspective?.lastInteraction ? new Date(perspective.lastInteraction) : null;
   const lastCheckinLabel = lastInteraction
-    ? lastInteraction.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    : 'Never';
+    ? formatShortDate(lastInteraction, lang, { month: 'short', day: 'numeric' })
+    : (lang === 'zh' ? '从未' : 'Never');
   const activeChaos = friendship.chaos?.activeEvent;
   const isChaosTarget = activeChaos && String(activeChaos.targetUserId) === String(currentUserId);
   const checkinBlocked = bountyLoading || bountySyncError;
   const close = () => { if (!loading) onClose?.(); };
   const actions = pressureReady ? (
     <div className="checkin-proof-actions">
-      <Button type="button" variant="secondary" disabled={checkinBlocked} loading={loading} onClick={() => handleCheckin(false)}>Escape</Button>
-      <Button variant="aura" icon={ShieldCheck} disabled={checkinBlocked} loading={loading} onClick={() => handleCheckin(true)}>Credit {bounty.hunterName}</Button>
+      <Button type="button" variant="secondary" disabled={checkinBlocked} loading={loading} onClick={() => handleCheckin(false)}>{t('Escape')}</Button>
+      <Button variant="aura" icon={ShieldCheck} disabled={checkinBlocked} loading={loading} onClick={() => handleCheckin(true)}>{t('Credit {name}', { name: bounty.hunterName })}</Button>
     </div>
   ) : (
     <div className="checkin-actions">
-      <Button type="button" variant="secondary" onClick={close} disabled={loading}>Cancel</Button>
+      <Button type="button" variant="secondary" onClick={close} disabled={loading}>{t('Cancel')}</Button>
       <Button variant="aura" icon={Check} disabled={checkinBlocked} loading={loading || bountyLoading} onClick={() => handleCheckin(false)}>
-        {bountyLoading ? 'Syncing Arena…' : hasOpenBounty ? 'Check in & escape' : 'Check in'}
+        {bountyLoading ? t('Syncing Arena…') : hasOpenBounty ? t('Check in & escape') : t('Check in')}
       </Button>
     </div>
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={close} title={`Check in with ${friend.displayName}`} size="md" footer={actions}>
+    <Modal isOpen={isOpen} onClose={close} title={t('Check in with {name}', { name: friend.displayName })} size="md" footer={actions}>
       <div className="checkin-content">
-        <p className="checkin-intro">A little update for {friend.displayName}. Keep your shared story going.</p>
+        <p className="checkin-intro">{t('A little update for {name}. Keep your shared story going.', { name: friend.displayName })}</p>
         {isChaosTarget && (
           <div className="checkin-chaos">
             <Sparkles size={17} strokeWidth={1.8} />
@@ -195,29 +197,29 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
           <span className={`checkin-debt ${stats.totalDebt > 0 ? 'has-debt' : ''}`}>{stats.totalDebt}</span>
           <div className="checkin-state-body">
             <div className="checkin-state-copy">
-              <strong>Current debt</strong>
+              <strong>{t('Current debt')}</strong>
               <p>
                 {stats.isBankrupt
-                  ? `Recovery starts now. Drops to ${stats.limit}; one clean check-in remains.`
+                  ? t('Recovery starts now. Drops to {limit}; one clean check-in remains.', { limit: stats.limit })
                   : stats.isRecovering
-                    ? 'One more clean check-in completes recovery.'
+                    ? t('One more clean check-in completes recovery.')
                     : stats.totalDebt > 0
-                      ? 'This check-in clears it.'
-                      : 'Inside grace period.'}
+                      ? t('This check-in clears it.')
+                      : t('Inside grace period.')}
               </p>
             </div>
             <div className="checkin-meta" aria-label={`Last check-in ${lastCheckinLabel}. Grace ${stats.limit} day${stats.limit === 1 ? '' : 's'}.`}>
-              <span><small>Last</small><strong>{lastCheckinLabel}</strong></span>
+              <span><small>{t('Last')}</small><strong>{lastCheckinLabel}</strong></span>
               <i aria-hidden="true">·</i>
-              <span><small>Grace</small><strong>{stats.limit}d</strong></span>
+              <span><small>{t('Grace')}</small><strong>{stats.limit}d</strong></span>
             </div>
           </div>
         </div>
 
         <div className="checkin-social">
           <div className="checkin-social-heading">
-            <span>Add a vibe?</span>
-            <small>Optional</small>
+            <span>{t('Add a vibe?')}</span>
+            <small>{t('Optional')}</small>
           </div>
           <div className="checkin-statuses" role="group" aria-label="Check-in status">
             {CHECKIN_STATUSES.map((item) => (
@@ -229,7 +231,7 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
                 onClick={() => setCheckinStatus(current => current === item.id ? '' : item.id)}
                 aria-pressed={checkinStatus === item.id}
               >
-                {item.label}
+                {t(item.label)}
               </button>
             ))}
           </div>
@@ -237,8 +239,8 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
 
         <p className="checkin-note">
           {stats.isBankrupt
-            ? 'Recovery takes two clean check-ins, at least 20h apart.'
-            : 'One check-in every 20h. Resets your side + earns Duo XP.'}
+            ? t('Recovery takes two clean check-ins, at least 20h apart.')
+            : t('One check-in every 20h. Resets your side + earns Duo XP.')}
         </p>
         {error && <p className="checkin-error" role="alert">{error}</p>}
 

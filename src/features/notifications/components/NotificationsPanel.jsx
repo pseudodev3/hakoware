@@ -9,6 +9,7 @@ import { VoiceNotesInbox } from '../../debt/components/VoiceNotesInbox';
 import { ViewTabs } from '../../../shared/components/ViewTabs';
 import { getWorldActivity } from '../../../services/worldActivityService';
 import { WorldActivity } from './WorldActivity';
+import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
 import './NotificationsPanel.css';
 
 const notificationId = (item) => String(item.id || item._id);
@@ -30,6 +31,7 @@ const dayGroup = (value) => {
 };
 
 export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWorldUnreadCountChange, worldUnreadCount = 0, viewerId, pendingInvitations, onRefresh, onNavigate, showToast }) => {
+  const { lang, t } = useLanguage();
   const [section, setSection] = useState('you');
   const [notifications, setNotifications] = useState(() => peekUserNotifications().filter((item) => item.type !== 'CONTRACT_INVITE'));
   const [loading, setLoading] = useState(false);
@@ -259,14 +261,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
     .toLowerCase()
     .replace(/\b\w/g, (char) => char.toUpperCase());
 
-  const formatTime = (dateString) => {
-    const date = new Date(dateString);
-    const diff = (new Date() - date) / 1000;
-    if (diff < 60) return 'Just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    return date.toLocaleDateString();
-  };
+  const formatTime = (dateString) => formatRelativeCompact(dateString, lang);
 
   const unreadCount = notifications.filter((item) => !item.read).length;
   const visible = filter === 'unread' ? notifications.filter((item) => !item.read) : notifications;
@@ -283,40 +278,40 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
       <motion.aside ref={dialogRef} className="notifications-panel" role="dialog" aria-modal="true" aria-labelledby="activity-title" {...panelMotion}>
         <div className="panel-handle" aria-hidden="true" />
         <header className="panel-header">
-          <div className="panel-heading"><h2 id="activity-title">Activity</h2><p>{section === 'world' ? 'Flares, milestones, and Arena results.' : unreadCount ? `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}` : 'You’re all caught up'}</p></div>
-          <button className="close-panel" onClick={onClose} aria-label="Close activity"><X size={20} /></button>
+          <div className="panel-heading"><h2 id="activity-title">{t('Activity')}</h2><p>{section === 'world' ? t('Flares, milestones, and Arena results.') : unreadCount ? t(unreadCount === 1 ? '{count} unread update' : '{count} unread updates', { count: unreadCount }) : t('You’re all caught up')}</p></div>
+          <button className="close-panel" onClick={onClose} aria-label={t('Close activity')}><X size={20} /></button>
         </header>
-        <ViewTabs id="activity-view" label="Activity views" className="activity-view-tabs" value={section} onChange={setSection} items={[{ value: 'you', label: 'For you', count: unreadCount }, { value: 'world', label: 'Around Hakoware', count: worldUnreadCount }]} />
-        {section === 'you' && <div className="activity-filters" role="group" aria-label="Activity filter">
-          {[['all', 'All'], ['unread', `Unread${unreadCount ? ` · ${unreadCount}` : ''}`], ['voice', 'Voice']].map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => { setFilter(id); setExpanded(null); }}>{label}</button>)}
+        <ViewTabs id="activity-view" label={t('Activity')} className="activity-view-tabs" value={section} onChange={setSection} items={[{ value: 'you', label: t('For you'), count: unreadCount }, { value: 'world', label: t('Around Hakoware'), count: worldUnreadCount }]} />
+        {section === 'you' && <div className="activity-filters" role="group" aria-label={t('Activity')}>
+          {[['all', t('All')], ['unread', `${t('Unread')}${unreadCount ? ` · ${unreadCount}` : ''}`], ['voice', t('Voice')]].map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => { setFilter(id); setExpanded(null); }}>{label}</button>)}
         </div>}
         <div className="panel-content" role="tabpanel" id={`activity-view-panel-${section}`} aria-labelledby={`activity-view-tab-${section}`}>
           {section === 'world' ? <WorldActivity onNavigate={onNavigate} onClose={onClose} onUnreadCountChange={onWorldUnreadCountChange} /> : <>
-          {loadError && <div className="activity-sync-error" role="status"><span>Couldn’t sync activity.</span><button disabled={loading} onClick={() => void loadNotifications({ force: true })}>Retry</button></div>}
+          {loadError && <div className="activity-sync-error" role="status"><span>{t('Couldn’t sync activity.')}</span><button disabled={loading} onClick={() => void loadNotifications({ force: true })}>{t('Retry')}</button></div>}
           {filter === 'voice' ? <section className="voice-section"><VoiceNotesInbox /></section> : <>
             {pendingInvitations?.length > 0 && <section className="invitations-section" aria-labelledby="pending-contracts-title">
-              <h3 className="panel-section-title" id="pending-contracts-title"><UserPlus size={16} /> Contract invites</h3>
+              <h3 className="panel-section-title" id="pending-contracts-title"><UserPlus size={16} /> {t('Contract invites')}</h3>
               {pendingInvitations.map((invitation) => <div className="invitation-card" key={invitation._id}>
-                <p><strong>{invitation.user1?.displayName || 'Someone'}</strong> wants to start a contract.</p>
-                <div className="invitation-actions"><Button variant="aura" size="sm" disabled={busy} onClick={() => handleRespond(invitation._id, 'ACCEPT')}>Accept</Button><Button variant="secondary" size="sm" disabled={busy} onClick={() => handleRespond(invitation._id, 'DECLINE')}>Decline</Button></div>
+                <p><strong>{invitation.user1?.displayName || t('Someone')}</strong> {t('wants to start a contract.')}</p>
+                <div className="invitation-actions"><Button variant="aura" size="sm" disabled={busy} onClick={() => handleRespond(invitation._id, 'ACCEPT')}>{t('Accept')}</Button><Button variant="secondary" size="sm" disabled={busy} onClick={() => handleRespond(invitation._id, 'DECLINE')}>{t('Decline')}</Button></div>
               </div>)}
             </section>}
-            {loading && !notifications.length ? <div className="panel-empty" role="status"><div className="loading-spinner" /><p>Syncing activity…</p></div> : !visible.length ? <div className="panel-empty"><Bell size={32} strokeWidth={1.5} /><p>{loadError ? 'Your updates will appear here.' : filter === 'unread' ? 'All caught up.' : 'No updates yet.'}</p><span>{filter === 'unread' ? 'You can revisit everything in All.' : 'Check-ins, replies and invites land here.'}</span></div> : ['Today', 'Yesterday', 'Earlier'].map((group) => {
+            {loading && !notifications.length ? <div className="panel-empty" role="status"><div className="loading-spinner" /><p>{t('Syncing activity…')}</p></div> : !visible.length ? <div className="panel-empty"><Bell size={32} strokeWidth={1.5} /><p>{loadError ? t('Your updates will appear here.') : filter === 'unread' ? t('All caught up.') : t('No updates yet.')}</p><span>{filter === 'unread' ? t('You can revisit everything in All.') : t('Check-ins, replies and invites land here.')}</span></div> : ['Today', 'Yesterday', 'Earlier'].map((group) => {
               const items = visible.filter((item) => dayGroup(item.createdAt) === group);
               if (!items.length) return null;
-              return <section className="activity-group" key={group} aria-label={group}><h3 className="activity-group-title">{group}</h3><div className="notification-list">
+              return <section className="activity-group" key={group} aria-label={t(group)}><h3 className="activity-group-title">{t(group)}</h3><div className="notification-list">
                 {items.map((notification) => {
                   const id = notificationId(notification); const destination = destinationFor(notification.type);
-                  const destinationLabel = { contracts: 'Contracts', arena: 'Arena', sparks: 'Sparks', voice: 'Voice inbox', you: 'Your editions' }[destination];
+                  const destinationLabel = t({ contracts: 'Contracts', arena: 'Arena', sparks: 'Sparks', voice: 'Voice inbox', you: 'Your editions' }[destination]);
                   return <article className={`notification-item ${notification.read ? 'read' : 'unread'}`} key={id}>
-                    <button className="notification-open" disabled={busy} onClick={() => openNotification(notification)} aria-label={`${formatType(notification.type)}: ${notification.message}. Open ${destinationLabel}`}>
+                    <button className="notification-open" disabled={busy} onClick={() => openNotification(notification)} aria-label={`${formatType(notification.type)}: ${notification.message}`}>
                       <span className={`item-icon ${getTone(notification.type)}`} aria-hidden="true">{getIcon(notification.type)}</span>
-                      <span className="item-body"><span className="item-header"><span className="item-type">{formatType(notification.type)}</span>{!notification.read && <span className="unread-dot" aria-label="Unread" />}</span><span className="item-msg">{notification.message}</span><span className="item-meta"><time dateTime={notification.createdAt}>{formatTime(notification.createdAt)}</time><span>·</span><span>{destinationLabel}</span></span></span>
+                      <span className="item-body"><span className="item-header"><span className="item-type">{formatType(notification.type)}</span>{!notification.read && <span className="unread-dot" aria-label={t('Unread')} />}</span><span className="item-msg">{notification.message}</span><span className="item-meta"><time dateTime={notification.createdAt}>{formatTime(notification.createdAt)}</time><span>·</span><span>{destinationLabel}</span></span></span>
                     </button>
-                    <button className="activity-more" disabled={busy} aria-label={`More options for ${formatType(notification.type)}`} aria-expanded={expanded === id} aria-controls={`activity-options-${id}`} onClick={() => setExpanded(expanded === id ? null : id)}><MoreHorizontal size={20} /></button>
+                    <button className="activity-more" disabled={busy} aria-label={t('More')} aria-expanded={expanded === id} aria-controls={`activity-options-${id}`} onClick={() => setExpanded(expanded === id ? null : id)}><MoreHorizontal size={20} /></button>
                     {expanded === id && <div className="activity-options" id={`activity-options-${id}`}>
-                      {!notification.read && <button disabled={busy} onClick={() => void handleMarkAsRead(id)}><Check size={16} /> Mark read</button>}
-                      <button className="activity-delete" disabled={busy} onClick={() => void handleDelete(id)}><Trash2 size={16} /> Delete</button>
+                      {!notification.read && <button disabled={busy} onClick={() => void handleMarkAsRead(id)}><Check size={16} /> {t('Mark read')}</button>}
+                      <button className="activity-delete" disabled={busy} onClick={() => void handleDelete(id)}><Trash2 size={16} /> {t('Delete')}</button>
                     </div>}
                   </article>;
                 })}
@@ -325,7 +320,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onWor
           </>}
           </>}
         </div>
-        <footer className="panel-footer">{section === 'you' ? <button className="mark-all-btn" disabled={busy || !unreadCount} onClick={() => void handleMarkAllRead()}><CheckCheck size={18} />{busy ? 'Updating…' : 'Mark all read'}</button> : <span className="world-footer-note">Public game moments · Last 7 days</span>}<button className="activity-done" onClick={onClose}>Done</button></footer>
+        <footer className="panel-footer">{section === 'you' ? <button className="mark-all-btn" disabled={busy || !unreadCount} onClick={() => void handleMarkAllRead()}><CheckCheck size={18} />{busy ? t('Updating…') : t('Mark all read')}</button> : <span className="world-footer-note">{t('Public game moments · Last 7 days')}</span>}<button className="activity-done" onClick={onClose}>{t('Done')}</button></footer>
       </motion.aside>
     </>}
   </AnimatePresence>, document.body);

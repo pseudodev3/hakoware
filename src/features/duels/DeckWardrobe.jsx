@@ -5,11 +5,13 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Modal } from '../../shared/components/Modal';
 import { ActionSheet } from '../../shared/components/ActionSheet';
 import { PlayingCardBack } from '../cards/PlayingCardBack';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 const StyleShop = lazy(() => import('../cosmetics/CosmeticShop').then(module => ({ default: module.CosmeticShop })));
 
 export const DeckWardrobe = ({ userId }) => {
   const { refreshUser } = useAuth();
+  const { t } = useLanguage();
   const [shop,setShop] = useState(false), [shopBusy,setShopBusy] = useState(false);
   const [data,setData] = useState(null), [open,setOpen] = useState(false), [busy,setBusy] = useState(false), [error,setError] = useState('');
   const version = useRef(0), locked = useRef(false);
@@ -22,16 +24,16 @@ export const DeckWardrobe = ({ userId }) => {
     finally { locked.current = false; if (request === version.current) setBusy(false); }
   };
   const selected = data?.backs?.find(back => back.id === data.selected), next = data?.backs?.find(back => !back.packId && !back.unlocked);
-  return <section className="deck-wardrobe" aria-label="Your card backs">
-    <PlayingCardBack backId={data?.selected} size={48} decorative /><div><h2>Card back</h2><p>{selected?.name || 'Visible to everyone at your table'}</p>{next && <small>{data.rewardedRounds} of {next.rounds} rewarded rounds toward {next.name}.</small>}</div><button type="button" className="duel-text-action" aria-label="Choose card back" onClick={() => { setOpen(true); void load(); }}>Change</button>
+  return <section className="deck-wardrobe" aria-label={t('Card backs')}>
+    <PlayingCardBack backId={data?.selected} size={48} decorative /><div><h2>{t('Card back')}</h2><p>{selected?.name || t('Visible to everyone at your table')}</p>{next && <small>{data.rewardedRounds} / {next.rounds} · {next.name}</small>}</div><button type="button" className="duel-text-action" aria-label={t('Card back')} onClick={() => { setOpen(true); void load(); }}>{t('Change')}</button>
     {error && !open && <p className="duel-warning" role="alert">{error}</p>}
-    {open && <ActionSheet title="Card backs" onClose={() => { if (!busy) setOpen(false); }}>
-      <p className="duel-rules-intro">Visible to everyone at your table. Unlock designs through play or owned editions.</p>
-      {!data ? <p className="duel-loading" role="status">{error || 'Opening your card backs…'}<button type="button" className="duel-text-action" onClick={() => void load()}>Refresh designs</button></p> : <div className="deck-back-grid" role="group" aria-label="Choose your card back">{data.backs.map(back => <button type="button" key={back.id} className={data.selected === back.id ? 'is-selected' : ''} aria-pressed={data.selected === back.id} aria-label={`${back.name} card back${back.unlocked ? '' : ', locked'}`} disabled={busy || !back.unlocked} onClick={() => void choose(back)}><PlayingCardBack backId={back.id} size={84} decorative /><strong>{back.name}</strong><small>{data.selected === back.id ? <><Check size={12} />At your table</> : back.unlocked ? 'Ready to wear' : back.packId ? <><LockKeyhole size={11} />{back.name} edition</> : `${data.rewardedRounds} of ${back.rounds} rewarded rounds`}</small></button>)}</div>}
+    {open && <ActionSheet title={t('Card backs')} onClose={() => { if (!busy) setOpen(false); }}>
+      <p className="duel-rules-intro">{t('Visible to everyone at your table')}</p>
+      {!data ? <p className="duel-loading" role="status">{error || t('Loading…')}<button type="button" className="duel-text-action" onClick={() => void load()}>{t('Retry')}</button></p> : <div className="deck-back-grid" role="group" aria-label={t('Card backs')}>{data.backs.map(back => <button type="button" key={back.id} className={data.selected === back.id ? 'is-selected' : ''} aria-pressed={data.selected === back.id} aria-label={back.name} disabled={busy || !back.unlocked} onClick={() => void choose(back)}><PlayingCardBack backId={back.id} size={84} decorative /><strong>{back.name}</strong><small>{data.selected === back.id ? <><Check size={12} />{t('Active')}</> : back.unlocked ? t('Available') : back.packId ? <><LockKeyhole size={11} />{t('Shop edition')}</> : `${data.rewardedRounds}/${back.rounds}`}</small></button>)}</div>}
       {error && data && <p className="duel-warning" role="alert">{error}</p>}
-      <button type="button" className="duel-text-action" disabled={busy} onClick={() => { setOpen(false); setShop(true); }}>Visit style shop</button>
-      {busy && <p className="duel-choice-hint" role="status">Saving your card back…</p>}
+      <button type="button" className="duel-text-action" disabled={busy} onClick={() => { setOpen(false); setShop(true); }}>{t('Visit style shop')}</button>
+      {busy && <p className="duel-choice-hint" role="status">{t('Saving…')}</p>}
     </ActionSheet>}
-    {shop && <Modal isOpen title="Style shop" size="xl" onClose={() => { if (!shopBusy) setShop(false); }}><Suspense fallback={<p role="status">Opening editions…</p>}><StyleShop onChanged={async () => { await refreshUser(); await load(); }} onBusyChange={setShopBusy} /></Suspense></Modal>}
+    {shop && <Modal isOpen title={t('Style shop')} size="xl" onClose={() => { if (!shopBusy) setShop(false); }}><Suspense fallback={<p role="status">{t('Loading…')}</p>}><StyleShop onChanged={async () => { await refreshUser(); await load(); }} onBusyChange={setShopBusy} /></Suspense></Modal>}
   </section>;
 };

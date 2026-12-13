@@ -6,13 +6,14 @@ const Notification = require('../models/Notification');
 const ContractEvent = require('../models/ContractEvent');
 const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
-const { loadTimeline, sendMessage } = require('../services/contractTimeline');
+const { loadTimeline, sendMessage, updateDuoPresence } = require('../services/contractTimeline');
 const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
 const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout, addSpecialDate, removeSpecialDate } = require('../services/duoPlans');
 const { sendRouteError } = require('../services/httpError');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const messageLimiter = createRateLimiter({ name: 'contract-message', windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip, message: 'Give your friend a moment. Try again shortly.' });
+const presenceLimiter = createRateLimiter({ name: 'contract-presence', windowMs: 60 * 1000, max: 120, keyGenerator: (req) => req.user?.id || req.ip, message: 'Slow down slightly.' });
 
 const activeParticipant = async (req, res, next) => {
   try {
@@ -27,6 +28,10 @@ const activeParticipant = async (req, res, next) => {
 router.get('/:id/timeline', auth, activeParticipant, async (req, res) => {
   try { return res.json(await loadTimeline(req.friendship, req.user.id, req.query)); }
   catch (error) { return sendRouteError(res, error, 'Could not load your conversation'); }
+});
+router.post('/:id/presence', auth, presenceLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(updateDuoPresence(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not update chat presence'); }
 });
 router.post('/:id/timeline/read', auth, activeParticipant, async (req, res) => {
   try {

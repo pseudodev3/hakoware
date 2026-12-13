@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, FileText, Lock, RotateCcw, Scissors, X } from 'lucide-react';
 import { startDuoMiniGame, submitDuoMiniGame } from '../../../services/friendshipService';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import '../../cards/CozyGames.css';
 
 /* Minimal vector artwork, zero emoji tofu, zero generic icon-in-box clutter */
@@ -75,12 +76,13 @@ const RPS_OPTIONS = [
 const RPS_LABEL = { ROCK: 'Rock', PAPER: 'Paper', SCISSORS: 'Scissors' };
 
 export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated, onClose }) => {
+  const { lang, t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [picking, setPicking] = useState(false);
   const [hoverCol, setHoverCol] = useState(null);
 
-  const partnerFirst = (partnerName || 'Friend').trim().split(/\s+/)[0];
+  const partnerFirst = (partnerName || t('Friend')).trim().split(/\s+/)[0];
 
   const start = async (kind, variant = null) => {
     if (busy) return;
@@ -91,7 +93,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
       setPicking(false);
       onUpdated?.(result.miniGame);
     } catch (err) {
-      setError(err.message || 'Could not start game.');
+      setError(err.message || t('Could not start game.'));
     } finally {
       setBusy(false);
     }
@@ -105,7 +107,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
       const result = await submitDuoMiniGame(friendshipId, payload);
       onUpdated?.(result.miniGame, result.rewards);
     } catch (err) {
-      setError(err.message || 'Could not play that move.');
+      setError(err.message || t('Could not play that move.'));
     } finally {
       setBusy(false);
     }
@@ -118,17 +120,17 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
   const statusText = () => {
     if (!miniGame || showPicker) return null;
     if (miniGame.finished) {
-      if (miniGame.winner === 'YOU') return { tone: 'win', text: 'You won · +15 Aura' };
-      if (miniGame.winner === 'PARTNER') return { tone: 'muted', text: `${partnerFirst} won · +10 Aura` };
-      return { tone: 'muted', text: 'Draw · +12 Aura' };
+      if (miniGame.winner === 'YOU') return { tone: 'win', text: t('You won · +15 Aura') };
+      if (miniGame.winner === 'PARTNER') return { tone: 'muted', text: t('{name} won · +10 Aura', { name: partnerFirst }) };
+      return { tone: 'muted', text: t('Draw · +12 Aura') };
     }
     if (miniGame.kind === 'RPS') {
-      if (miniGame.myChoice) return { tone: 'muted', text: `Locked ${RPS_LABEL[miniGame.myChoice]} · waiting` };
-      return { tone: 'mine', text: miniGame.partnerLocked ? `${partnerFirst} threw · your pick` : `Round ${miniGame.round}` };
+      if (miniGame.myChoice) return { tone: 'muted', text: t('Locked {choice} · waiting', { choice: t(RPS_LABEL[miniGame.myChoice]) }) };
+      return { tone: 'mine', text: miniGame.partnerLocked ? t('{name} threw · your pick', { name: partnerFirst }) : t('Round {round}', { round: miniGame.round }) };
     }
     return miniGame.myTurn
-      ? { tone: 'mine', text: 'Your turn' }
-      : { tone: 'partner', text: `${partnerFirst}’s turn` };
+      ? { tone: 'mine', text: t('Your turn') }
+      : { tone: 'partner', text: t('{name}’s turn', { name: partnerFirst }) };
   };
 
   const status = statusText();
@@ -138,10 +140,10 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
     : null;
 
   return (
-    <div className="tt-tray" role="region" aria-label="Tabletop game">
+    <div className="tt-tray" role="region" aria-label={t('Tabletop')}>
       <div className="tt-bar">
         <div className="tt-bar-left">
-          <strong className="tt-title">{showPicker ? 'Tabletop' : miniGame.label}</strong>
+          <strong className="tt-title">{showPicker ? t('Tabletop') : t(miniGame.label)}</strong>
           {status && (
             <span className={`tt-status is-${status.tone}`} role="status">
               <i aria-hidden="true" />
@@ -151,14 +153,14 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
         </div>
         <div className="tt-bar-right">
           {!showPicker && miniGame?.kind === 'TIC_TAC_TOE' && (
-            <div className="tt-mode-switch" role="group" aria-label="Tic-Tac-Toe rules">
+            <div className="tt-mode-switch" role="group" aria-label={t('Tic-Tac-Toe')}>
               <button
                 type="button"
                 aria-pressed={tttVariant === 'CLASSIC'}
                 disabled={busy}
                 onClick={() => tttVariant !== 'CLASSIC' && void start('TIC_TAC_TOE', 'CLASSIC')}
               >
-                Classic
+                {lang === 'zh' ? '经典' : 'Classic'}
               </button>
               <button
                 type="button"
@@ -166,16 +168,16 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
                 disabled={busy}
                 onClick={() => tttVariant !== 'BOLT' && void start('TIC_TAC_TOE', 'BOLT')}
               >
-                Bolt
+                {t('Bolt')}
               </button>
             </div>
           )}
           {miniGame && (
             <button type="button" className="tt-bar-link" disabled={busy} onClick={() => setPicking((v) => !v)}>
-              {showPicker ? 'Back' : <><ArrowLeft size={13} aria-hidden="true" />Games</>}
+              {showPicker ? t('Back') : <><ArrowLeft size={13} aria-hidden="true" />{t('Games')}</>}
             </button>
           )}
-          <button type="button" className="tt-bar-close" aria-label="Close game" onClick={onClose}>
+          <button type="button" className="tt-bar-close" aria-label={t('Close game')} onClick={onClose}>
             <X size={15} />
           </button>
         </div>
@@ -186,29 +188,29 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
           <button type="button" className="tt-menu-item" disabled={busy} onClick={() => void start('CONNECT_FOUR')}>
             <ThumbC4 />
             <span>
-              <strong>Four in a Row</strong>
-              <small>6×5 drop · connect four</small>
+              <strong>{t('Four in a Row')}</strong>
+              <small>{t('6×5 drop · connect four')}</small>
             </span>
           </button>
           <button type="button" className="tt-menu-item" disabled={busy} onClick={() => void start('TIC_TAC_TOE', 'CLASSIC')}>
             <ThumbTtt />
             <span>
-              <strong>Tic-Tac-Toe</strong>
-              <small>Classic 3×3 · draws on</small>
+              <strong>{t('Tic-Tac-Toe')}</strong>
+              <small>{t('Classic 3×3 · draws on')}</small>
             </span>
           </button>
           <button type="button" className="tt-menu-item" disabled={busy} onClick={() => void start('TIC_TAC_TOE', 'BOLT')}>
             <ThumbTtt bolt />
             <span>
-              <strong>Bolt Tic-Tac-Toe</strong>
-              <small>3 marks max · no draws</small>
+              <strong>{t('Bolt Tic-Tac-Toe')}</strong>
+              <small>{t('3 marks max · no draws')}</small>
             </span>
           </button>
           <button type="button" className="tt-menu-item" disabled={busy} onClick={() => void start('RPS')}>
             <ThumbRps />
             <span>
-              <strong>Rock Paper Scissors</strong>
-              <small>Secret throw · first to 2</small>
+              <strong>{t('Rock Paper Scissors')}</strong>
+              <small>{t('Secret throw · first to 2')}</small>
             </span>
           </button>
         </div>
@@ -220,7 +222,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
                 <span key={col} className={`c4-ghost ${hoverCol === col && miniGame.myTurn && !miniGame.finished && colHasRoom(col) ? 'is-visible' : ''}`} />
               ))}
             </div>
-            <div className="c4-rack" role="grid" aria-label="Four in a Row board">
+            <div className="c4-rack" role="grid" aria-label={t('Four in a Row')}>
               {(miniGame.board || []).map((cell, idx) => {
                 const col = idx % 6;
                 const canDrop = !busy && miniGame.myTurn && !miniGame.finished && colHasRoom(col);
@@ -243,19 +245,19 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
           </div>
           <div className="tt-aside">
             <div className="tt-players">
-              <span className={!miniGame.finished && miniGame.myTurn ? 'is-active' : ''}><i className="tt-chip is-mine" />You</span>
+              <span className={!miniGame.finished && miniGame.myTurn ? 'is-active' : ''}><i className="tt-chip is-mine" />{t('You')}</span>
               <span className={!miniGame.finished && !miniGame.myTurn ? 'is-active' : ''}><i className="tt-chip is-partner" />{partnerFirst}</span>
             </div>
             <p className="tt-hint">
               {miniGame.finished
-                ? '+15 Duo XP added to your pact.'
+                ? t('+15 Duo XP added to your pact.')
                 : miniGame.myTurn
-                  ? 'Tap any column to drop.'
-                  : `Waiting for ${partnerFirst}.`}
+                  ? t('Tap any column to drop.')
+                  : t('Waiting for {name}.', { name: partnerFirst })}
             </p>
             {miniGame.finished && (
               <button type="button" className="tt-rematch" disabled={busy} onClick={() => void start('CONNECT_FOUR')}>
-                <RotateCcw size={13} aria-hidden="true" /> Rematch
+                <RotateCcw size={13} aria-hidden="true" /> {t('Rematch')}
               </button>
             )}
           </div>
@@ -263,7 +265,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
       ) : miniGame.kind === 'TIC_TAC_TOE' ? (
         <div className="tt-split">
           <div className="ttt-stage">
-            <div className="ttt-grid" role="grid" aria-label={`${miniGame.label} board`}>
+            <div className="ttt-grid" role="grid" aria-label={t(miniGame.label)}>
               {(miniGame.board || []).map((cell, idx) => {
                 const isFading = idx === miniGame.fadingMine || idx === miniGame.fadingPartner;
                 const canTap = !busy && miniGame.myTurn && !miniGame.finished && cell === 0;
@@ -289,21 +291,21 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
           </div>
           <div className="tt-aside">
             <div className="tt-players">
-              <span className={!miniGame.finished && miniGame.myTurn ? 'is-active' : ''}><i className="tt-chip is-mine" />You · X</span>
-              <span className={!miniGame.finished && !miniGame.myTurn ? 'is-active' : ''}><i className="tt-chip is-partner" />{partnerFirst} · O</span>
+              <span className={!miniGame.finished && miniGame.myTurn ? 'is-active' : ''}><i className="tt-chip is-mine" />{t('You · X')}</span>
+              <span className={!miniGame.finished && !miniGame.myTurn ? 'is-active' : ''}><i className="tt-chip is-partner" />{t('{name} · O', { name: partnerFirst })}</span>
             </div>
             <p className="tt-hint">
               {miniGame.finished
-                ? '+15 Duo XP added to your pact.'
+                ? t('+15 Duo XP added to your pact.')
                 : tttVariant === 'BOLT'
                   ? miniGame.fadingMine !== null && miniGame.myTurn
-                    ? 'Your faded X clears on your next tap.'
-                    : 'Only 3 marks stay on the board. No draws.'
-                  : 'Classic rules · 3 in a row or draw.'}
+                    ? t('Your faded X clears on your next tap.')
+                    : t('Only 3 marks stay on the board. No draws.')
+                  : t('Classic rules · 3 in a row or draw.')}
             </p>
             {miniGame.finished && (
               <button type="button" className="tt-rematch" disabled={busy} onClick={() => void start('TIC_TAC_TOE', tttVariant)}>
-                <RotateCcw size={13} aria-hidden="true" /> Rematch
+                <RotateCcw size={13} aria-hidden="true" /> {t('Rematch')}
               </button>
             )}
           </div>
@@ -312,14 +314,14 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
         <div className="rps-mat">
           <div className="rps-tally">
             <div className="rps-who">
-              <span>You</span>
+              <span>{t('You')}</span>
               <strong>{miniGame.myWins}</strong>
               <span className="rps-dots" aria-hidden="true">
                 <i className={miniGame.myWins >= 1 ? 'is-mine' : ''} />
                 <i className={miniGame.myWins >= 2 ? 'is-mine' : ''} />
               </span>
             </div>
-            <span className="rps-sep">Best of 3</span>
+            <span className="rps-sep">{t('Best of 3')}</span>
             <div className="rps-who is-right">
               <span>{partnerFirst}</span>
               <strong>{miniGame.partnerWins}</strong>
@@ -334,10 +336,10 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
             miniGame.myChoice ? (
               <div className="rps-locked">
                 <Lock size={14} aria-hidden="true" />
-                <span>You picked <b>{RPS_LABEL[miniGame.myChoice]}</b>. Waiting for {partnerFirst}.</span>
+                <span>{t('You picked')} <b>{t(RPS_LABEL[miniGame.myChoice])}</b>. {t('Waiting for {name}.', { name: partnerFirst })}</span>
               </div>
             ) : (
-              <div className="rps-row" role="group" aria-label="Choose Rock, Paper, or Scissors">
+              <div className="rps-row" role="group" aria-label={t('Rock Paper Scissors')}>
                 {RPS_OPTIONS.map((opt) => (
                   <button
                     type="button"
@@ -347,16 +349,16 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
                     onClick={() => void makeMove({ choice: opt.id })}
                   >
                     <RpsIcon id={opt.id} size={22} />
-                    <span>{opt.label}</span>
+                    <span>{t(opt.label)}</span>
                   </button>
                 ))}
               </div>
             )
           ) : (
             <div className="rps-done">
-              <span>+15 Duo XP added to your pact.</span>
+              <span>{t('+15 Duo XP added to your pact.')}</span>
               <button type="button" className="tt-rematch" disabled={busy} onClick={() => void start('RPS')}>
-                <RotateCcw size={13} aria-hidden="true" /> Rematch
+                <RotateCcw size={13} aria-hidden="true" /> {t('Rematch')}
               </button>
             </div>
           )}
@@ -365,7 +367,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
             <div className="rps-log">
               {miniGame.history.slice(-3).map((item) => (
                 <span key={item.round} className={item.winner === 'YOU' ? 'is-win' : ''}>
-                  R{item.round} · {RPS_LABEL[item.myChoice]} vs {RPS_LABEL[item.partnerChoice]}
+                  R{item.round} · {t(RPS_LABEL[item.myChoice])} vs {t(RPS_LABEL[item.partnerChoice])}
                   {item.winner === 'YOU' ? ' ✓' : item.winner === 'DRAW' ? ' =' : ''}
                 </span>
               ))}

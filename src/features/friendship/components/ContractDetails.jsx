@@ -6,6 +6,7 @@ import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { shareHakoware } from '../../../lib/share';
 import { buildChaosShareImage } from '../../../lib/chaosShare';
 import { activityLabel } from '../../../lib/circleActivity';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import './ContractDetails.css';
 
 const MODE_NAMES = {
@@ -66,6 +67,7 @@ const checkedInAfterSeasonStart = (perspective, seasonStartedAt) => {
 };
 
 export const ContractDetails = ({ friendship, currentUserId, onAction, socialState = null, onActivitySeen, onOpenConversation }) => {
+  const { t } = useLanguage();
   const [chaosShareState, setChaosShareState] = useState('');
   const [duoSharing, setDuoSharing] = useState(false);
   const shareThisDuo = async () => {
@@ -394,22 +396,22 @@ export const ContractDetails = ({ friendship, currentUserId, onAction, socialSta
           {handle && <small>{handle}</small>}
         </div>
 
-        <div className="contract-detail-chips" aria-label={`${mode}, day ${seasonDay}, season ${seasonNumber}`}>
-          <span className={friendship.templateId === 'CHAOS' ? 'chaos' : ''}>{mode}</span>
-          <span>Day {seasonDay}</span>
-          <span>Season {seasonNumber}</span>
+        <div className="contract-detail-chips" aria-label={`${t(mode)}, ${t('Day {count}', { count: seasonDay })}, ${t('Season {count}', { count: seasonNumber })}`}>
+          <span className={friendship.templateId === 'CHAOS' ? 'chaos' : ''}>{t(mode)}</span>
+          <span>{t('Day {count}', { count: seasonDay })}</span>
+          <span>{t('Season {count}', { count: seasonNumber })}</span>
         </div>
 
         <div className="contract-detail-duo">
-          <div className="contract-detail-meter" aria-label={`Duo XP progress ${xpProgress}%`}>
+          <div className="contract-detail-meter" aria-label={`${t('Duo XP')} ${xpProgress}%`}>
             <span style={{ width: `${xpProgress}%` }} />
           </div>
           <div className="contract-detail-duo-copy">
-            <small>Duo XP</small>
+            <small>{t('Duo XP')}</small>
             <strong>{currentXp.toLocaleString()} / {nextXp.toLocaleString()}</strong>
           </div>
         </div>
-        <button type="button" className="contract-detail-share" disabled={duoSharing} onClick={() => void shareThisDuo()}><Share2 size={15} />{duoSharing ? 'Preparing your Duo…' : 'Share Duo'}</button>
+        <button type="button" className="contract-detail-share" disabled={duoSharing} onClick={() => void shareThisDuo()}><Share2 size={15} />{duoSharing ? t('Preparing…') : t('Share Duo')}</button>
       </div>
 
       <div className="contract-detail-actions" aria-label={`Actions for ${name}`}>

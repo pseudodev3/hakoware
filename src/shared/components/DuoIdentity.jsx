@@ -1,5 +1,6 @@
 import { UserAvatar } from './UserAvatar';
 import { duoLabel, duoStyle } from '../../lib/duoIdentity';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './DuoIdentity.css';
 
 export const DuoCover = ({ cover = 'orbits', className = '' }) => <svg className={`duo-cover ${className}`} viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -7,12 +8,14 @@ export const DuoCover = ({ cover = 'orbits', className = '' }) => <svg className
 </svg>;
 
 export const DuoIdentity = ({ friendship, userId, variant = 'card', children }) => {
+  const { t } = useLanguage();
   const ownFirst = String(friendship.user1?._id || friendship.user1) === String(userId);
   const own = ownFirst ? friendship.user1 : friendship.user2;
   const partner = ownFirst ? friendship.user2 : friendship.user1;
-  return <section className={`duo-identity duo-identity-${variant}`} style={duoStyle(friendship)} aria-label="Your shared Duo">
+  const partnerLabel = partner?.displayName === 'Friend' ? t('Friend') : (partner?.displayName || t('Your friend'));
+  return <section className={`duo-identity duo-identity-${variant}`} style={duoStyle(friendship)} aria-label={t('Your shared space')}>
     <DuoCover cover={friendship.identity?.cover} />
-    <div className="duo-identity-people"><UserAvatar person={own} size="lg" decorative /><UserAvatar person={partner} size="lg" decorative /><span>You + {partner?.displayName || 'your friend'}</span></div>
-    <div className="duo-identity-copy"><span className="duo-identity-kicker"><span>Season {friendship.season?.number || 1}</span><span>Duo Lv. {friendship.duoLevel || 1}</span></span><h2>{duoLabel(friendship, `${own?.displayName || 'You'} + ${partner?.displayName || 'your friend'}`)}</h2>{children}</div>
+    <div className="duo-identity-people"><UserAvatar person={own} size="lg" decorative /><UserAvatar person={partner} size="lg" decorative /><span>{t('You + {name}', { name: partnerLabel })}</span></div>
+    <div className="duo-identity-copy"><span className="duo-identity-kicker"><span>{t('Season {count}', { count: friendship.season?.number || 1 })}</span><span>{t('Duo Lv. {level}', { level: friendship.duoLevel || 1 })}</span></span><h2>{duoLabel(friendship, `${own?.displayName || t('You')} + ${partnerLabel}`)}</h2>{children}</div>
   </section>;
 };

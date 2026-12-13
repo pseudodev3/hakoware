@@ -8,9 +8,11 @@ import {
   sendStrangerMessage
 } from '../../services/strangerTableService';
 import { UserAvatar } from '../../shared/components/UserAvatar';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './StrangerTable.css';
 
 export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
+  const { isZh, t } = useLanguage();
   const [state, setState] = useState(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState('');
@@ -30,7 +32,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
         void onRefresh?.();
       }
     } catch (err) {
-      if (aliveRef.current) setError(err.message || 'Could not reach the table.');
+      if (aliveRef.current) setError(err.message || t('Could not reach the table.'));
     }
   }, [onRefresh]);
 
@@ -66,7 +68,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
         await onRefresh?.();
       }
     } catch (err) {
-      if (aliveRef.current) setError(err.message || 'Something slipped. Try again.');
+      if (aliveRef.current) setError(err.message || t('Something slipped. Try again.'));
     } finally {
       if (aliveRef.current) setBusy('');
     }
@@ -82,24 +84,23 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
 
   if (!state) {
     return (
-      <section className="stranger-stage is-centered" aria-label="Meet someone new">
-        <p className="stranger-loading"><LoaderCircle size={16} className="stranger-spin" /> Setting the table…</p>
+      <section className="stranger-stage is-centered" aria-label={t('Stranger Table')}>
+        <p className="stranger-loading"><LoaderCircle size={16} className="stranger-spin" /> {t('Setting the table…')}</p>
       </section>
     );
   }
 
   if (state.status === 'IDLE') {
     return (
-      <section className="stranger-stage is-centered" aria-label="Meet someone new">
+      <section className="stranger-stage is-centered" aria-label={t('Stranger Table')}>
         <div className="stranger-hero">
           <div className="stranger-mark" aria-hidden="true">
             <MessageCircle size={26} strokeWidth={1.85} />
           </div>
-          <span className="stranger-eyebrow">Stranger Table</span>
-          <h1>Talk to someone new.</h1>
+          <span className="stranger-eyebrow">{t('Stranger Table')}</span>
+          <h1>{t('Talk to someone new.')}</h1>
           <p>
-            No real names, no profiles, no history. Messages disappear when either of you leaves,
-            unless you both choose to save a seat at your Table.
+            {t('No real names, no profiles, no history. Messages disappear when either of you leaves, unless you both choose to save a seat at your Table.')}
           </p>
           <button
             type="button"
@@ -107,15 +108,15 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
             disabled={Boolean(busy)}
             onClick={() => void act('enter', enterStrangerTable)}
           >
-            {busy === 'enter' ? 'Finding a seat…' : 'Start chatting'}
+            {busy === 'enter' ? t('Finding a seat…') : t('Start chatting')}
           </button>
           {state.myMask?.displayName && (
-            <small className="stranger-veil-note">You’ll sit as <b>{state.myMask.displayName}</b></small>
+            <small className="stranger-veil-note">{t('You’ll sit as')} <b>{state.myMask.displayName}</b></small>
           )}
           {error && <p className="stranger-error" role="alert">{error}</p>}
         </div>
         <footer className="stranger-footer">
-          <span>Be kind to the person on the other side.</span>
+          <span>{t('Be kind to the person on the other side.')}</span>
         </footer>
       </section>
     );
@@ -123,14 +124,16 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
 
   if (state.status === 'WAITING') {
     return (
-      <section className="stranger-stage is-centered" aria-label="Waiting for someone new">
+      <section className="stranger-stage is-centered" aria-label={t('Waiting across the table…')}>
         <div className="stranger-hero">
           <div className="stranger-mark is-waiting" aria-hidden="true">
             <LoaderCircle size={24} className="stranger-spin" />
           </div>
-          <h1>Waiting across the table…</h1>
+          <h1>{t('Waiting across the table…')}</h1>
           <p>
-            You’re sitting as <b>{state.myMask?.displayName || 'Quiet Guest'}</b>. As soon as someone else taps in, your conversation opens here.
+            {isZh
+              ? <>你当前以 <b>{state.myMask?.displayName || 'Quiet Guest'}</b> 身份入座。一旦有另一位陌生人进来，对话就会在这里开启。</>
+              : <>You’re sitting as <b>{state.myMask?.displayName || 'Quiet Guest'}</b>. As soon as someone else taps in, your conversation opens here.</>}
           </p>
           <button
             type="button"
@@ -138,12 +141,12 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
             disabled={Boolean(busy)}
             onClick={() => void act('leave', leaveStrangerTable)}
           >
-            Step away
+            {t('Step away')}
           </button>
           {error && <p className="stranger-error" role="alert">{error}</p>}
         </div>
         <footer className="stranger-footer">
-          <span>Be kind to the person on the other side.</span>
+          <span>{t('Be kind to the person on the other side.')}</span>
         </footer>
       </section>
     );
@@ -151,15 +154,15 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
 
   if (state.status === 'GRADUATED') {
     return (
-      <section className="stranger-stage is-centered" aria-label="Saved to your Table">
+      <section className="stranger-stage is-centered" aria-label={t('Veils lifted')}>
         <div className="stranger-hero">
           <div className="stranger-mark is-saved" aria-hidden="true">
             <HeartHandshake size={25} strokeWidth={1.85} />
           </div>
-          <span className="stranger-eyebrow">Veils lifted</span>
-          <h1>Meet {state.partner?.displayName || 'your new friend'}.</h1>
+          <span className="stranger-eyebrow">{t('Veils lifted')}</span>
+          <h1>{t('Meet {name}.', { name: state.partner?.displayName || t('Your friend') })}</h1>
           <p>
-            You both saved a seat. They’re now at your Table of 8. Pick up your conversation, play tabletop games, or plan a real hangout.
+            {t('You both saved a seat. They’re now at your Table of 8. Pick up your conversation, play tabletop games, or plan a real hangout.')}
           </p>
           <div className="stranger-grad-actions">
             <button
@@ -170,7 +173,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
                 onOpenDuo?.(state.friendshipId);
               }}
             >
-              Open your Duo space
+              {t('Open your Duo space')}
             </button>
             <button
               type="button"
@@ -178,7 +181,7 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
               disabled={Boolean(busy)}
               onClick={() => void act('leave', leaveStrangerTable)}
             >
-              Leave stranger table
+              {t('Leave stranger table')}
             </button>
           </div>
         </div>
@@ -187,13 +190,13 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
   }
 
   return (
-    <section className="stranger-room" aria-label="Anonymous conversation">
+    <section className="stranger-room" aria-label={t('Stranger Table')}>
       <header className="stranger-room-bar">
         <div className="stranger-room-person">
           <UserAvatar person={state.strangerMask} size="sm" decorative />
           <div>
-            <strong>{state.strangerMask?.displayName || 'Stranger'}</strong>
-            <small>Veiled · messages vanish when you leave</small>
+            <strong>{state.strangerMask?.displayName || t('Stranger')}</strong>
+            <small>{t('Veiled · messages vanish when you leave')}</small>
           </div>
         </div>
         <div className="stranger-room-actions">
@@ -204,11 +207,11 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
             onClick={() => void act('keep', keepStrangerAtTable)}
           >
             {state.mySaved ? (
-              <><Check size={14} /> Seat saved</>
+              <><Check size={14} /> {t('Seat saved')}</>
             ) : state.partnerSaved ? (
-              <><HeartHandshake size={14} /> Save seat &amp; lift veils</>
+              <><HeartHandshake size={14} /> {t('Save seat & lift veils')}</>
             ) : (
-              <><HeartHandshake size={14} /> Save a seat</>
+              <><HeartHandshake size={14} /> {t('Save a seat')}</>
             )}
           </button>
           <button
@@ -216,24 +219,26 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
             className="stranger-leave-btn"
             disabled={Boolean(busy)}
             onClick={() => void act('leave', leaveStrangerTable)}
-            aria-label="Leave conversation"
+            aria-label={t('Leave')}
           >
-            <DoorOpen size={15} /> Leave
+            <DoorOpen size={15} /> {t('Leave')}
           </button>
         </div>
       </header>
 
       {state.partnerSaved && !state.mySaved && (
         <div className="stranger-nudge" role="status">
-          {state.strangerMask?.displayName || 'They'} wants to stay in touch. Tap <b>Save seat &amp; lift veils</b> to add each other to your Table.
+          {isZh
+            ? <>{state.strangerMask?.displayName || '对方'} 想继续和你保持联系。点<b>留座并互相揭面</b>即可把彼此加入小桌。</>
+            : <>{state.strangerMask?.displayName || 'They'} wants to stay in touch. Tap <b>Save seat &amp; lift veils</b> to add each other to your Table.</>}
         </div>
       )}
 
       <div className="stranger-messages" ref={listRef}>
         {(!state.messages || state.messages.length === 0) ? (
           <div className="stranger-room-empty">
-            <p>You’re connected with <b>{state.strangerMask?.displayName || 'someone new'}</b>.</p>
-            <small>Say hello. Be kind to the person on the other side.</small>
+            <p>{isZh ? <>你已与 <b>{state.strangerMask?.displayName || '一位新朋友'}</b> 坐到同一张桌。</> : <>You’re connected with <b>{state.strangerMask?.displayName || 'someone new'}</b>.</>}</p>
+            <small>{t('Say hello. Be kind to the person on the other side.')}</small>
           </div>
         ) : (
           state.messages.map((msg) => (
@@ -250,11 +255,16 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
         <input
           type="text"
           maxLength={500}
-          placeholder="Say something real…"
+          placeholder={t('Say something real…')}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.nativeEvent?.isComposing || e.keyCode === 229)) {
+              e.preventDefault();
+            }
+          }}
         />
-        <button type="submit" disabled={!draft.trim() || busy === 'send'} aria-label="Send">
+        <button type="submit" disabled={!draft.trim() || busy === 'send'} aria-label={t('Send')}>
           <Send size={16} />
         </button>
       </form>

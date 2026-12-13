@@ -6,6 +6,7 @@ import { Button } from '../../../shared/components/Button';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { sendFriendInvitation } from '../../../services/friendshipService';
 import { shareHakoware } from '../../../lib/share';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import './AddFriendModal.css';
 
 const SIMPLE_PACES = [
@@ -16,6 +17,7 @@ const SIMPLE_PACES = [
 ];
 
 export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillPerson = null, initialTemplateId = 'DONT_GHOST', source = 'DIRECT' }) => {
+  const { t } = useLanguage();
   const [friendIdentifier, setFriendIdentifier] = useState('');
   const [templateId, setTemplateId] = useState('DONT_GHOST');
   const [limit, setLimit] = useState(3);
@@ -59,12 +61,12 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
     event.preventDefault();
     const value = friendIdentifier.trim();
     if (!value) {
-      setStepError('Enter their @username or email first.');
+      setStepError(t('Enter their @username or email first.'));
       return;
     }
     const effectiveLimit = selected.id === 'CUSTOM' ? Number(limit) : selected.limit;
     if (!Number.isInteger(effectiveLimit) || effectiveLimit < 1 || effectiveLimit > 30) {
-      setStepError('Choose a pace between 1 and 30 days.');
+      setStepError(t('Choose a pace between 1 and 30 days.'));
       return;
     }
 
@@ -74,14 +76,14 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
     if (result.success && result.inviteReady && result.requiresSignup) {
       setShareInvite({ ...result, modeName: 'Hakoware table' });
       await onRefresh?.();
-      showToast?.('Invite ready to share', 'SUCCESS');
+      showToast?.(t('Invite ready to share'), 'SUCCESS');
     } else if (result.success) {
-      showToast?.('Table invite sent', 'SUCCESS');
+      showToast?.(t('Table invite sent'), 'SUCCESS');
       reset();
       await onRefresh?.();
       onClose();
     } else {
-      setStepError(result.error || 'Could not send invite');
+      setStepError(result.error || t('Could not send invite'));
     }
     setLoading(false);
   };
@@ -90,9 +92,9 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
     try {
       await navigator.clipboard.writeText(shareInvite.inviteUrl);
       setCopied(true);
-      showToast?.('Invite link copied', 'SUCCESS');
+      showToast?.(t('Invite link copied'), 'SUCCESS');
     } catch {
-      showToast?.('Could not copy the invite link', 'ERROR');
+      showToast?.(t('Could not copy the invite link'), 'ERROR');
     }
   };
 
@@ -110,28 +112,28 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
     if (result.cancelled) return;
     if (result.success && result.method === 'CLIPBOARD') {
       setCopied(true);
-      showToast?.('Invite copied. Send it anywhere.', 'SUCCESS');
+      showToast?.(t('Invite copied. Send it anywhere.'), 'SUCCESS');
     } else if (!result.success) {
-      showToast?.(result.error || 'Could not share the invite', 'ERROR');
+      showToast?.(result.error || t('Could not share the invite'), 'ERROR');
     }
   };
 
   return (
-    <Modal isOpen={isOpen} initialFocusSelector="[data-add-friend-input]" onClose={close} title={shareInvite ? 'Invite ready' : 'Save a seat at your table'} size="md">
+    <Modal isOpen={isOpen} initialFocusSelector="[data-add-friend-input]" onClose={close} title={shareInvite ? t('Invite ready') : t('Save a seat at your table')} size="md">
       {shareInvite ? (
         <div className="invite-share-state">
           <div className="invite-share-icon"><Check size={20} strokeWidth={2} /></div>
           <div className="invite-share-copy">
-            <strong>Invite ready.</strong>
-            <p>Send this link to <b>{shareInvite.recipientLabel}</b>.</p>
+            <strong>{t('Invite ready.')}</strong>
+            <p>{t('Send this link to')} <b>{shareInvite.recipientLabel}</b>.</p>
           </div>
           <button type="button" className="invite-link" onClick={copyInvite} aria-label="Copy Hakoware invite link">
             <span>{shareInvite.inviteUrl}</span>
             {copied ? <Check size={16} /> : <Copy size={16} />}
           </button>
           <div className="new-contract-actions">
-            <Button type="button" variant="secondary" onClick={close}>Done</Button>
-            <Button type="button" variant="aura" icon={Share2} onClick={share}>Share invite</Button>
+            <Button type="button" variant="secondary" onClick={close}>{t('Done')}</Button>
+            <Button type="button" variant="aura" icon={Share2} onClick={share}>{t('Share invite')}</Button>
           </div>
         </div>
       ) : (
@@ -141,15 +143,15 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
               {prefillPerson ? <UserAvatar person={prefillPerson} size="sm" decorative /> : <UsersRound size={20} strokeWidth={1.8} />}
             </span>
             <div>
-              <h3>Who are you inviting?</h3>
-              <p>Type their @username or email. No setup quiz; you can chat, play, and plan hangouts right away.</p>
+              <h3>{t('Who are you inviting?')}</h3>
+              <p>{t('Type their @username or email. No setup quiz; you can chat, play, and plan hangouts right away.')}</p>
             </div>
           </div>
 
           <Input
-            label="Username or email"
+            label={t('Username or email')}
             type="text"
-            placeholder="@username or friend@example.com"
+            placeholder={t('@username or friend@example.com')}
             icon={AtSign}
             value={friendIdentifier}
             onChange={(event) => {
@@ -165,7 +167,7 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
           <details className="invite-pace-details">
             <summary>
               <SlidersHorizontal size={13} aria-hidden="true" />
-              <span>Check-in pace: {selected.name}</span>
+              <span>{t('Check-in pace: {name}', { name: t(selected.name) })}</span>
             </summary>
             <div className="invite-pace-options" role="radiogroup" aria-label="Check-in pace">
               {SIMPLE_PACES.map((pace) => (
@@ -180,13 +182,13 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
                     if (pace.id !== 'CUSTOM') setLimit(pace.limit);
                   }}
                 >
-                  {pace.name}
+                  {t(pace.name)}
                 </button>
               ))}
             </div>
             {templateId === 'CUSTOM' && (
               <Input
-                label="Days between check-ins"
+                label={t('Days between check-ins')}
                 type="number"
                 min="1"
                 max="30"
@@ -201,8 +203,8 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
           {stepError && <p className="contract-step-error" role="alert">{stepError}</p>}
 
           <div className="new-contract-actions single-primary">
-            <Button type="button" variant="secondary" disabled={loading} onClick={close}>Cancel</Button>
-            <Button type="submit" variant="aura" loading={loading}>Send invite</Button>
+            <Button type="button" variant="secondary" disabled={loading} onClick={close}>{t('Cancel')}</Button>
+            <Button type="submit" variant="aura" loading={loading}>{t('Send invite')}</Button>
           </div>
         </form>
       )}

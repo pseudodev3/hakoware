@@ -29,6 +29,12 @@
   justify-content: space-between;
   pointer-events: none;
 }
+.auth-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
 
 .auth-toolbar-button {
   min-height: 42px;

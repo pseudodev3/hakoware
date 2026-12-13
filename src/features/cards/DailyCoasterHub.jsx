@@ -3,10 +3,12 @@ import { Check, Coffee, Sparkles, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { equipCollectibleCharm, flipDailyCoaster, getPlayHub } from '../../services/cardService';
 import { CardArtwork } from './CardArtwork';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './CozyGames.css';
 
 export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, showToast }) => {
   const { refreshUser } = useAuth();
+  const { isZh, t } = useLanguage();
   const [hub, setHub] = useState(null);
   const [flippingSlot, setFlippingSlot] = useState(null);
   const [reward, setReward] = useState(null);
@@ -64,29 +66,29 @@ export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, 
   const activePerk = hub.perks.find((item) => item.id === hub.equippedCharm);
 
   return (
-    <section className={`coaster-hub ${compact ? 'is-compact' : ''}`} aria-label="Daily cafe coaster and Collectible Charms">
+    <section className={`coaster-hub ${compact ? 'is-compact' : ''}`} aria-label={t('Daily cafe coaster')}>
       <div className="coaster-section">
         <div className="coaster-head">
           <div>
-            <h3><Coffee size={15} aria-hidden="true" /> Daily cafe coaster</h3>
-            <p>{hub.coasterFlippedToday ? 'Flipped for today. Fresh coasters tomorrow.' : 'Tap one coaster for free Aura or a Collectible Charm.'}</p>
+            <h3><Coffee size={15} aria-hidden="true" /> {t('Daily cafe coaster')}</h3>
+            <p>{hub.coasterFlippedToday ? t('Flipped for today. Fresh coasters tomorrow.') : t('Tap one coaster for free Aura or a Collectible Charm.')}</p>
           </div>
-          {!hub.coasterFlippedToday && <span className="coaster-ready-pill">Ready</span>}
+          {!hub.coasterFlippedToday && <span className="coaster-ready-pill">{t('Ready')}</span>}
         </div>
 
         {reward ? (
           <div className="coaster-reward-card" role="status">
             <div className="coaster-reward-top">
               <strong>
-                {reward.type === 'CHARM_DROP' ? `Unlocked ${reward.cardName} Charm!` : `+${reward.aura} Aura dropped`}
+                {reward.type === 'CHARM_DROP' ? (isZh ? `获得「${reward.cardName}」小物！` : `Unlocked ${reward.cardName} Charm!`) : `+${reward.aura} ${t('Aura')}`}
               </strong>
-              <span><Zap size={13} aria-hidden="true" /> +{reward.aura} Aura</span>
+              <span><Zap size={13} aria-hidden="true" /> +{reward.aura} {t('Aura')}</span>
             </div>
             {reward.perk && <p className="coaster-reward-perk">{reward.perk}</p>}
             <small>“{reward.quote}”</small>
           </div>
         ) : !hub.coasterFlippedToday ? (
-          <div className="coaster-trio" role="group" aria-label="Pick a cafe coaster to flip">
+          <div className="coaster-trio" role="group" aria-label={t('Daily cafe coaster')}>
             {[0, 1, 2].map((slot) => (
               <button
                 type="button"
@@ -96,8 +98,8 @@ export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, 
                 onClick={() => void handleFlip(slot)}
               >
                 <span className="coaster-mark" aria-hidden="true"><Sparkles size={16} /></span>
-                <strong>Coaster {slot + 1}</strong>
-                <small>Tap to flip</small>
+                <strong>{t('Coaster {num}', { num: slot + 1 })}</strong>
+                <small>{t('Tap to flip')}</small>
               </button>
             ))}
           </div>
@@ -108,11 +110,11 @@ export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, 
         <div className="charm-section">
           <div className="coaster-head">
             <div>
-              <h3><Sparkles size={15} aria-hidden="true" /> Collectible Power-Up Charms</h3>
+              <h3><Sparkles size={15} aria-hidden="true" /> {t('Collectible Power-Up Charms')}</h3>
               <p>
                 {activePerk
-                  ? `Active: ${activePerk.name} · ${activePerk.perk}`
-                  : 'Earn Collectibles from Daily Coasters or trade duplicates with friends, then equip 1 passive perk.'}
+                  ? `${t('Active')}: ${activePerk.name} · ${activePerk.perk}`
+                  : t('Earn collectible charms free from Daily Cafe Coaster flips, equip 1 active passive perk at a time, and trade spare copies with friends.')}
               </p>
             </div>
             <span className="coaster-count-pill">{hub.ownedCharms.length} / {hub.perks.length}</span>
@@ -132,7 +134,7 @@ export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, 
                 >
                   <CardArtwork cardId={item.id} size={44} />
                   <div className="charm-card-copy">
-                    <strong>{item.name}{equipped && <span className="charm-active-tag"><Check size={11} /> Active</span>}</strong>
+                    <strong>{item.name}{equipped && <span className="charm-active-tag"><Check size={11} /> {t('Active')}</span>}</strong>
                     <small>{item.perk}</small>
                   </div>
                 </button>

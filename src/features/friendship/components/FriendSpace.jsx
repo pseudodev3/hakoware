@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Palette, Plus, ScrollText, Send, SmilePlus, Sparkles, Swords, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, Palette, Plus, Reply, ScrollText, Send, Sparkles, Swords, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
-import { getContractTimeline, leaveCoffeeOnTable, markContractTimelineRead, reactToContractMessage, saveDuoKeepsake, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
+import { getContractTimeline, leaveCoffeeOnTable, markContractTimelineRead, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
+import { formatPresenceStatus } from '../../../lib/chatPresence';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { ChatMessageText } from '../../../shared/components/ChatMessageText';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
@@ -18,14 +19,15 @@ import './DuoCare.css';
 import { duoStyle } from '../../../lib/duoIdentity';
 import { showGameMoment } from '../../../lib/gameMoments';
 import { playGameSound } from '../../../lib/gameSounds';
+import { useLanguage } from '../../../i18n/LanguageContext';
 
 const mergeItems = (old, next) => [...new Map([...old, ...next].map((item) => [item.id, item])).values()]
   .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt) || String(a.id).localeCompare(String(b.id)));
-const dateLabel = (value) => {
+const dateLabel = (value, lang, t) => {
   const date = new Date(value); const today = new Date(); const yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return 'Today';
-  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
+  if (date.toDateString() === today.toDateString()) return t('Today');
+  if (date.toDateString() === yesterday.toDateString()) return t('Yesterday');
+  return date.toLocaleDateString(lang === 'zh' ? 'zh-CN' : undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
 };
 const messageTypes = new Set(['MESSAGE', 'CHECKIN_REPLY']);
 const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
@@ -59,9 +61,10 @@ const readRetry = (key) => { try { const value = JSON.parse(localStorage.getItem
 
 export const FriendSpace = ({ friendship, currentUserId, socialState, focusEventId, initialContract = false, onBack, onAction, onRefresh, onActivitySeen }) => {
   const { user: authUser } = useAuth();
+  const { lang, t } = useLanguage();
   const id = friendship._id || friendship.id;
   const { partner } = getContractSides(friendship, currentUserId);
-  const summary = friendSummary(friendship, currentUserId);
+  const summary = friendSummary(friendship, currentUserId, t);
   const [panel, setPanel] = useState(initialContract ? 'contract' : 'chat');
   const contractOpen = panel === 'contract';
   const storyOpen = panel === 'story';
@@ -75,7 +78,10 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [coffeeSent, setCoffeeSent] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [keepingId, setKeepingId] = useState(null);
-  const [reactPickerId, setReactPickerId] = useState(null);
+  const [actionMenu, setActionMenu] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [jumpHighlightId, setJumpHighlightId] = useState(null);
+  const [presence, setPresence] = useState(null);
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [moodBusy, setMoodBusy] = useState(false);
   const [miniGameOpen, setMiniGameOpen] = useState(false);
@@ -112,7 +118,31 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const sendBusy = useRef(false);
   const roomRef = useRef(room);
   const milestoneHistory = useRef(null);
+  const typingActiveRef = useRef(false);
+  const lastTypingPingRef = useRef(0);
+  const typingStopTimerRef = useRef(null);
+  const prevPartnerTypingRef = useRef(false);
+  const jumpTimerRef = useRef(null);
   useEffect(() => { milestoneHistory.current = null; }, [id, currentUserId]);
+  useEffect(() => () => {
+    if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current);
+  }, []);
+  useEffect(() => {
+    if (!actionMenu) return undefined;
+    const onPointerDown = (event) => {
+      if (event.target.closest('[data-action-menu], [data-action-trigger]')) return;
+      setActionMenu(null);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setActionMenu(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [actionMenu]);
   useEffect(() => {
     if (loading) return;
     const previous = milestoneHistory.current;
@@ -128,7 +158,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   }, [draft, draftKey]);
   useLayoutEffect(() => {
     if (nearBottomRef.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [draft, voiceOpen, panel, pendingMessage]);
+  }, [draft, voiceOpen, panel, pendingMessage, presence?.typing, replyTo]);
   useEffect(() => {
     const list = listRef.current;
     if (!list || overlayOpen || !window.ResizeObserver) return undefined;
@@ -169,6 +199,10 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         initialRef.current = false;
       } else if (nearBottomRef.current) scrollRef.current = { bottom: true };
       setRoom((previous) => ({ ...data, items: mergeItems(previous.items, data.items), nextCursor: previous.hasMore ? previous.nextCursor : data.nextCursor, hasMore: previous.hasMore || data.hasMore }));
+      if (data.presence) {
+        prevPartnerTypingRef.current = Boolean(data.presence.typing);
+        setPresence(data.presence);
+      }
       if (!nearBottomRef.current && data.items.some((item) => !roomRef.current.items.some((old) => old.id === item.id))) setNewUpdates(true);
       if (nearBottomRef.current && !overlayOpenRef.current) acknowledge([...data.items, ...(data.focusItem ? [data.focusItem] : [])]);
       syncReads();
@@ -183,12 +217,72 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   }, [focusEventId, initialContract]);
   useEffect(() => {
     aliveRef.current = true; backRef.current?.focus({ preventScroll: true });
+    setReplyTo(null);
+    setActionMenu(null);
     void load();
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
     const timer = setInterval(refresh, miniGameOpen && !overlayOpen ? 4000 : 15000);
     document.addEventListener('visibilitychange', refresh);
     return () => { aliveRef.current = false; requestRef.current += 1; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
   }, [load, miniGameOpen, overlayOpen]);
+  const sendPresencePing = useCallback((isTyping) => {
+    if (!aliveRef.current || unavailable) return;
+    void pingDuoPresence(id, isTyping).then((res) => {
+      if (!aliveRef.current || !res?.presence) return;
+      const wasTyping = prevPartnerTypingRef.current;
+      prevPartnerTypingRef.current = Boolean(res.presence.typing);
+      setPresence(res.presence);
+      if (wasTyping && !res.presence.typing) void load();
+    }).catch(() => {});
+  }, [id, unavailable, load]);
+  const stopTypingNow = useCallback(() => {
+    if (typingStopTimerRef.current) {
+      clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = null;
+    }
+    if (typingActiveRef.current) {
+      typingActiveRef.current = false;
+      sendPresencePing(false);
+    }
+  }, [sendPresencePing]);
+  const signalTyping = useCallback((nextValue) => {
+    if (nextValue.trim().length > 0) {
+      if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = setTimeout(() => {
+        typingStopTimerRef.current = null;
+        if (typingActiveRef.current) {
+          typingActiveRef.current = false;
+          sendPresencePing(false);
+        }
+      }, 3200);
+      const now = Date.now();
+      if (!typingActiveRef.current || now - lastTypingPingRef.current > 2200) {
+        typingActiveRef.current = true;
+        lastTypingPingRef.current = now;
+        sendPresencePing(true);
+      }
+    } else {
+      stopTypingNow();
+    }
+  }, [sendPresencePing, stopTypingNow]);
+  useEffect(() => {
+    if (unavailable || overlayOpen) return undefined;
+    const tick = () => {
+      if (document.visibilityState === 'visible') sendPresencePing(typingActiveRef.current);
+    };
+    const timer = setInterval(tick, 3000);
+    return () => {
+      clearInterval(timer);
+      if (typingStopTimerRef.current) {
+        clearTimeout(typingStopTimerRef.current);
+        typingStopTimerRef.current = null;
+      }
+      if (typingActiveRef.current) {
+        typingActiveRef.current = false;
+        void pingDuoPresence(id, false).catch(() => {});
+      }
+    };
+  }, [id, unavailable, overlayOpen, sendPresencePing]);
   useEffect(() => { if (!initialRef.current) void load(); }, [friendship.duoXP, friendship.user1Perspective?.lastInteraction, friendship.user2Perspective?.lastInteraction, load]);
   useLayoutEffect(() => {
     const list = listRef.current; const pending = scrollRef.current;
@@ -244,15 +338,21 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setSendError(''); setNewUpdates(false);
     void load(); void callbacks.current.onRefresh?.();
   };
-  const sendText = async (event, retryText) => {
+  const sendText = async (event, retryText, retryReply = null) => {
     event?.preventDefault();
     const text = (retryText ?? draft).trim();
     if (!text || sendBusy.current) return;
-    const payload = failedSend.current?.text === text ? failedSend.current : { clientId: crypto.randomUUID(), text };
+    stopTypingNow();
+    const activeReply = retryReply ?? replyTo;
+    const payload = failedSend.current?.text === text && (failedSend.current?.replyToId || null) === (activeReply?.id || null)
+      ? failedSend.current
+      : { clientId: crypto.randomUUID(), text, ...(activeReply?.id ? { replyToId: activeReply.id } : {}) };
     failedSend.current = payload; sendBusy.current = true; setSending(true); setSendError('');
     try { localStorage.setItem(`${draftKey}:retry`, JSON.stringify(payload)); } catch { /* The in-memory retry key still prevents duplicate sends. */ }
-    setPendingMessage({ id: payload.clientId, text, createdAt: new Date().toISOString(), status: 'SENDING' });
+    setPendingMessage({ id: payload.clientId, text, replyTo: activeReply || null, createdAt: new Date().toISOString(), status: 'SENDING' });
+    setReplyTo(null);
     setPlusMenuOpen(false);
+    setActionMenu(null);
     try {
       await send(payload);
       if (aliveRef.current) { failedSend.current = null; try { localStorage.removeItem(`${draftKey}:retry`); } catch { /* Optional local storage. */ } setPendingMessage(null); setDraft((value) => value.trim() === text ? '' : value); composerRef.current?.focus({ preventScroll: true }); }
@@ -261,6 +361,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   };
   const handleKeep = async (item) => {
     if (!item?.id || item.kept || keepingId) return;
+    setActionMenu(null);
     setKeepingId(item.id);
     try {
       await saveDuoKeepsake(id, { eventId: item.id });
@@ -278,7 +379,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   };
   const handleReact = async (item, emoji) => {
     if (!item?.id) return;
-    setReactPickerId(null);
+    setActionMenu(null);
     try {
       const result = await reactToContractMessage(id, item.id, emoji);
       if (!aliveRef.current) return;
@@ -289,6 +390,41 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     } catch (err) {
       if (aliveRef.current) setError(err.message || 'Could not update reaction.');
     }
+  };
+  const toggleActionMenu = (itemId, targetEl) => {
+    setActionMenu((current) => {
+      if (current?.id === itemId) return null;
+      const rect = targetEl?.getBoundingClientRect?.();
+      const listRect = listRef.current?.getBoundingClientRect?.();
+      const spaceAbove = rect && listRect ? rect.top - listRect.top : 200;
+      return { id: itemId, below: spaceAbove < 68 };
+    });
+  };
+  const handleBubbleTap = (event, itemId) => {
+    if (window.getSelection?.()?.toString?.()) return;
+    if (event.target.closest('a, button, audio, input')) return;
+    toggleActionMenu(itemId, event.currentTarget);
+  };
+  const startReply = (item) => {
+    setActionMenu(null);
+    setPlusMenuOpen(false);
+    setReplyTo({
+      id: item.id,
+      mine: Boolean(item.mine),
+      actorName: item.mine ? t('You') : (partner?.displayName || item.actorName || t('Your friend')),
+      kind: item.type === 'CARE_POSTCARD' ? 'POSTCARD' : (item.voice ? 'VOICE' : 'TEXT'),
+      text: item.voice ? t('Voice message') : String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+    });
+    requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+  };
+  const jumpToMessage = (targetId) => {
+    if (!targetId || !listRef.current) return;
+    const node = Array.from(listRef.current.querySelectorAll('[data-friend-event]')).find((element) => element.dataset.friendEvent === targetId);
+    if (!node) return;
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setJumpHighlightId(targetId);
+    if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current);
+    jumpTimerRef.current = setTimeout(() => setJumpHighlightId(null), 1400);
   };
   const handleQuickCoffee = async () => {
     if (coffeeBusy || coffeeSent) return;
@@ -343,28 +479,81 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </div>
     );
   };
-  const renderReactControl = (item) => (
-    <div className="friend-react-wrap">
+  const renderActionTray = (item, canKeep) => {
+    if (actionMenu?.id !== item.id) return null;
+    const myEmojis = new Set((item.reactions || []).filter((r) => r.mine).map((r) => r.emoji));
+    return (
+      <div
+        className={`friend-action-tray ${actionMenu.below ? 'is-below' : ''}`}
+        data-action-menu="true"
+        role="toolbar"
+        aria-label={t('Message actions')}
+      >
+        {WARM_REACTIONS.map((emoji) => (
+          <button
+            type="button"
+            key={emoji}
+            className={`friend-action-tray-emoji ${myEmojis.has(emoji) ? 'is-active' : ''}`}
+            aria-label={`${t('React')} ${emoji}`}
+            aria-pressed={myEmojis.has(emoji)}
+            onClick={() => void handleReact(item, emoji)}
+          >
+            {emoji}
+          </button>
+        ))}
+        <span className="friend-action-tray-sep" aria-hidden="true" />
+        <button
+          type="button"
+          className="friend-action-tray-btn"
+          aria-label={t('Reply to message')}
+          title={t('Reply')}
+          onClick={() => startReply(item)}
+        >
+          <Reply size={15} />
+        </button>
+        {canKeep && (
+          <button
+            type="button"
+            className={`friend-action-tray-btn is-save ${item.kept ? 'is-kept' : ''}`}
+            disabled={item.kept || keepingId === item.id}
+            aria-label={item.kept ? t('Saved to keepsake shelf') : t('Save to keepsake shelf')}
+            title={item.kept ? t('Saved to keepsake shelf') : t('Save to keepsake shelf')}
+            onClick={() => void handleKeep(item)}
+          >
+            <Bookmark size={14} fill={item.kept ? 'currentColor' : 'none'} />
+          </button>
+        )}
+      </div>
+    );
+  };
+  const renderActionTrigger = (item) => (
+    <button
+      type="button"
+      data-action-trigger="true"
+      className={`friend-action-trigger ${actionMenu?.id === item.id ? 'is-open' : ''}`}
+      aria-label={t('Message actions')}
+      aria-expanded={actionMenu?.id === item.id}
+      onClick={(event) => toggleActionMenu(item.id, event.currentTarget)}
+    >
+      <MoreHorizontal size={15} />
+    </button>
+  );
+  const renderReplyQuote = (quote) => {
+    if (!quote?.id) return null;
+    const author = quote.mine ? t('You') : (quote.actorName || partner?.displayName || t('Your friend'));
+    const preview = quote.kind === 'VOICE' ? t('Voice message') : quote.text;
+    return (
       <button
         type="button"
-        className={`friend-keep-btn friend-react-btn ${reactPickerId === item.id ? 'is-open' : ''}`}
-        aria-label="React to message"
-        aria-expanded={reactPickerId === item.id}
-        onClick={() => setReactPickerId((current) => (current === item.id ? null : item.id))}
+        className="friend-reply-quote"
+        aria-label={`${t('Jump to replied message')}: ${author}`}
+        onClick={(event) => { event.stopPropagation(); jumpToMessage(quote.id); }}
       >
-        <SmilePlus size={15} />
+        <strong>{author}</strong>
+        <span>{preview}</span>
       </button>
-      {reactPickerId === item.id && (
-        <div className="friend-react-popover" role="group" aria-label="Warm reactions">
-          {WARM_REACTIONS.map((emoji) => (
-            <button type="button" key={emoji} aria-label={`React with ${emoji}`} onClick={() => void handleReact(item, emoji)}>
-              {emoji}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    );
+  };
   const shared = socialState?.firstMutualCheckin;
   const moment = socialState?.moment;
   const checkinAvailable = canCheckin(friendship, currentUserId);
@@ -380,44 +569,37 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     const postcard = item.type === 'CARE_POSTCARD';
     const conversation = messageTypes.has(item.type);
     const isFocus = item.id === focusEventId;
+    const isJump = item.id === jumpHighlightId;
     const routine = routineTypes.has(item.type) && !item.milestone && !item.voice && !item.voiceUnavailable && !item.moment;
     const groupedBefore = messagesTogether(previous, item);
     const groupedAfter = messagesTogether(item, next);
     const showPartnerAvatar = !item.mine && !groupedAfter;
     if (postcard) {
-      return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event conversation has-postcard ${item.mine ? 'mine' : 'theirs'} ${isFocus ? 'is-focused' : ''}`}>
+      return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event conversation has-postcard ${item.mine ? 'mine' : 'theirs'} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
         <div className="friend-bubble-row">
           {!item.mine && <span className="friend-msg-avatar"><UserAvatar person={partner} size="sm" decorative /></span>}
-          <div className={`friend-postcard tone-${item.postcard?.tone || 'tangerine'}`}>
-            <div className="friend-postcard-top">
-              <span className="friend-postcard-stamp"><Heart size={12} aria-hidden="true" /> {item.postcard?.stamp || 'Care postcard'}</span>
-              <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
-            </div>
-            <p className="friend-postcard-body">{item.text}</p>
-            <div className="friend-postcard-foot">
-              <span>{item.postcard?.label || 'Care postcard'}</span>
-              <span>{item.mine ? `To ${partner?.displayName || 'your friend'}` : `From ${item.actorName}`}</span>
+          <div className="friend-bubble-stage">
+            {renderActionTray(item, true)}
+            <div className={`friend-postcard tone-${item.postcard?.tone || 'tangerine'}`} onClick={(event) => handleBubbleTap(event, item.id)}>
+              <div className="friend-postcard-top">
+                <span className="friend-postcard-stamp"><Heart size={12} aria-hidden="true" /> {t(item.postcard?.stamp || 'Care postcard')}</span>
+                <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
+              </div>
+              <p className="friend-postcard-body">{item.text}</p>
+              <div className="friend-postcard-foot">
+                <span>{t(item.postcard?.label || 'Care postcard')}</span>
+                <span>{item.mine ? t('To {name}', { name: partner?.displayName || t('Your friend') }) : t('From {name}', { name: item.actorName })}</span>
+              </div>
             </div>
           </div>
-          <div className="friend-bubble-actions">
-            {renderReactControl(item)}
-            <button
-              type="button"
-              className={`friend-keep-btn ${item.kept ? 'is-kept' : ''}`}
-              disabled={item.kept || keepingId === item.id}
-              aria-label={item.kept ? 'Saved to keepsake shelf' : 'Save postcard to keepsake shelf'}
-              title={item.kept ? 'Saved to keepsake shelf' : 'Save to keepsake shelf'}
-              onClick={() => void handleKeep(item)}
-            >
-              <Bookmark size={16} fill={item.kept ? 'currentColor' : 'none'} />
-            </button>
-          </div>
+          {renderActionTrigger(item)}
         </div>
         {renderReactions(item)}
-        {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />Checked in, +{item.checkin.xp} Duo XP</span>}
+        {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />{t('Checked in, +{xp} Duo XP', { xp: item.checkin.xp })}</span>}
       </article>;
     }
-    return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event ${conversation ? 'conversation' : 'shared-event'} ${routine ? 'is-routine' : ''} ${item.mine ? 'mine' : 'theirs'} ${groupedBefore ? 'is-grouped-before' : ''} ${groupedAfter ? 'is-grouped-after' : ''} ${isFocus ? 'is-focused' : ''}`}>
+    const canKeepMessage = Boolean(item.text) && !item.voice;
+    return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event ${conversation ? 'conversation' : 'shared-event'} ${routine ? 'is-routine' : ''} ${item.mine ? 'mine' : 'theirs'} ${groupedBefore ? 'is-grouped-before' : ''} ${groupedAfter ? 'is-grouped-after' : ''} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
       {conversation ? <>
         <div className="friend-bubble-row">
           {!item.mine && (
@@ -425,81 +607,85 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               {showPartnerAvatar && <UserAvatar person={partner} size="sm" decorative />}
             </span>
           )}
-          <div className={`friend-message-bubble ${item.voice || item.voiceUnavailable ? 'has-voice' : ''}`}>
-          {!item.mine && <span className="friend-message-author friend-space-sr-only">{item.actorName}</span>}
-          {item.voice ? <VoiceMessage voice={item.voice} /> : <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} />}
-          {item.voiceUnavailable && <small>Audio is no longer available.</small>}
-          <span className="friend-message-meta"><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>{item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? 'Read by your friend' : 'Sent'} title={item.receipt.status === 'READ' ? 'Read by your friend' : 'Sent'}>{item.receipt.status === 'READ' ? <CheckCheck size={16} /> : <Check size={16} />}</span>}</span>
-          {item.mine && item.checkin?.status === 'NEEDS_ACTION' && <span className="friend-message-checkin-note">{item.checkin.reason}</span>}
+          <div className="friend-bubble-stage">
+            {renderActionTray(item, canKeepMessage)}
+            <div className={`friend-message-bubble ${item.voice || item.voiceUnavailable ? 'has-voice' : ''}`} onClick={(event) => handleBubbleTap(event, item.id)}>
+              {!item.mine && <span className="friend-message-author friend-space-sr-only">{item.actorName}</span>}
+              {renderReplyQuote(item.replyTo)}
+              {item.voice ? <VoiceMessage voice={item.voice} /> : <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} />}
+              {item.voiceUnavailable && <small>{t('Audio is no longer available.')}</small>}
+              <span className="friend-message-meta">
+                {item.kept && <span className="friend-message-kept-mark" title={t('Saved to keepsake shelf')} aria-label={t('Saved to keepsake shelf')}><Bookmark size={11} fill="currentColor" /></span>}
+                <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
+                {item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')} title={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')}>{item.receipt.status === 'READ' ? <CheckCheck size={15} /> : <Check size={15} />}</span>}
+              </span>
+              {item.mine && item.checkin?.status === 'NEEDS_ACTION' && <span className="friend-message-checkin-note">{item.checkin.reason}</span>}
+            </div>
           </div>
-          <div className="friend-bubble-actions">
-            {renderReactControl(item)}
-            {Boolean(item.text) && !item.voice && (
-              <button
-                type="button"
-                className={`friend-keep-btn ${item.kept ? 'is-kept' : ''}`}
-                disabled={item.kept || keepingId === item.id}
-                aria-label={item.kept ? 'Saved to keepsake shelf' : 'Save message to keepsake shelf'}
-                title={item.kept ? 'Saved to keepsake shelf' : 'Save to keepsake shelf'}
-                onClick={() => void handleKeep(item)}
-              >
-                <Bookmark size={15} fill={item.kept ? 'currentColor' : 'none'} />
-              </button>
-            )}
-          </div>
+          {renderActionTrigger(item)}
         </div>
         {renderReactions(item)}
-        {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />Checked in, +{item.checkin.xp} Duo XP</span>}
-      </> : <div className="friend-shared-event"><span className="friend-event-label">{item.text}{item.xp > 0 && <small>+{item.xp} Duo XP</small>}</span>
-        {item.milestone && <button type="button" className="friend-milestone-replay" onClick={() => showGameMoment({ userId: currentUserId, contractId: id, eventId: item.id, type: item.type, milestone: item.milestone })}>{item.type === 'SEASON_COMPLETED' ? 'Relive the season' : 'A shared win. Take a look.'}</button>}
+        {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />{t('Checked in, +{xp} Duo XP', { xp: item.checkin.xp })}</span>}
+      </> : <div className="friend-shared-event"><span className="friend-event-label">{item.text}{item.xp > 0 && <small>+{item.xp} {t('Duo XP')}</small>}</span>
+        {item.milestone && <button type="button" className="friend-milestone-replay" onClick={() => showGameMoment({ userId: currentUserId, contractId: id, eventId: item.id, type: item.type, milestone: item.milestone })}>{item.type === 'SEASON_COMPLETED' ? t('Relive the season') : t('A shared win. Take a look.')}</button>}
         {item.voice && <VoiceMessage voice={item.voice} />}
-        {item.voiceUnavailable && <small>Older voice check-in, audio isn’t linked here.</small>}
+        {item.voiceUnavailable && <small>{t('Older voice check-in, audio isn’t linked here.')}</small>}
         {item.moment && <div className="friend-moment-reveal"><p>{item.moment.prompt}</p>{item.moment.answers.map((answer, index) => <span key={index}><strong>{answer.name}</strong>{answer.value}</span>)}</div>}
-        <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
-        {item.type === 'CAPSULE_SEALED' && <div className="friend-event-actions"><button type="button" className="friend-capsule-link" onClick={() => openPanel('story')}>Open shelf</button></div>}
-        {!item.mine && ['CHECKIN', 'VOICE_CHECKIN'].includes(item.type) && socialState?.latestPartnerCheckin?.eventId === item.id && <div className="friend-event-actions"><button onClick={() => composerRef.current?.focus({ preventScroll: true })}>Reply <MessageCircle size={13} /></button><button onClick={() => openContract(true)}>React </button></div>}
+        <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
+        {item.type === 'CAPSULE_SEALED' && <div className="friend-event-actions"><button type="button" className="friend-capsule-link" onClick={() => openPanel('story')}>{t('Open shelf')}</button></div>}
+        {!item.mine && ['CHECKIN', 'VOICE_CHECKIN'].includes(item.type) && socialState?.latestPartnerCheckin?.eventId === item.id && <div className="friend-event-actions"><button onClick={() => composerRef.current?.focus({ preventScroll: true })}>{t('Reply')} <MessageCircle size={13} /></button><button onClick={() => openContract(true)}>{t('React')} </button></div>}
       </div>}
     </article>;
   };
   const focusOutsidePage = room.focusItem && !room.items.some((item) => item.id === room.focusItem.id);
-  return <section className="friend-space" style={roomStyle} aria-label={`Your space with ${partner?.displayName || 'your friend'}`}>
+  const presenceStatus = formatPresenceStatus(presence, t);
+  const partnerFirst = (partner?.displayName || t('Your friend')).trim().split(/\s+/)[0];
+  return <section className="friend-space" style={roomStyle} aria-label={partner?.displayName || t('Your friend')}>
     <header className="friend-space-header">
       <DuoCover cover={friendship.identity?.cover} className="friend-space-header-cover" />
-      <button ref={backRef} className="friend-space-back" onClick={onBack} aria-label="Back to your circle"><ArrowLeft size={19} /></button>
+      <button ref={backRef} className="friend-space-back" onClick={onBack} aria-label={t('Back to your circle')}><ArrowLeft size={19} /></button>
       <div className="friend-header-avatar-ring">
         <UserAvatar person={partner} size="sm" decorative />
+        {(presence?.online || presence?.typing) && <span className="friend-presence-avatar-dot" aria-hidden="true" />}
       </div>
       <div className="friend-space-identity">
-        <h1>{friendship.identity?.name || partner?.displayName || 'Your friend'}</h1>
+        <h1>{friendship.identity?.name || partner?.displayName || t('Your friend')}</h1>
         <div className="friend-identity-chips">
-          <span>{friendship.identity?.name ? `With ${partner?.displayName || 'your friend'}` : partner?.username ? `@${partner.username}` : 'Your shared space'}</span>
-          {daysTogether > 1 && <span className="friend-identity-pill">Day {daysTogether}</span>}
-          <span className="friend-identity-pill">Lv. {friendship.duoLevel || 1}</span>
+          {presenceStatus ? (
+            <span className={`chat-presence-label is-${presenceStatus.state}`}>
+              {(presenceStatus.state === 'online' || presenceStatus.state === 'typing') && <i className="chat-presence-dot" aria-hidden="true" />}
+              {presenceStatus.label}
+            </span>
+          ) : (
+            <span>{friendship.identity?.name ? t('With {name}', { name: partner?.displayName || t('Your friend') }) : partner?.username ? `@${partner.username}` : t('Your shared space')}</span>
+          )}
+          {daysTogether > 1 && <span className="friend-identity-pill">{t('Day {count}', { count: daysTogether })}</span>}
+          <span className="friend-identity-pill">{t('Lv. {level}', { level: friendship.duoLevel || 1 })}</span>
         </div>
       </div>
       <div className="friend-room-tabs" role="tablist" aria-label="Duo views">
         <button type="button" role="tab" aria-selected={panel === 'chat'} className={panel === 'chat' ? 'is-active' : ''} onClick={() => openPanel('chat')}>
           <MessageCircle size={15} aria-hidden="true" />
-          <span>Chat</span>
+          <span>{t('Chat')}</span>
         </button>
         <button type="button" role="tab" aria-selected={plansOpen} className={`friend-space-story-btn ${plansOpen ? 'is-active' : ''}`} onClick={() => openPanel('plans')}>
           <MapPin size={15} aria-hidden="true" />
-          <span>Plans</span>
+          <span>{t('Plans')}</span>
           {((room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe) || room.plans?.items?.some((p) => p.partnerConfirmed && !p.myConfirmed)) && <span className="friend-story-dot" aria-hidden="true" />}
         </button>
         <button type="button" role="tab" aria-selected={storyOpen} className={`friend-space-story-btn ${storyOpen ? 'is-active' : ''}`} onClick={() => openPanel('story')}>
           <Bookmark size={15} aria-hidden="true" />
-          <span>Shelf</span>
+          <span>{t('Shelf')}</span>
           {readyCapsules > 0 && <span className="friend-story-dot" aria-hidden="true" />}
         </button>
       </div>
-      <button type="button" className="friend-space-style" aria-label="Style your Duo" title="Style your Duo" onClick={() => onAction('SETTINGS', friendship)}><Palette size={18} /></button>
+      <button type="button" className="friend-space-style" aria-label={t('Style your Duo')} title={t('Style your Duo')} onClick={() => onAction('SETTINGS', friendship)}><Palette size={18} /></button>
     </header>
-    {showHealth && <div className={`friend-space-health ${summary.tone}`}><span><i aria-hidden="true" />{summary.label}</span><button type="button" className="friend-health-cta" onClick={() => onAction(friendship.season?.status === 'COMPLETE' ? 'RECAP' : 'CHECKIN', friendship)} disabled={friendship.season?.status !== 'COMPLETE' && !checkinAvailable}>{friendship.season?.status === 'COMPLETE' ? 'See recap' : checkinAvailable ? 'Check in' : 'Checked in'}<Check size={13} /></button></div>}
+    {showHealth && <div className={`friend-space-health ${summary.tone}`}><span><i aria-hidden="true" />{summary.label}</span><button type="button" className="friend-health-cta" onClick={() => onAction(friendship.season?.status === 'COMPLETE' ? 'RECAP' : 'CHECKIN', friendship)} disabled={friendship.season?.status !== 'COMPLETE' && !checkinAvailable}>{friendship.season?.status === 'COMPLETE' ? t('See recap') : checkinAvailable ? t('Check in') : t('Checked in')}<Check size={13} /></button></div>}
     {!overlayOpen && readyCapsules > 0 && (
       <button type="button" className="friend-space-capsule-banner" onClick={() => openPanel('story')}>
         <span className="friend-capsule-banner-badge"><Sparkles size={14} aria-hidden="true" /></span>
-        <span><strong>{readyCapsules === 1 ? 'A sealed note is ready to open.' : `${readyCapsules} sealed notes are ready to open.`}</strong> Tap to break the seal on your shelf.</span>
+        <span><strong>{readyCapsules === 1 ? t('A sealed note is ready to open.') : t('{count} sealed notes are ready to open.', { count: readyCapsules })}</strong> {t('Tap to break the seal on your shelf.')}</span>
       </button>
     )}
     {!overlayOpen && (() => {
@@ -509,8 +695,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         <div className="friend-special-date-whisper" role="status">
           <Cake size={15} aria-hidden="true" />
           <span>
-            <strong>{soon.daysUntil === 0 ? 'Today' : 'Tomorrow'}: {soon.title}</strong>
-            <small>Just a quiet reminder for you. Send a voice note, postcard, or give them a call.</small>
+            <strong>{t('{day}: {title}', { day: soon.daysUntil === 0 ? t('Today') : t('Tomorrow'), title: soon.title })}</strong>
+            <small>{t('Just a quiet reminder for you. Send a voice note, postcard, or give them a call.')}</small>
           </span>
         </div>
       );
@@ -522,7 +708,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             {room.moods?.partner && (
               <span className={`friend-mood-chip is-partner tone-${room.moods.partner.tone}`}>
                 <span aria-hidden="true">{room.moods.partner.emoji}</span>
-                <span>{(partner?.displayName || 'Friend').trim().split(/\s+/)[0]}: {room.moods.partner.label}</span>
+                <span>{(partner?.displayName || t('Friend')).trim().split(/\s+/)[0]}: {t(room.moods.partner.label)}</span>
               </span>
             )}
             <button
@@ -533,27 +719,27 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               onClick={() => { setMiniGameOpen(false); setMoodPickerOpen((v) => !v); }}
             >
               <span aria-hidden="true">{room.moods?.mine ? room.moods.mine.emoji : '☕'}</span>
-              <span>{room.moods?.mine ? `You: ${room.moods.mine.label}` : 'Mood'}</span>
+              <span>{room.moods?.mine ? t('You: {label}', { label: t(room.moods.mine.label) }) : t('Mood')}</span>
             </button>
             <button
               type="button"
               className={`friend-coffee-chip ${coffeeSent ? 'is-sent' : ''}`}
               disabled={coffeeBusy || coffeeSent}
               onClick={() => void handleQuickCoffee()}
-              title="Send a gentle thinking-of-you coffee (no reply needed)"
+              title={t('Send a gentle thinking-of-you coffee (no reply needed)')}
             >
               <Coffee size={13} aria-hidden="true" />
-              <span>{coffeeSent ? 'Thinking of you sent' : coffeeBusy ? 'Sending…' : 'Thinking of you'}</span>
+              <span>{coffeeSent ? t('Thinking of you sent') : coffeeBusy ? t('Sending…') : t('Thinking of you')}</span>
             </button>
             {room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe ? (
               <button type="button" className="friend-plan-chip is-confirm" onClick={() => openPanel('plans')}>
                 <Check size={13} aria-hidden="true" />
-                <span>Confirm we hung out</span>
+                <span>{t('Confirm we hung out')}</span>
               </button>
             ) : room.plans?.pinned ? (
               <button type="button" className="friend-plan-chip" onClick={() => openPanel('plans')}>
                 <MapPin size={12} aria-hidden="true" />
-                <span>Next: {room.plans.pinned.title}{room.plans.pinned.when ? ` · ${room.plans.pinned.when}` : ''}</span>
+                <span>{t('Next: {title}', { title: room.plans.pinned.title })}{room.plans.pinned.when ? ` · ${room.plans.pinned.when}` : ''}</span>
               </button>
             ) : null}
           </div>
@@ -567,18 +753,18 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               <Gamepad2 size={13} aria-hidden="true" />
               <span>
                 {room.miniGame?.finished
-                  ? room.miniGame.winner === 'YOU' ? 'You won · Rematch' : 'Rematch'
+                  ? room.miniGame.winner === 'YOU' ? t('You won · Rematch') : t('Rematch')
                   : room.miniGame?.myTurn
-                    ? `Your turn · ${room.miniGame.label}`
+                    ? t('Your turn · {label}', { label: t(room.miniGame.label) })
                     : room.miniGame
-                      ? room.miniGame.label
-                      : 'Play'}
+                      ? t(room.miniGame.label)
+                      : t('Play')}
               </span>
             </button>
           </div>
         </div>
         {moodPickerOpen && (
-          <div className="friend-mood-picker" role="group" aria-label="Choose your mood coaster">
+          <div className="friend-mood-picker" role="group" aria-label={t('Mood')}>
             {MOOD_COASTERS.map((option) => (
               <button
                 type="button"
@@ -588,12 +774,12 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 onClick={() => void handleSelectMood(option.id)}
               >
                 <span aria-hidden="true">{option.emoji}</span>
-                <span>{option.label}</span>
+                <span>{t(option.label)}</span>
               </button>
             ))}
             {room.moods?.mine && (
               <button type="button" className="friend-mood-clear" disabled={moodBusy} onClick={() => void handleSelectMood(null)}>
-                Clear
+                {t('Clear')}
               </button>
             )}
           </div>
@@ -601,7 +787,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {miniGameOpen && (
           <DuoMiniGameCard
             friendshipId={id}
-            partnerName={partner?.displayName || 'your friend'}
+            partnerName={partner?.displayName || t('Your friend')}
             miniGame={room.miniGame}
             onClose={() => setMiniGameOpen(false)}
             onUpdated={(nextGame, rewards) => {
@@ -616,8 +802,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </div>
     )}
     {summary.needsAction && !overlayOpen && <button className="friend-space-attention" onClick={() => openContract(true)}><span>{summary.detail}</span></button>}
-    {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>Back to conversation <MessageCircle size={16} /></button></div> : plansOpen ? <div className="friend-space-contract"><DuoPlansPanel friendshipId={id} partnerName={partner?.displayName || 'your friend'} plans={room.plans} onOpenPact={() => openPanel('contract')} onUpdated={(nextPlans, rewards) => { setRoom((previous) => ({ ...previous, plans: nextPlans })); if (rewards) { void load(); void callbacks.current.onRefresh?.(); } }} /></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || 'your friend'} onOpenConversation={() => openPanel('chat')} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>
-      {moment?.status === 'OPEN' && <button className="friend-space-moment" onClick={() => openContract(true)}><span>{moment.type === 'SPLIT_DECISION' ? 'Split Decision' : moment.type === 'DOUBLE_DARE' ? 'Double Dare' : 'Hot Seat'} · {moment.answered ? 'Waiting on them' : 'Your turn'}</span></button>}
+    {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>{t('Back to conversation')} <MessageCircle size={16} /></button></div> : plansOpen ? <div className="friend-space-contract"><DuoPlansPanel friendshipId={id} partnerName={partner?.displayName || t('Your friend')} plans={room.plans} onOpenPact={() => openPanel('contract')} onUpdated={(nextPlans, rewards) => { setRoom((previous) => ({ ...previous, plans: nextPlans })); if (rewards) { void load(); void callbacks.current.onRefresh?.(); } }} /></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || t('Your friend')} onOpenConversation={() => openPanel('chat')} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>
+      {moment?.status === 'OPEN' && <button className="friend-space-moment" onClick={() => openContract(true)}><span>{moment.type === 'SPLIT_DECISION' ? t('Split Decision') : moment.type === 'DOUBLE_DARE' ? t('Double Dare') : t('Hot Seat')} · {moment.answered ? t('Waiting on them') : t('Your turn')}</span></button>}
       <div className="friend-space-timeline" ref={listRef} onScroll={() => {
         const list = listRef.current;
         // A keyboard resize can emit scroll before ResizeObserver runs. It
@@ -626,38 +812,58 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         nearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 100;
         if (nearBottomRef.current) { setNewUpdates(false); acknowledge(room.items); syncReads(); }
       }}>
-        {error && <div className="friend-space-error" role="status"><span>{error}</span><button onClick={() => void load()}>Retry</button></div>}
-        {loading && !room.items.length ? <div className="friend-space-empty" role="status">Opening your space…</div> : <>
-          {room.hasMore && <button className="friend-load-older" disabled={loadingOlder} onClick={() => void older()}>{loadingOlder ? 'Loading…' : 'Earlier messages'}</button>}
-          {shared && <div className="friend-first-shared"><span>First check-in together</span><strong>Both showed up.</strong><p>You + {partner?.displayName} earned {shared.xp} Duo XP together.</p><button onClick={() => onActivitySeen?.([shared])} aria-label="Dismiss first shared check-in"><X size={16} /></button></div>}
-          {focusOutsidePage && <section className="friend-opened-update" aria-label="Opened from Activity"><span>Opened from Activity</span>{renderItem(room.focusItem)}</section>}
-          {!room.items.length && !error && <div className="friend-space-empty"><div className="friend-empty-badge"><MessageCircle size={26} strokeWidth={1.7} /></div><strong>Pull up a chair with {partner?.displayName}.</strong><p>Drop a message, send a warm postcard, or leave a voice note. Everything you keep stays on your shelf.</p><button type="button" className="btn btn-aura btn-sm" onClick={() => setPostcardOpen(true)}><Mail size={15} />Send first postcard</button></div>}
-          {room.items.map((item, index) => <React.Fragment key={item.id}>{(index === 0 || dateLabel(room.items[index - 1].createdAt) !== dateLabel(item.createdAt)) && <div className="friend-timeline-date"><span>{dateLabel(item.createdAt)}</span></div>}{renderItem(item, room.items[index - 1], room.items[index + 1] || pendingTimelineItem)}</React.Fragment>)}
-          {pendingMessage && <article className={`friend-event conversation mine friend-pending-message ${messagesTogether(room.items.at(-1), pendingTimelineItem) ? 'is-grouped-before' : ''} ${pendingMessage.status === 'FAILED' ? 'has-failed' : ''}`}><div className="friend-bubble-row"><div className="friend-message-bubble"><p>{pendingMessage.text}</p><span className="friend-message-meta" role="status">{pendingMessage.status === 'SENDING' ? <><LoaderCircle size={14} className="friend-sending-icon" />Sending</> : <><AlertCircle size={14} />Delivery unconfirmed</>}</span></div></div>{pendingMessage.status === 'FAILED' && <button className="friend-message-retry" type="button" onClick={() => void sendText(null, pendingMessage.text)}>Retry message</button>}</article>}
+        {error && <div className="friend-space-error" role="status"><span>{error}</span><button onClick={() => void load()}>{t('Retry')}</button></div>}
+        {loading && !room.items.length ? <div className="friend-space-empty" role="status">{t('Opening your space…')}</div> : <>
+          {room.hasMore && <button className="friend-load-older" disabled={loadingOlder} onClick={() => void older()}>{loadingOlder ? t('Loading…') : t('Earlier messages')}</button>}
+          {shared && <div className="friend-first-shared"><span>{t('First check-in together')}</span><strong>{t('Both showed up.')}</strong><p>{t('You + {name} earned {xp} Duo XP together.', { name: partner?.displayName, xp: shared.xp })}</p><button onClick={() => onActivitySeen?.([shared])} aria-label={t('Close')}><X size={16} /></button></div>}
+          {focusOutsidePage && <section className="friend-opened-update" aria-label={t('Opened from Activity')}><span>{t('Opened from Activity')}</span>{renderItem(room.focusItem)}</section>}
+          {!room.items.length && !error && <div className="friend-space-empty"><div className="friend-empty-badge"><MessageCircle size={26} strokeWidth={1.7} /></div><strong>{t('Pull up a chair with {name}.', { name: partner?.displayName })}</strong><p>{t('Drop a message, send a warm postcard, or leave a voice note. Everything you keep stays on your shelf.')}</p><button type="button" className="btn btn-aura btn-sm" onClick={() => setPostcardOpen(true)}><Mail size={15} />{t('Send first postcard')}</button></div>}
+          {room.items.map((item, index) => <React.Fragment key={item.id}>{(index === 0 || dateLabel(room.items[index - 1].createdAt, lang, t) !== dateLabel(item.createdAt, lang, t)) && <div className="friend-timeline-date"><span>{dateLabel(item.createdAt, lang, t)}</span></div>}{renderItem(item, room.items[index - 1], room.items[index + 1] || pendingTimelineItem)}</React.Fragment>)}
+          {pendingMessage && <article className={`friend-event conversation mine friend-pending-message ${messagesTogether(room.items.at(-1), pendingTimelineItem) ? 'is-grouped-before' : ''} ${pendingMessage.status === 'FAILED' ? 'has-failed' : ''}`}><div className="friend-bubble-row"><div className="friend-bubble-stage"><div className="friend-message-bubble">{renderReplyQuote(pendingMessage.replyTo)}<p>{pendingMessage.text}</p><span className="friend-message-meta" role="status">{pendingMessage.status === 'SENDING' ? <><LoaderCircle size={14} className="friend-sending-icon" />{t('Sending')}</> : <><AlertCircle size={14} />{t('Delivery unconfirmed')}</>}</span></div></div></div>{pendingMessage.status === 'FAILED' && <button className="friend-message-retry" type="button" onClick={() => void sendText(null, pendingMessage.text, pendingMessage.replyTo)}>{t('Retry message')}</button>}</article>}
+          {presence?.typing && (
+            <div className="friend-typing-row" role="status" aria-live="polite">
+              <span className="friend-msg-avatar" aria-hidden="true"><UserAvatar person={partner} size="sm" decorative /></span>
+              <div className="friend-typing-bubble">
+                <span className="chat-typing-dots" aria-hidden="true"><i /><i /><i /></span>
+                <span className="friend-space-sr-only">{t('{name} is typing…', { name: partnerFirst })}</span>
+              </div>
+            </div>
+          )}
         </>}
       </div>
-      {newUpdates && <button className="friend-new-updates" onClick={() => { listRef.current.scrollTop = listRef.current.scrollHeight; nearBottomRef.current = true; setNewUpdates(false); acknowledge(room.items); syncReads(); }}>New updates <ArrowDown size={15} /></button>}
+      {newUpdates && <button className="friend-new-updates" onClick={() => { listRef.current.scrollTop = listRef.current.scrollHeight; nearBottomRef.current = true; setNewUpdates(false); acknowledge(room.items); syncReads(); }}>{t('New updates')} <ArrowDown size={15} /></button>}
       <div className="friend-composer-dock">
-        {unavailable ? <div className="friend-space-ended" role="status"><p>This space is no longer available.</p><button onClick={onBack}>Back to your table</button></div> : <>
+        {unavailable ? <div className="friend-space-ended" role="status"><p>{t('This space is no longer available.')}</p><button onClick={onBack}>{t('Back to your table')}</button></div> : <>
         {plusMenuOpen && !voiceOpen && (
-          <div className="friend-plus-tray" role="group" aria-label="More actions">
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('plans'); }}><MapPin size={14} />Plan hangout</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setPostcardOpen(true); }}><Mail size={14} />Postcard</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('story'); }}><Lock size={14} />Seal a note</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setGiftOpen(true); }}><Gift size={14} />Treat Duo</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); onAction('DUEL', friendship); }}><Swords size={14} />Card duel</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('contract'); }}><ScrollText size={14} />Pact</button>
+          <div className="friend-plus-tray" role="group" aria-label={t('More options')}>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('plans'); }}><MapPin size={14} />{t('Plan hangout')}</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setPostcardOpen(true); }}><Mail size={14} />{t('Postcard')}</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('story'); }}><Lock size={14} />{t('Seal a note')}</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setGiftOpen(true); }}><Gift size={14} />{t('Treat Duo')}</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); onAction('DUEL', friendship); }}><Swords size={14} />{t('Card duel')}</button>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('contract'); }}><ScrollText size={14} />{t('Pact')}</button>
           </div>
         )}
-        {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { await send(payload); if (aliveRef.current) setVoiceOpen(false); }} /> : <form className={`friend-composer ${draft.trim() ? 'has-draft' : ''}`} onSubmit={sendText}>
-          <div className="friend-compose-tools">
-            <button type="button" className={`friend-compose-tool ${plusMenuOpen ? 'is-open' : ''}`} onClick={() => setPlusMenuOpen((v) => !v)} disabled={sending} aria-label="More options" aria-expanded={plusMenuOpen} title="More"><Plus size={18} /></button>
-            <button type="button" className="friend-compose-tool tool-voice" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }} disabled={sending} aria-label="Record a voice message" title="Voice message"><Mic size={18} /></button>
+        {replyTo && (
+          <div className="friend-reply-banner" role="region" aria-label={t('Replying to {name}', { name: replyTo.actorName })}>
+            <div className="friend-reply-banner-copy">
+              <strong>{t('Replying to {name}', { name: replyTo.actorName })}</strong>
+              <span>{replyTo.text}</span>
+            </div>
+            <button type="button" className="friend-reply-banner-close" aria-label={t('Cancel reply')} onClick={() => setReplyTo(null)}>
+              <X size={15} />
+            </button>
           </div>
-          <div className="friend-compose-field" data-draft={draft}><textarea ref={composerRef} aria-label={`Message ${partner?.displayName || 'your friend'}`} placeholder={`Write to ${(partner?.displayName || 'your friend').trim().split(/\s+/)[0]}…`} value={draft} maxLength={1000} rows={1} onChange={(event) => { setDraft(event.target.value); if (pendingMessage?.status === 'FAILED' && event.target.value.trim() !== pendingMessage.text) setPendingMessage(null); }} onKeyDown={(event) => { if (event.key === 'Escape') setPlusMenuOpen(false); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); void sendText(); } }} /></div>
-          <button className="friend-compose-send" type="submit" disabled={!draft.trim() || sending} aria-label={sending ? 'Sending message' : 'Send message'}>{sending ? <LoaderCircle size={18} className="friend-sending-icon" /> : <Send size={17} />}</button>
+        )}
+        {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { const activeReplyId = replyTo?.id; await send(activeReplyId ? { ...payload, replyToId: activeReplyId } : payload); if (aliveRef.current) { setVoiceOpen(false); setReplyTo(null); } }} /> : <form className={`friend-composer ${draft.trim() ? 'has-draft' : ''}`} onSubmit={sendText}>
+          <div className="friend-compose-tools">
+            <button type="button" className={`friend-compose-tool ${plusMenuOpen ? 'is-open' : ''}`} onClick={() => setPlusMenuOpen((v) => !v)} disabled={sending} aria-label={t('More options')} aria-expanded={plusMenuOpen} title={t('More')}><Plus size={18} /></button>
+            <button type="button" className="friend-compose-tool tool-voice" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }} disabled={sending} aria-label={t('Record a voice message')} title={t('Voice message')}><Mic size={18} /></button>
+          </div>
+          <div className="friend-compose-field" data-draft={draft}><textarea ref={composerRef} aria-label={t('Write to {name}…', { name: partner?.displayName || t('Your friend') })} placeholder={t('Write to {name}…', { name: partnerFirst })} value={draft} maxLength={1000} rows={1} onChange={(event) => { const nextVal = event.target.value; setDraft(nextVal); signalTyping(nextVal); if (pendingMessage?.status === 'FAILED' && nextVal.trim() !== pendingMessage.text) setPendingMessage(null); }} onBlur={stopTypingNow} onKeyDown={(event) => { if (event.key === 'Escape') { setPlusMenuOpen(false); setReplyTo(null); } if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229 && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); void sendText(); } }} /></div>
+          <button className="friend-compose-send" type="submit" disabled={!draft.trim() || sending} aria-label={sending ? t('Sending message') : t('Send message')}>{sending ? <LoaderCircle size={18} className="friend-sending-icon" /> : <Send size={17} />}</button>
         </form>}
-        {sendError && <p className="friend-send-error" role="status">{sendError} Your message is kept here so you can retry.</p>}
+        {sendError && <p className="friend-send-error" role="status">{sendError} {t('Your message is kept here so you can retry.')}</p>}
         {draft.length >= 850 && <div className="friend-composer-context"><small className="friend-message-count">{draft.length}/1000</small></div>}
       </>}
       </div>

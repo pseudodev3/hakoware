@@ -9,6 +9,7 @@ import { DuoIdentity } from '../../../shared/components/DuoIdentity';
 import { DUO_PALETTES, DUO_COVERS } from '../../../lib/duoIdentity';
 import { saveDuoIdentity } from '../../../services/presentationService';
 import { usePresentationViewport } from '../../../shared/hooks/usePresentationViewport';
+import { useLanguage } from '../../../i18n/LanguageContext';
 
 const MODE_NAMES = {
   DONT_GHOST: "Don't Ghost Me",
@@ -22,6 +23,7 @@ const MODE_NAMES = {
 };
 
 export const FriendshipSettingsModal = ({ isOpen, onClose, friendship, currentUserId, onRefresh, showToast }) => {
+  const { t } = useLanguage();
   usePresentationViewport(isOpen);
   const user1Id = friendship?.user1?._id || friendship?.user1;
   const isUser1 = String(user1Id) === String(currentUserId);
@@ -52,62 +54,62 @@ export const FriendshipSettingsModal = ({ isOpen, onClose, friendship, currentUs
     setLoading(true);
     try {
       await api.put(`/friendships/${id}/limit`, { limit });
-      showToast?.('Grace period updated', 'SUCCESS');
+      showToast?.(t('Grace period updated'), 'SUCCESS');
       await onRefresh();
       onClose();
     } catch (error) {
-      showToast?.(error.message || 'Could not update contract', 'ERROR');
+      showToast?.(error.message || t('Could not update contract'), 'ERROR');
     } finally {
       setLoading(false);
     }
   };
 
   const terminate = async () => {
-    if (!window.confirm(`End your contract with ${friend.displayName}?`)) return;
+    if (!window.confirm(t('End your contract with {name}?', { name: friend.displayName }))) return;
     setDeleteLoading(true);
     try {
       await api.delete(`/friendships/${id}`);
-      showToast?.('Contract ended', 'SUCCESS');
+      showToast?.(t('Contract ended'), 'SUCCESS');
       await onRefresh();
       onClose();
     } catch (error) {
-      showToast?.(error.message || 'Could not end contract', 'ERROR');
+      showToast?.(error.message || t('Could not update contract'), 'ERROR');
     } finally {
       setDeleteLoading(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Contract with ${friend.displayName}`} size="md">
+    <Modal isOpen={isOpen} onClose={onClose} title={t('Contract with {name}', { name: friend.displayName })} size="md">
       <div className="contract-settings-content">
-        <form className="duo-style-form" onSubmit={async event => { event.preventDefault(); if (identityBusy) return; setIdentityBusy(true); setIdentityError(''); try { await saveDuoIdentity(id, identity); await onRefresh(); showToast?.('Your Duo has a new look.', 'SUCCESS'); onClose(); } catch (error) { setIdentityError(error.message); } finally { setIdentityBusy(false); } }}>
-          <div><h3>Make this Duo yours.</h3><p>One shared name and look. Either of you can change it.</p></div>
+        <form className="duo-style-form" onSubmit={async event => { event.preventDefault(); if (identityBusy) return; setIdentityBusy(true); setIdentityError(''); try { await saveDuoIdentity(id, identity); await onRefresh(); showToast?.(t('Your Duo has a new look.'), 'SUCCESS'); onClose(); } catch (error) { setIdentityError(error.message); } finally { setIdentityBusy(false); } }}>
+          <div><h3>{t('Make this Duo yours.')}</h3><p>{t('One shared name and look. Either of you can change it.')}</p></div>
           <DuoIdentity friendship={{ ...friendship, identity }} userId={currentUserId} variant="preview" />
-          <Input label="Duo name" value={identity.name} maxLength={32} placeholder="Your inside joke goes here" onChange={event => setIdentity({ ...identity, name: event.target.value })} disabled={identityBusy} />
-          <fieldset><legend>Color</legend><div className="duo-color-choices">{Object.entries(DUO_PALETTES).map(([key, palette]) => <button key={key} type="button" aria-pressed={identity.palette === key} aria-label={palette.name} style={{ '--swatch': palette.color }} disabled={identityBusy} onClick={() => setIdentity({ ...identity, palette: key })}><span />{palette.name}</button>)}</div></fieldset>
-          <fieldset><legend>Cover</legend><div className="duo-cover-choices">{Object.entries(DUO_COVERS).map(([key, label]) => <button key={key} type="button" aria-pressed={identity.cover === key} disabled={identityBusy} onClick={() => setIdentity({ ...identity, cover: key })}>{label}</button>)}</div></fieldset>
-          {identityError && <p role="alert" className="duo-style-error">{identityError}</p>}<Button variant="aura" type="submit" loading={identityBusy}>Save Duo look</Button>
+          <Input label={t('Duo name')} value={identity.name} maxLength={32} placeholder={t('Your inside joke goes here')} onChange={event => setIdentity({ ...identity, name: event.target.value })} disabled={identityBusy} />
+          <fieldset><legend>{t('Color')}</legend><div className="duo-color-choices">{Object.entries(DUO_PALETTES).map(([key, palette]) => <button key={key} type="button" aria-pressed={identity.palette === key} aria-label={palette.name} style={{ '--swatch': palette.color }} disabled={identityBusy} onClick={() => setIdentity({ ...identity, palette: key })}><span />{palette.name}</button>)}</div></fieldset>
+          <fieldset><legend>{t('Cover')}</legend><div className="duo-cover-choices">{Object.entries(DUO_COVERS).map(([key, label]) => <button key={key} type="button" aria-pressed={identity.cover === key} disabled={identityBusy} onClick={() => setIdentity({ ...identity, cover: key })}>{label}</button>)}</div></fieldset>
+          {identityError && <p role="alert" className="duo-style-error">{identityError}</p>}<Button variant="aura" type="submit" loading={identityBusy}>{t('Save Duo look')}</Button>
         </form>
         <section className={`contract-rule-summary ${isChaos ? 'chaos' : ''}`}>
           <span className="contract-rule-icon">{isChaos ? <Dice5 size={18} /> : <ShieldCheck size={18} />}</span>
           <div>
-            <strong>{modeName}</strong>
-            <p>{perspective?.limit || 7}-day rule · Season {season.number || 1} · {season.status?.toLowerCase() || 'active'}</p>
+            <strong>{t(modeName)}</strong>
+            <p>{perspective?.limit || 7}d · {t('Season {count}', { count: season.number || 1 })}</p>
           </div>
-          <span className="contract-duo-badge"><Trophy size={12} /> Duo Lv. {friendship.duoLevel || 1}</span>
+          <span className="contract-duo-badge"><Trophy size={12} /> {t('Duo')} {t('Lv. {level}', { level: friendship.duoLevel || 1 })}</span>
         </section>
 
         {isCustom ? (
           <form className="contract-settings-form" onSubmit={updateLimit}>
-            <div><h3>Your grace period</h3><p>Set your check-in window.</p></div>
-            <Input label="Days" type="number" min="1" max="30" icon={Clock3} value={limit} onChange={(event) => setLimit(Number(event.target.value))} required />
-            <p className="settings-help">Debt starts after {limit} day{limit === 1 ? '' : 's'} of silence.</p>
-            <Button variant="primary" type="submit" loading={loading}>Save rule</Button>
+            <div><h3>{t('Your grace period')}</h3><p>{t('Set your check-in window.')}</p></div>
+            <Input label={t('Days')} type="number" min="1" max="30" icon={Clock3} value={limit} onChange={(event) => setLimit(Number(event.target.value))} required />
+            <p className="settings-help">{limit === 1 ? t('Debt starts after 1 day of silence.') : t('Debt starts after {limit} days of silence.', { limit })}</p>
+            <Button variant="primary" type="submit" loading={loading}>{t('Save rule')}</Button>
           </form>
         ) : (
           <section className="fixed-rule-panel">
             <Clock3 size={17} strokeWidth={1.8} />
-            <div><strong>{perspective?.limit || 7}-day grace period</strong><p>Fixed for this season.</p></div>
+            <div><strong>{t('{limit}-day grace period', { limit: perspective?.limit || 7 })}</strong><p>{t('Fixed for this season.')}</p></div>
           </section>
         )}
 
@@ -119,8 +121,8 @@ export const FriendshipSettingsModal = ({ isOpen, onClose, friendship, currentUs
         )}
 
         <div className="contract-danger">
-          <div><strong>End contract</strong><p>Ends the season and connection. Open bounty escrow is refunded. Can’t be undone.</p></div>
-          <Button variant="danger" icon={Trash2} loading={deleteLoading} onClick={terminate}>End contract</Button>
+          <div><strong>{t('End contract')}</strong><p>{t('Ends the season and connection. Open bounty escrow is refunded. Can’t be undone.')}</p></div>
+          <Button variant="danger" icon={Trash2} loading={deleteLoading} onClick={terminate}>{t('End contract')}</Button>
         </div>
       </div>
     </Modal>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bookmark, Clock3, Heart, Lock, LockOpen, Mail, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { getDuoStory, openDuoCapsule, removeDuoKeepsake, saveDuoKeepsake, sealDuoCapsule } from '../../../services/friendshipService';
+import { formatShortDate, useLanguage } from '../../../i18n/LanguageContext';
 import './DuoCare.css';
 
 const UNLOCK_OPTIONS = [
@@ -10,22 +11,19 @@ const UNLOCK_OPTIONS = [
   { days: 30, label: '30 days' }
 ];
 
-const formatUnlock = (dateValue) => {
-  const diff = new Date(dateValue).getTime() - Date.now();
-  if (diff <= 0) return 'Ready to open';
-  const days = Math.ceil(diff / 86400000);
-  if (days <= 1) {
-    const hours = Math.max(1, Math.ceil(diff / 3600000));
-    return `Opens in ${hours}h`;
-  }
-  return `Opens in ${days}d`;
-};
-
-const formatDate = (value) => (
-  new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-);
-
 export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, onChanged }) => {
+  const { lang, t } = useLanguage();
+  const formatUnlock = (dateValue) => {
+    const diff = new Date(dateValue).getTime() - Date.now();
+    if (diff <= 0) return t('Ready to open');
+    const days = Math.ceil(diff / 86400000);
+    if (days <= 1) {
+      const hours = Math.max(1, Math.ceil(diff / 3600000));
+      return t('Opens in {hours}h', { hours });
+    }
+    return t('Opens in {days}d', { days });
+  };
+  const formatDate = (value) => formatShortDate(value, lang, { month: 'short', day: 'numeric', year: 'numeric' });
   const id = friendship._id || friendship.id;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -126,62 +124,62 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
 
   return (
     <div className="duo-story-panel">
-      <section className="duo-story-hero" aria-label="Your Duo story">
+      <section className="duo-story-hero" aria-label={t('Keepsake shelf')}>
         <span className="duo-story-kicker">
           <Heart size={13} aria-hidden="true" />
-          <span>One of one</span>
+          <span>{t('One of one')}</span>
         </span>
-        <h2>{friendship.identity?.name || `You & ${partnerName}`}</h2>
-        <p>Some people aren’t replaceable. Keep your favorite inside jokes, postcards, and sealed notes in one permanent corner.</p>
+        <h2>{friendship.identity?.name || t('You & {name}', { name: partnerName })}</h2>
+        <p>{t('Some people aren’t replaceable. Keep your favorite inside jokes, postcards, and sealed notes in one permanent corner.')}</p>
         <dl className="duo-story-stats">
-          <div><dt>Together</dt><dd>Day {story.daysTogether}</dd></div>
-          <div><dt>Seasons</dt><dd>Season {story.seasonsCount}</dd></div>
-          <div><dt>Keepsakes</dt><dd>{story.keepsakeCount}</dd></div>
-          <div><dt>Duo Lv.</dt><dd>{friendship.duoLevel || 1}</dd></div>
+          <div><dt>{t('Together')}</dt><dd>{t('Day {count}', { count: story.daysTogether })}</dd></div>
+          <div><dt>{t('Seasons')}</dt><dd>{t('Season {count}', { count: story.seasonsCount })}</dd></div>
+          <div><dt>{t('Keepsakes')}</dt><dd>{story.keepsakeCount}</dd></div>
+          <div><dt>{t('Duo Lv.')}</dt><dd>{friendship.duoLevel || 1}</dd></div>
         </dl>
       </section>
 
       {error && <div className="duo-care-error" role="alert">{error}</div>}
-      {loading && !data && <p className="duo-care-loading" role="status">Opening your shared shelf…</p>}
+      {loading && !data && <p className="duo-care-loading" role="status">{t('Opening your shared shelf…')}</p>}
 
-      <section className="duo-story-section" aria-label="Sealed notes">
+      <section className="duo-story-section" aria-label={t('Sealed notes')}>
         <div className="duo-story-section-head">
           <div>
-            <h3><Lock size={16} aria-hidden="true" /> Sealed notes</h3>
-            <p>Write a note now that unlocks on a future day.</p>
+            <h3><Lock size={16} aria-hidden="true" /> {t('Sealed notes')}</h3>
+            <p>{t('Write a note now that unlocks on a future day.')}</p>
           </div>
           <button type="button" className="duo-care-chip-btn" onClick={() => setShowCapsuleForm((v) => !v)}>
             <Plus size={15} />
-            <span>{showCapsuleForm ? 'Close' : 'Seal a note'}</span>
+            <span>{showCapsuleForm ? t('Close') : t('Seal a note')}</span>
           </button>
         </div>
 
         {showCapsuleForm && (
           <form className="duo-care-form" onSubmit={submitCapsule}>
             <label>
-              <span>Label on the envelope</span>
+              <span>{t('Label on the envelope')}</span>
               <input
                 type="text"
                 maxLength={80}
-                placeholder="e.g. Open next Sunday, or For a rough week"
+                placeholder={t('e.g. Open next Sunday, or For a rough week')}
                 value={capsuleTitle}
                 onChange={(e) => setCapsuleTitle(e.target.value)}
                 required
               />
             </label>
             <label>
-              <span>Your note inside</span>
+              <span>{t('Your note inside')}</span>
               <textarea
                 rows={3}
                 maxLength={800}
-                placeholder={`Write something ${partnerName} will love opening later…`}
+                placeholder={t('Write something {name} will love opening later…', { name: partnerName })}
                 value={capsuleText}
                 onChange={(e) => setCapsuleText(e.target.value)}
                 required
               />
             </label>
-            <div className="duo-unlock-picker" role="group" aria-label="When it opens">
-              <span>Opens in</span>
+            <div className="duo-unlock-picker" role="group" aria-label={t('Opens in')}>
+              <span>{t('Opens in')}</span>
               <div>
                 {UNLOCK_OPTIONS.map((option) => (
                   <button
@@ -190,20 +188,20 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
                     aria-pressed={unlockInDays === option.days}
                     onClick={() => setUnlockInDays(option.days)}
                   >
-                    {option.label}
+                    {t(option.label)}
                   </button>
                 ))}
               </div>
             </div>
             <button type="submit" className="btn btn-aura" disabled={busy || !capsuleTitle.trim() || !capsuleText.trim()}>
               <Lock size={15} />
-              <span>{busy ? 'Sealing…' : `Seal for ${unlockInDays} days`}</span>
+              <span>{busy ? t('Sealing…') : t('Seal for {days} days', { days: unlockInDays })}</span>
             </button>
           </form>
         )}
 
         {capsules.length === 0 ? (
-          <p className="duo-story-empty">No sealed notes yet. Leave a note for {partnerName} to discover next week.</p>
+          <p className="duo-story-empty">{t('No sealed notes yet. Leave a note for {name} to discover next week.', { name: partnerName })}</p>
         ) : (
           <div className="duo-capsule-list">
             {capsules.map((capsule) => (
@@ -218,7 +216,7 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
                   <div className="duo-capsule-meta">
                     <strong>{capsule.title}</strong>
                     <small>
-                      From {capsule.senderName} · {capsule.opened ? `Opened ${formatDate(capsule.openedAt)}` : formatUnlock(capsule.unlockAt)}
+                      {t('From {name}', { name: capsule.senderName })} · {capsule.opened ? t('Opened {date}', { date: formatDate(capsule.openedAt) }) : formatUnlock(capsule.unlockAt)}
                     </small>
                   </div>
                 </div>
@@ -227,10 +225,10 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
                 ) : capsule.unlocked ? (
                   <button type="button" className="btn btn-aura btn-sm" disabled={busy} onClick={() => void handleOpenCapsule(capsule.id)}>
                     <LockOpen size={15} />
-                    <span>Break seal &amp; read</span>
+                    <span>{t('Break seal & read')}</span>
                   </button>
                 ) : (
-                  <p className="duo-capsule-locked"><Clock3 size={13} aria-hidden="true" /> Sealed until {formatDate(capsule.unlockAt)}</p>
+                  <p className="duo-capsule-locked"><Clock3 size={13} aria-hidden="true" /> {t('Sealed until {date}', { date: formatDate(capsule.unlockAt) })}</p>
                 )}
               </article>
             ))}
@@ -238,26 +236,26 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
         )}
       </section>
 
-      <section className="duo-story-section" aria-label="Shared keepsake shelf">
+      <section className="duo-story-section" aria-label={t('Keepsake shelf')}>
         <div className="duo-story-section-head">
           <div>
-            <h3><Bookmark size={16} aria-hidden="true" /> Keepsake shelf</h3>
-            <p>Messages, postcards, and moments you both chose to keep.</p>
+            <h3><Bookmark size={16} aria-hidden="true" /> {t('Keepsake shelf')}</h3>
+            <p>{t('Messages, postcards, and moments you both chose to keep.')}</p>
           </div>
           <button type="button" className="duo-care-chip-btn" onClick={() => setShowNoteForm((v) => !v)}>
             <Plus size={15} />
-            <span>{showNoteForm ? 'Close' : 'Add memory'}</span>
+            <span>{showNoteForm ? t('Close') : t('Add memory')}</span>
           </button>
         </div>
 
         {showNoteForm && (
           <form className="duo-care-form" onSubmit={submitNote}>
             <label>
-              <span>Write a memory or inside joke to keep</span>
+              <span>{t('Write a memory or inside joke to keep')}</span>
               <textarea
                 rows={3}
                 maxLength={600}
-                placeholder="That time we got caught in the rain looking for ramen…"
+                placeholder={t('That time we got caught in the rain looking for ramen…')}
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
                 required
@@ -265,13 +263,13 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
             </label>
             <button type="submit" className="btn btn-aura" disabled={busy || !noteText.trim()}>
               <Bookmark size={15} />
-              <span>{busy ? 'Saving…' : 'Pin to keepsake shelf'}</span>
+              <span>{busy ? t('Saving…') : t('Pin to keepsake shelf')}</span>
             </button>
           </form>
         )}
 
         {keepsakes.length === 0 ? (
-          <p className="duo-story-empty">Tap the bookmark icon on any message or postcard in your chat to save it here forever.</p>
+          <p className="duo-story-empty">{t('Tap the bookmark icon on any message or postcard in your chat to save it here forever.')}</p>
         ) : (
           <div className="duo-keepsake-grid">
             {keepsakes.map((item) => (
@@ -284,7 +282,7 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
                   <button
                     type="button"
                     className="duo-keepsake-remove"
-                    aria-label="Remove keepsake"
+                    aria-label={t('Remove keepsake')}
                     disabled={busy}
                     onClick={() => void handleRemoveKeepsake(item.id)}
                   >
@@ -301,7 +299,7 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
 
       <button type="button" className="friend-contract-return" onClick={onOpenConversation}>
         <MessageCircle size={16} />
-        <span>Back to conversation</span>
+        <span>{t('Back to conversation')}</span>
       </button>
     </div>
   );

@@ -9,6 +9,7 @@ export const people = {
   tablePeer: (code, peerId) => api.get(`/people/tables/${encodeURIComponent(code)}/peers/${encodeURIComponent(peerId)}`),
   connections: () => api.get('/people/connections'),
   chat: (id, before) => api.get(`/people/connections/${id}/messages${before ? `?before=${before}` : ''}`),
+  presence: (id, typing = false) => api.post(`/people/connections/${encodeURIComponent(id)}/presence`, { typing: Boolean(typing) }),
   report: (username, reason, note) => api.post(`/people/${encodeURIComponent(username)}/report`, { reason, note }),
   reportConnection: (id, reason, note) => api.post(`/people/connections/${encodeURIComponent(id)}/report`, { reason, note }),
   reportTablePeer: (code, peerId, reason, note) => api.post(`/people/tables/${encodeURIComponent(code)}/peers/${encodeURIComponent(peerId)}/report`, { reason, note }),

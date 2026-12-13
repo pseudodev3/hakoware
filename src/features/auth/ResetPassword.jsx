@@ -6,9 +6,12 @@ import { Input } from '../../shared/components/Input';
 import { Button } from '../../shared/components/Button';
 import { api } from '../../lib/api';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { LanguageToggle } from '../../i18n/LanguageToggle';
 import './Auth.css';
 
 export const ResetPassword = ({ showToast }) => {
+  const { t } = useLanguage();
   const { token: legacyToken } = useParams();
   const token = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token') || legacyToken || '';
   const navigate = useNavigate();
@@ -24,12 +27,12 @@ export const ResetPassword = ({ showToast }) => {
   }, [theme]);
 
   const ThemeIcon = theme === 'dark' ? Sun : Moon;
-  const themeLabel = theme === 'dark' ? 'Use light mode' : 'Use dark mode';
+  const themeLabel = theme === 'dark' ? t('Use light mode') : t('Use dark mode');
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError(t('Passwords do not match.'));
       return;
     }
 
@@ -38,10 +41,10 @@ export const ResetPassword = ({ showToast }) => {
     try {
       await api.post('/auth/reset-password', { password, token });
       setSuccess(true);
-      showToast('Password updated', 'SUCCESS');
+      showToast(t('Password updated'), 'SUCCESS');
       setTimeout(() => navigate('/'), 2200);
     } catch (err) {
-      setError(err.message || 'Could not reset your password.');
+      setError(err.message || t('Could not reset your password.'));
     } finally {
       setLoading(false);
     }
@@ -54,17 +57,20 @@ export const ResetPassword = ({ showToast }) => {
       <div className="auth-toolbar">
         <button type="button" className="auth-toolbar-button auth-back" onClick={() => navigate('/')}>
           <ArrowLeft size={16} strokeWidth={1.8} />
-          <span>Home</span>
+          <span>{t('Home')}</span>
         </button>
-        <button
-          type="button"
-          className="auth-toolbar-button auth-theme-toggle"
-          onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
-          aria-label={themeLabel}
-          title={themeLabel}
-        >
-          <ThemeIcon size={17} strokeWidth={1.8} />
-        </button>
+        <div className="auth-toolbar-right">
+          <LanguageToggle className="is-auth" />
+          <button
+            type="button"
+            className="auth-toolbar-button auth-theme-toggle"
+            onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+            aria-label={themeLabel}
+            title={themeLabel}
+          >
+            <ThemeIcon size={17} strokeWidth={1.8} />
+          </button>
+        </div>
       </div>
 
       <motion.div
@@ -75,9 +81,9 @@ export const ResetPassword = ({ showToast }) => {
       >
         <div className="auth-header">
           <img className="auth-logo" src="/hakoware-mark-v2.png" alt="Hakoware" />
-          <span className="auth-eyebrow">Account recovery</span>
-          <h1>{success ? 'Password updated' : 'Choose a new password'}</h1>
-          <p>{success ? 'Your account is secured with the new password.' : 'Set a new password for your Hakoware account. Your reset link is single-use and time limited.'}</p>
+          <span className="auth-eyebrow">{t('Account recovery')}</span>
+          <h1>{success ? t('Password updated') : t('Choose a new password')}</h1>
+          <p>{success ? t('Your account is secured with the new password.') : t('Set a new password for your Hakoware account. Your reset link is single-use and time limited.')}</p>
         </div>
 
         {!success ? (
@@ -85,7 +91,7 @@ export const ResetPassword = ({ showToast }) => {
             {error && <div className="auth-error-banner" role="alert">{error}</div>}
 
             <Input
-              label="New password"
+              label={t('New password')}
               type="password"
               placeholder="••••••••"
               icon={Lock}
@@ -95,7 +101,7 @@ export const ResetPassword = ({ showToast }) => {
             />
 
             <Input
-              label="Confirm password"
+              label={t('Confirm password')}
               type="password"
               placeholder="••••••••"
               icon={Lock}
@@ -112,15 +118,15 @@ export const ResetPassword = ({ showToast }) => {
 
               type="submit"
             >
-              Update password
+              {t('Update password')}
             </Button>
           </form>
         ) : (
           <div className="auth-success" role="status">
             <span className="auth-success-icon"><ShieldCheck size={26} strokeWidth={1.8} /></span>
             <div>
-              <strong>Recovery complete</strong>
-              <p>Taking you back to Hakoware…</p>
+              <strong>{t('Password updated')}</strong>
+              <p>{t('Taking you back to Hakoware…')}</p>
             </div>
           </div>
         )}

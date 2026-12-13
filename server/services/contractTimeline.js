@@ -8,6 +8,11 @@ const { getBountyDecisionRequirement } = require('./bountyEscrow');
 const { serializeReactions, serializeMoods, serializeWeeklyReflection } = require('./duoRituals');
 const { serializeMiniGame } = require('./cozyGames');
 const { serializePlans } = require('./duoPlans');
+const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
+
+const duoRoomKey = (friendship) => `duo:${id(friendship._id || friendship)}`;
+const duoPartnerId = (friendship, viewerId) => (id(friendship.user1) === id(viewerId) ? id(friendship.user2) : id(friendship.user1));
+const REPLYABLE_TYPES = Object.freeze(['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPLY']);
 
 const PAGE_SIZE = 40;
 const MESSAGE_MAX_LENGTH = 1000;
@@ -96,6 +101,13 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     kind: event.type === 'MESSAGE' ? (meta.kind === 'VOICE' ? 'VOICE' : 'TEXT') : event.type === 'CARE_POSTCARD' ? 'POSTCARD' : null,
     kept: Boolean(keptEventIds?.has(id(event._id))),
     reactions: ['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPLY'].includes(event.type) ? serializeReactions(meta.reactions, viewerId) : [],
+    replyTo: meta.replyTo?.id ? {
+      id: String(meta.replyTo.id),
+      mine: id(meta.replyTo.userId) === id(viewerId),
+      actorName: actorName(meta.replyTo.userId, friendship, viewerId),
+      kind: String(meta.replyTo.kind || 'TEXT'),
+      text: String(meta.replyTo.text || '')
+    } : null,
     postcard: event.type === 'CARE_POSTCARD' ? {
       style: String(meta.style || 'THINKING'),
       label: String(meta.styleLabel || 'Thinking of you'),
@@ -184,7 +196,16 @@ const loadTimeline = async (friendship, viewerId, { before, focus } = {}) => {
     moods: serializeMoods(friendship, viewerId),
     weeklyReflection: serializeWeeklyReflection(friendship, viewerId),
     miniGame: serializeMiniGame(friendship, viewerId),
-    plans: serializePlans(friendship, viewerId)
+    plans: serializePlans(friendship, viewerId),
+    presence: getRoomPresence(duoRoomKey(friendship), duoPartnerId(friendship, viewerId))
+  };
+};
+
+const updateDuoPresence = (friendship, viewerId, body = {}) => {
+  const roomKey = duoRoomKey(friendship);
+  setRoomTyping(roomKey, viewerId, Boolean(body?.typing));
+  return {
+    presence: getRoomPresence(roomKey, duoPartnerId(friendship, viewerId))
   };
 };
 
@@ -193,11 +214,13 @@ const normalizeMessage = (body) => {
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(clientId)) fail(400, 'A message retry key is required');
   const text = typeof body.text === 'string' ? body.text.trim() : '';
   const voiceNoteId = body.voiceNoteId ? String(body.voiceNoteId) : null;
+  const replyToId = body.replyToId ? String(body.replyToId).trim() : null;
   if (voiceNoteId && !mongoose.isValidObjectId(voiceNoteId)) fail(400, 'Invalid voice note');
+  if (replyToId && !mongoose.isValidObjectId(replyToId)) fail(400, 'Invalid reply target');
   if (voiceNoteId && text) fail(400, 'Send text and voice as separate messages');
   if (!text && !voiceNoteId) fail(400, 'Write a message or record a voice note');
   if (text.length > MESSAGE_MAX_LENGTH) fail(400, `Keep messages under ${MESSAGE_MAX_LENGTH} characters`);
-  return { clientId, text, voiceNoteId, kind: voiceNoteId ? 'VOICE' : 'TEXT' };
+  return { clientId, text, voiceNoteId, replyToId, kind: voiceNoteId ? 'VOICE' : 'TEXT' };
 };
 
 const sendMessage = async (friendship, viewerId, body) => {
@@ -211,10 +234,31 @@ const sendMessage = async (friendship, viewerId, body) => {
       voice = await VoiceNote.findOne({ _id: input.voiceNoteId, friendshipId: friendship._id, senderId: viewerId, status: 'PENDING', expiresAt: { $gt: new Date() } });
       if (!voice) fail(409, 'Record a fresh voice message before sending');
     }
+    let replyTo = null;
+    if (input.replyToId) {
+      const target = await ContractEvent.findOne({
+        _id: input.replyToId,
+        friendshipId: friendship._id,
+        type: { $in: REPLYABLE_TYPES },
+        $or: [{ type: { $ne: 'MESSAGE' } }, { userId: viewerId }, { 'metadata.notified': true }]
+      }).select('_id userId type metadata').lean();
+      if (!target) fail(404, 'That message is no longer available to reply to.');
+      const isVoiceTarget = target.metadata?.kind === 'VOICE';
+      replyTo = {
+        id: id(target._id),
+        userId: id(target.userId),
+        kind: target.type === 'CARE_POSTCARD' ? 'POSTCARD' : (isVoiceTarget ? 'VOICE' : 'TEXT'),
+        text: isVoiceTarget
+          ? 'Voice message'
+          : String(target.metadata?.text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+      };
+    }
     try {
       event = await ContractEvent.create({ friendshipId: friendship._id, userId: viewerId, type: 'MESSAGE', metadata: {
         clientId: input.clientId, kind: input.kind, text: input.text || null,
-        voiceNoteId: input.voiceNoteId || null, checkin: { status: 'PENDING' }
+        voiceNoteId: input.voiceNoteId || null,
+        ...(replyTo ? { replyTo } : {}),
+        checkin: { status: 'PENDING' }
       } });
       isNew = true;
     } catch (error) {
@@ -266,7 +310,8 @@ const sendMessage = async (friendship, viewerId, body) => {
     }
     await ContractEvent.updateOne({ _id: event._id }, { $set: { 'metadata.notified': true } });
   }
+  clearRoomTyping(duoRoomKey(friendship), viewerId);
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   return { success: true, item: items[0], duplicate: !isNew };
 };
-module.exports = { loadTimeline, sendMessage, timelineView, enrichEvents, normalizeMessage, TIMELINE_TYPES, checkinState };
+module.exports = { loadTimeline, sendMessage, updateDuoPresence, timelineView, enrichEvents, normalizeMessage, TIMELINE_TYPES, checkinState };

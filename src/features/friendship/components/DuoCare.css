@@ -70,12 +70,76 @@
 .friend-postcard-body { font-family:var(--font-display); font-size:1.0625rem; font-weight:560; line-height:1.45; color:var(--text-primary); white-space:pre-wrap; overflow-wrap:anywhere; }
 .friend-postcard-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid var(--border-subtle); font-size:.75rem; color:var(--text-muted); }
 
-/* Keep bookmark action on chat bubbles & postcards */
-.friend-bubble-row { display:flex; align-items:flex-end; gap:8px; width:100%; }
+/* Compact, unobtrusive message action trigger & floating pill */
+.friend-bubble-row { display:flex; align-items:flex-end; gap:6px; width:100%; }
 .friend-event.mine .friend-bubble-row { flex-direction:row-reverse; }
-.friend-keep-btn { width:40px; height:40px; flex:0 0 40px; display:grid; place-items:center; border-radius:12px; color:var(--text-muted); opacity:.58; transition:opacity 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
-.friend-keep-btn:active { transform:scale(.92); }
-.friend-keep-btn.is-kept { opacity:1; color:var(--aura-gold); background:var(--aura-gold-soft); }
+.friend-action-trigger {
+  position:relative;
+  width:26px;
+  height:26px;
+  flex:0 0 26px;
+  margin-bottom:4px;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  color:var(--text-muted);
+  opacity:.38;
+  transition:opacity 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+}
+.friend-action-trigger::after { content:''; position:absolute; inset:-9px; }
+.friend-action-trigger:active { transform:scale(.9); }
+.friend-action-trigger.is-open { opacity:1; background:var(--surface-soft-strong); color:var(--text-primary); }
+
+.friend-action-tray {
+  position:absolute;
+  bottom:calc(100% + 6px);
+  left:0;
+  z-index:30;
+  display:inline-flex;
+  align-items:center;
+  gap:2px;
+  padding:4px 6px;
+  border-radius:var(--radius-full);
+  border:1px solid var(--border-active);
+  background:var(--surface-card);
+  box-shadow:0 3px 0 var(--control-lip), var(--shadow-lg);
+  animation:friend-tray-in 130ms var(--ease-out) both;
+}
+.friend-event.mine .friend-action-tray { left:auto; right:0; }
+.friend-action-tray.is-below { bottom:auto; top:calc(100% + 6px); }
+.friend-action-tray-emoji {
+  width:32px;
+  height:32px;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  font-size:1.05rem;
+  transition:background-color 120ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+}
+.friend-action-tray-emoji:active { transform:scale(.9); }
+.friend-action-tray-emoji.is-active { background:var(--accent-soft); }
+.friend-action-tray-sep {
+  width:1px;
+  height:16px;
+  margin:0 3px;
+  background:var(--border-subtle);
+  flex:0 0 1px;
+}
+.friend-action-tray-btn {
+  width:32px;
+  height:32px;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  color:var(--text-secondary);
+  transition:background-color 120ms var(--ease-out), color 120ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+}
+.friend-action-tray-btn:active { transform:scale(.9); }
+.friend-action-tray-btn.is-kept { color:var(--aura-gold); background:var(--aura-gold-soft); }
+@keyframes friend-tray-in {
+  from { opacity:0; transform:translateY(4px) scale(.96); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
 
 /* Postcard composer sheet */
 .postcard-composer { display:flex; flex-direction:column; gap:16px; }
@@ -132,10 +196,16 @@
 .friend-capsule-link:active { transform:scale(.96); }
 
 @media(hover:hover) and (pointer:fine) {
-  .friend-event:hover .friend-keep-btn { opacity:1; }
-  .friend-keep-btn:hover { background:var(--surface-soft-strong); color:var(--aura-gold); }
-  .friend-react-btn:hover { color:var(--accent-text); }
-  .friend-react-popover button:hover { background:var(--accent-soft); transform:scale(1.14); }
+  .friend-action-trigger { opacity:0; }
+  .friend-event:hover .friend-action-trigger,
+  .friend-event:focus-within .friend-action-trigger,
+  .friend-action-trigger.is-open { opacity:.76; }
+  .friend-action-trigger:hover { opacity:1; background:var(--surface-soft-strong); color:var(--text-primary); }
+  .friend-action-tray-emoji:hover { background:var(--accent-soft); transform:scale(1.12); }
+  .friend-action-tray-btn:hover { background:var(--surface-soft-strong); color:var(--text-primary); }
+  .friend-action-tray-btn.is-save:hover { color:var(--aura-gold); background:var(--aura-gold-soft); }
+  .friend-reply-quote:hover { background:color-mix(in srgb,var(--surface-soft-strong) 80%,var(--surface-inset)); }
+  .friend-reply-banner-close:hover { background:var(--surface-soft-strong); color:var(--text-primary); }
   .friend-reaction-pill:hover { border-color:var(--border-active); }
   .friend-mood-chip.is-mine:hover,.friend-reflection-toggle:hover,.friend-mood-option:hover { border-color:var(--border-active); color:var(--text-primary); }
   .duo-keepsake-remove:hover { background:var(--aura-red-glow); color:var(--aura-red); }
@@ -143,16 +213,10 @@
   .table-seat:hover { transform:translateY(-2px); border-color:var(--border-active); box-shadow:var(--shadow-sm); }
 }
 
-/* Warm reactions beside & below bubbles/postcards */
-.friend-bubble-actions { display:flex; align-items:center; gap:2px; flex:0 0 auto; }
-.friend-event.mine .friend-bubble-actions { flex-direction:row-reverse; }
-.friend-react-wrap { position:relative; }
-.friend-react-btn.is-open { opacity:1; background:var(--accent-soft); color:var(--accent-text); }
-.friend-react-popover { position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); z-index:20; display:flex; align-items:center; gap:2px; padding:4px 6px; border-radius:var(--radius-full); border:1px solid var(--border-active); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--shadow-lg); }
-.friend-react-popover button { width:36px; height:36px; display:grid; place-items:center; border-radius:50%; font-size:1.125rem; transition:background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
-.friend-reactions-row { display:flex; flex-wrap:wrap; gap:6px; margin-left:36px; margin-top:2px; }
+/* Warm reaction pills below bubbles/postcards */
+.friend-reactions-row { display:flex; flex-wrap:wrap; gap:5px; margin-left:34px; margin-top:2px; }
 .friend-event.mine .friend-reactions-row { margin-left:0; justify-content:flex-end; }
-.friend-reaction-pill { display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:2px 9px; border-radius:var(--radius-full); border:1px solid var(--border-subtle); background:var(--surface-card); box-shadow:0 1px 0 var(--control-lip); font-size:.8125rem; transition:border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.friend-reaction-pill { display:inline-flex; align-items:center; gap:4px; min-height:26px; padding:2px 8px; border-radius:var(--radius-full); border:1px solid var(--border-subtle); background:var(--surface-card); box-shadow:0 1px 0 var(--control-lip); font-size:.78rem; transition:border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .friend-reaction-pill:active { transform:scale(.94); }
 .friend-reaction-pill.is-mine { border-color:color-mix(in srgb,var(--accent) 44%,var(--border-subtle)); background:var(--accent-soft); color:var(--accent-text); }
 .friend-reaction-pill small { font-size:.6875rem; font-weight:700; font-variant-numeric:tabular-nums; color:var(--text-secondary); }
@@ -304,10 +368,15 @@
   .duo-keepsake-grid,.duo-gift-grid { grid-template-columns:1fr; }
   .friend-ritual-strip { padding:8px 14px; }
   .friend-reflection-pair { grid-template-columns:1fr; }
+  .friend-postcard { width:min(100%, 296px); padding:13px 14px; border-radius:16px; gap:8px; }
+  .friend-postcard-body { font-size:.9375rem; line-height:1.42; }
+  .friend-reactions-row { margin-left:30px; gap:4px; }
+  .friend-reaction-pill { min-height:24px; padding:1px 7px; font-size:.75rem; }
 }
 @media(max-width:340px) {
   .postcard-style-row { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce) {
   .table-seat:hover { transform:none; }
+  .friend-action-tray { animation:none; }
 }

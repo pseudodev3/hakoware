@@ -15,6 +15,7 @@ import { CosmeticShop } from '../cosmetics/CosmeticShop';
 import { ViewTabs } from '../../shared/components/ViewTabs';
 import './CardCollection.css';
 import { playGameSound } from '../../lib/gameSounds';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export const CardCollection = ({
   showToast,
@@ -22,6 +23,7 @@ export const CardCollection = ({
   refreshKey = 0,
 }) => {
   const { user, refreshUser } = useAuth();
+  const { isZh, t } = useLanguage();
   const [data, setData] = useState(null);
   const [hub, setHub] = useState(null);
   const [error, setError] = useState('');
@@ -210,7 +212,7 @@ export const CardCollection = ({
   if (loading && !data) {
     return (
       <p className="cards-loading" role="status">
-        Opening your collectible charms…
+        {t('Opening your collectible charms…')}
       </p>
     );
   }
@@ -218,19 +220,19 @@ export const CardCollection = ({
     return (
       <div className="cards-error" role="status">
         <p>{error}</p>
-        <button onClick={() => void load()}>Retry</button>
+        <button onClick={() => void load()}>{t('Retry')}</button>
       </div>
     );
   }
 
   return (
-    <section className="card-collection" aria-label="Collectible charms and trades">
+    <section className="card-collection" aria-label={t('Collectible charms')}>
       <header className="collection-heading">
         <div>
-          <h2>Collectible charms</h2>
+          <h2>{t('Collectible charms')}</h2>
           <p>
-            {ownedCount} of {collectibleCards.length} collected · {data.balance} Aura
-            {activePerk ? ` · Active: ${activePerk.name}` : ' · Equip 1 passive perk'}
+            {isZh ? `已收集 ${ownedCount} / ${collectibleCards.length} · ${data.balance} 光环值` : `${ownedCount} of ${collectibleCards.length} collected · ${data.balance} Aura`}
+            {activePerk ? ` · ${t('Active')}: ${activePerk.name}` : isZh ? ' · 可佩戴 1 个被动效果' : ' · Equip 1 passive perk'}
           </p>
         </div>
         <button
@@ -241,14 +243,14 @@ export const CardCollection = ({
             !collectibleCards.some((card) => card.owned > 0) || !data.partners?.length
           }
         >
-          <Plus size={17} /> Offer
+          <Plus size={17} /> {t('Offer')}
         </button>
       </header>
       <div
         className="collection-progress"
         style={{ '--collection-size': Math.max(collectibleCards.length, 1) }}
         role="progressbar"
-        aria-label="Collectible charms collected"
+        aria-label={t('Collectible charms')}
         aria-valuemin={0}
         aria-valuemax={collectibleCards.length}
         aria-valuenow={ownedCount}
@@ -263,20 +265,20 @@ export const CardCollection = ({
       </div>
       <ViewTabs
         id="collection"
-        label="Cards views"
+        label={t('Charms')}
         className="collection-tabs"
         value={tab}
         onChange={setTab}
         items={[
-          { value: 'collection', label: 'Charms' },
-          { value: 'offers', label: 'Offers', count: pending.length },
-          { value: 'styles', label: 'Style shop' },
+          { value: 'collection', label: t('Charms') },
+          { value: 'offers', label: t('Offers'), count: pending.length },
+          { value: 'styles', label: t('Style shop') },
         ]}
       />
       {error && (
         <div className="cards-error" role="status">
           <p>{error}</p>
-          <button type="button" onClick={() => void load()}>Retry</button>
+          <button type="button" onClick={() => void load()}>{t('Retry')}</button>
         </div>
       )}
       <div role="tabpanel" id={`collection-panel-${tab}`} aria-labelledby={`collection-tab-${tab}`}>
@@ -284,11 +286,11 @@ export const CardCollection = ({
           <CosmeticShop onChanged={() => void load()} />
         ) : tab === 'collection' ? (
           <>
-            <div className="collection-filters" aria-label="Filter charms">
+            <div className="collection-filters" aria-label={t('Charms')}>
               {[
-                ['all', 'All'],
-                ['owned', 'Owned'],
-                ['missing', 'Missing'],
+                ['all', t('All')],
+                ['owned', t('Owned')],
+                ['missing', t('Missing')],
               ].map(([value, label]) => (
                 <button
                   type="button"
@@ -312,13 +314,13 @@ export const CardCollection = ({
                       setSheet({ mode: 'card', cardId: card.id });
                       setFormError('');
                     }}
-                    aria-label={`${card.name}${card.equipped ? ', equipped' : ''}, ${card.owned} available${card.reserved ? ', ' + card.reserved + ' reserved' : ''}`}
+                    aria-label={card.name}
                   >
                     <span className="collection-card-number">
                       <span>{String(card.number).padStart(2, '0')} {card.series}</span>
                       {card.equipped && (
                         <em className="collection-card-active">
-                          <Check size={10} /> Active
+                          <Check size={10} /> {t('Active')}
                         </em>
                       )}
                     </span>
@@ -330,15 +332,15 @@ export const CardCollection = ({
                     <span className="collection-card-owned">
                       {card.owned > 0 ? (
                         <>
-                          <Check size={12} /> {card.owned} {card.owned === 1 ? 'copy' : 'copies'}
+                          <Check size={12} /> {isZh ? `拥有 ${card.owned} 个` : `${card.owned} ${card.owned === 1 ? 'copy' : 'copies'}`}
                         </>
                       ) : card.reserved > 0 ? (
-                        'In trade offer'
+                        t('In trade offer')
                       ) : (
-                        'Daily coaster drop'
+                        t('Daily coaster drop')
                       )}
                       {card.reserved > 0 && card.owned > 0 && (
-                        <small>{card.reserved} in offers</small>
+                        <small>{isZh ? `${card.reserved} 个交换中` : `${card.reserved} in offers`}</small>
                       )}
                     </span>
                   </button>
@@ -348,35 +350,35 @@ export const CardCollection = ({
             {filter === 'owned' && ownedCount === 0 && (
               <div className="collection-empty">
                 <Sparkles size={24} />
-                <h3>Your first charm is waiting.</h3>
-                <p>Flip today’s cafe coaster above for a free drop, or trade with a friend in your Circle.</p>
-                <button type="button" onClick={() => setFilter('all')}>See all 8 charms</button>
+                <h3>{t('Your first charm is waiting.')}</h3>
+                <p>{t('Flip today’s cafe coaster above for a free drop, or trade with a friend in your Circle.')}</p>
+                <button type="button" onClick={() => setFilter('all')}>{t('See all 8 charms')}</button>
               </div>
             )}
             {filter === 'missing' && filteredCards.length === 0 && (
               <div className="collection-empty">
                 <Check size={24} />
-                <h3>Full set complete!</h3>
-                <p>You’ve collected all 8 passive charms. Trade your spare copies to help friends finish their set.</p>
+                <h3>{t('Full set complete!')}</h3>
+                <p>{t('You’ve collected all 8 passive charms. Trade your spare copies to help friends finish their set.')}</p>
               </div>
             )}
             <p className="collection-footnote">
-              Earn collectible charms free from Daily Cafe Coaster flips, equip 1 active passive perk at a time, and trade spare copies with friends.
+              {t('Earn collectible charms free from Daily Cafe Coaster flips, equip 1 active passive perk at a time, and trade spare copies with friends.')}
             </p>
           </>
         ) : (
           <div className="collection-offers">
             {!data.partners?.length && (
               <p className="collection-empty">
-                Trades start with an accepted friend. Your charms are ready when your circle grows.
+                {t('No offers yet.')}
               </p>
             )}
             {!data.trades?.length ? (
               <div className="collection-empty">
                 <ArrowLeftRight size={26} />
-                <h3>No offers yet.</h3>
+                <h3>{t('No offers yet.')}</h3>
                 <p>
-                  Offer a spare charm for one you’re missing. Your friend can answer later.
+                  {t('Offer a spare charm for one you’re missing. Your friend can answer later.')}
                 </p>
                 <button
                   type="button"
@@ -385,7 +387,7 @@ export const CardCollection = ({
                     !data.partners?.length || !collectibleCards.some((card) => card.owned > 0)
                   }
                 >
-                  Make an offer
+                  {t('Make an offer')}
                 </button>
               </div>
             ) : (
@@ -406,15 +408,13 @@ export const CardCollection = ({
                       <UserAvatar person={trade.partner} size="sm" decorative />
                       <div>
                         <strong>
-                          {trade.mine ? 'Your offer to ' : 'From '}
-                          {trade.partner.displayName}
+                          {trade.mine ? (isZh ? `发给 ${trade.partner.displayName} 的交换` : `Your offer to ${trade.partner.displayName}`) : t('From {name}', { name: trade.partner.displayName })}
                         </strong>
                         <small>
                           {trade.processing
-                            ? 'Finishing this exchange…'
+                            ? t('Updating…')
                             : trade.status === 'PENDING'
-                              ? 'Open until ' +
-                                new Date(trade.expiresAt).toLocaleDateString(undefined, {
+                              ? new Date(trade.expiresAt).toLocaleDateString(isZh ? 'zh-CN' : undefined, {
                                   month: 'short',
                                   day: 'numeric',
                                 })
@@ -426,26 +426,17 @@ export const CardCollection = ({
                       <span>
                         <CardArtwork cardId={trade.offeredCardId} size={64} />
                         <strong>{byId[trade.offeredCardId]?.name}</strong>
-                        <small>{trade.mine ? 'You give' : 'You get'}</small>
+                        <small>{trade.mine ? t('You give') : t('You get')}</small>
                       </span>
                       <ArrowLeftRight size={18} />
                       <span>
                         <CardArtwork cardId={trade.requestedCardId} size={64} />
                         <strong>{byId[trade.requestedCardId]?.name}</strong>
-                        <small>{trade.mine ? 'You get' : 'You give'}</small>
+                        <small>{trade.mine ? t('You get') : t('You give')}</small>
                       </span>
                     </div>
                     {trade.status === 'PENDING' && (
                       <>
-                        <p className="collection-offer-note">
-                          {trade.processing
-                            ? 'Your charms are reserved while this exchange finishes. This page refreshes automatically.'
-                            : trade.mine
-                              ? 'Your offered copy is reserved until this closes.'
-                              : !byId[trade.requestedCardId]?.owned
-                                ? 'You don’t have an available copy to give. Counter or decline.'
-                                : 'Accepting swaps these two copies. No Aura changes hands.'}
-                        </p>
                         <div className="collection-offer-actions">
                           {trade.mine ? (
                             <button
@@ -458,7 +449,7 @@ export const CardCollection = ({
                                 )
                               }
                             >
-                              Cancel offer
+                              {t('Cancel offer')}
                             </button>
                           ) : (
                             <>
@@ -475,7 +466,7 @@ export const CardCollection = ({
                                   )
                                 }
                               >
-                                Accept
+                                {t('Accept')}
                               </button>
                               <button
                                 type="button"
@@ -486,7 +477,7 @@ export const CardCollection = ({
                                 }
                                 onClick={() => openOffer('', trade)}
                               >
-                                Counter
+                                {t('Counter')}
                               </button>
                               <button
                                 type="button"
@@ -498,7 +489,7 @@ export const CardCollection = ({
                                   )
                                 }
                               >
-                                Decline
+                                {t('Decline')}
                               </button>
                             </>
                           )}
