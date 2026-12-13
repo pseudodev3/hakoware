@@ -58,6 +58,19 @@ const UserSchema = new mongoose.Schema({
     weeklySummary: { type: Boolean, default: true },
     bankruptcyWarnings: { type: Boolean, default: true }
   },
+  pushSubscriptions: {
+    type: [new mongoose.Schema({
+      endpoint: { type: String, required: true, maxlength: 2048 },
+      keys: {
+        p256dh: { type: String, required: true, maxlength: 256 },
+        auth: { type: String, required: true, maxlength: 128 }
+      },
+      createdAt: { type: Date, default: Date.now },
+      updatedAt: { type: Date, default: Date.now }
+    }, { _id: false })],
+    default: [],
+    select: false
+  },
   privacySettings: {
     optOutPublicBankruptcy: { type: Boolean, default: false }
   },

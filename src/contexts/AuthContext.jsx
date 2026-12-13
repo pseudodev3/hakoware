@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { api } from '../lib/api';
 import { clearResourceCache, seedResource } from '../lib/resourceCache';
 import { getBootstrap, RESOURCE_KEYS, seedBootstrap } from '../services/bootstrapService';
+import { unsubscribePushOnLogout } from '../lib/webPushClient';
 
 const AuthContext = createContext(null);
 const withUid = (value) => value ? { ...value, uid: value.id || value._id } : null;
@@ -102,6 +103,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    unsubscribePushOnLogout(localStorage.getItem('token'));
     localStorage.removeItem('token');
     localStorage.removeItem('hakoware_founder_token');
     clearResourceCache();

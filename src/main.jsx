@@ -6,8 +6,10 @@ import App from './App.jsx'
 import './index.css'
 import './shared/components/Button.css'
 import { installInputModality } from './lib/inputModality'
+import { registerPushServiceWorker } from './lib/webPushClient'
 
 installInputModality()
+void registerPushServiceWorker()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

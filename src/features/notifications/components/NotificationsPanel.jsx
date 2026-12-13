@@ -17,11 +17,15 @@ import {
   messageAlertsEnabled,
   parseMessageNotification,
   playMessageChime,
-  requestBrowserNotificationPermission,
   seedSeenMessageKeys,
-  setMessageAlertsEnabled,
   showBrowserMessageNotification
 } from '../../../lib/messageNotifications';
+import {
+  getDevicePushState,
+  isPushSupported,
+  subscribeDeviceForPush,
+  syncExistingPushSubscription
+} from '../../../lib/webPushClient';
 import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
 import './NotificationsPanel.css';
 
@@ -49,6 +53,10 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
   const [notifications, setNotifications] = useState(() => peekUserNotifications().filter((item) => item.type !== 'CONTRACT_INVITE'));
   const [incomingAlert, setIncomingAlert] = useState(null);
   const [browserPermission, setBrowserPermission] = useState(() => getBrowserNotificationPermission());
+  const [pushSupported] = useState(() => isPushSupported());
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const pushSubscribedRef = useRef(false);
+  pushSubscribedRef.current = pushSubscribed;
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState('all');
@@ -126,7 +134,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       if (document.visibilityState === 'visible') {
         setIncomingAlert(latest);
       }
-      if (!isFocused && getBrowserNotificationPermission() === 'granted') {
+      if (!isFocused && getBrowserNotificationPermission() === 'granted' && !pushSubscribedRef.current) {
         showBrowserMessageNotification(latest, {
           title: sender,
           body: preview || t('Sent you a message'),
@@ -153,6 +161,25 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       if (request === requestRef.current) setLoading(false);
     }
   }, [applyItems]);
+  useEffect(() => {
+    let active = true;
+    const syncPushStatus = async () => {
+      const state = await getDevicePushState();
+      if (!active) return;
+      setBrowserPermission(state.permission);
+      setPushSubscribed(state.subscribed);
+    };
+    void syncExistingPushSubscription(viewerId).then(() => syncPushStatus());
+    const onPushState = () => void syncPushStatus();
+    window.addEventListener('hakoware-push-state', onPushState);
+    window.addEventListener('focus', onPushState);
+    return () => {
+      active = false;
+      window.removeEventListener('hakoware-push-state', onPushState);
+      window.removeEventListener('focus', onPushState);
+    };
+  }, [viewerId]);
+
   useEffect(() => {
     void loadNotifications({ checkIncoming: false });
     const refresh = () => void loadNotifications({ force: true, checkIncoming: true });
@@ -265,13 +292,23 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
   };
   openNotificationRef.current = openNotification;
   const enableBrowserAlertsFromPanel = async () => {
-    const next = await requestBrowserNotificationPermission();
-    setBrowserPermission(next);
-    if (next === 'granted') {
-      setMessageAlertsEnabled(viewerId, true);
-      showToast?.(t('Browser message alerts enabled.'), 'SUCCESS');
-    } else if (next === 'denied') {
-      showToast?.(t('Browser alerts were blocked. You can allow them in browser settings.'), 'ERROR');
+    try {
+      const result = await subscribeDeviceForPush(viewerId);
+      const state = await getDevicePushState();
+      setBrowserPermission(state.permission);
+      setPushSubscribed(state.subscribed);
+      if (result.ok) {
+        showToast?.(
+          result.subscribed
+            ? t('Lock-screen notifications enabled on this device.')
+            : t('Browser message alerts enabled.'),
+          'SUCCESS'
+        );
+      } else if (result.reason === 'denied') {
+        showToast?.(t('Notifications were blocked. Allow them in your device or browser settings.'), 'ERROR');
+      }
+    } catch (error) {
+      showToast?.(error?.message || t('Could not enable push notifications right now.'), 'ERROR');
     }
   };
   const handleRespond = async (id, action) => {
@@ -384,10 +421,10 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
           <div className="panel-heading"><h2 id="activity-title">{t('Activity')}</h2><p>{section === 'world' ? t('Flares, milestones, and Arena results.') : unreadCount ? t(unreadCount === 1 ? '{count} unread update' : '{count} unread updates', { count: unreadCount }) : t('You’re all caught up')}</p></div>
           <button className="close-panel" onClick={onClose} aria-label={t('Close activity')}><X size={20} /></button>
         </header>
-        {section === 'you' && browserPermission === 'default' && (
+        {section === 'you' && (browserPermission === 'default' || (browserPermission === 'granted' && pushSupported && !pushSubscribed)) && (
           <button type="button" className="activity-browser-optin" onClick={() => void enableBrowserAlertsFromPanel()}>
             <Bell size={14} strokeWidth={1.9} aria-hidden="true" />
-            <span>{t('Turn on browser alerts for new messages')}</span>
+            <span>{t('Enable lock-screen & browser alerts for new messages')}</span>
           </button>
         )}
         <ViewTabs id="activity-view" label={t('Activity')} className="activity-view-tabs" value={section} onChange={setSection} items={[{ value: 'you', label: t('For you'), count: unreadCount }, { value: 'world', label: t('Around Hakoware'), count: worldUnreadCount }]} />

@@ -9,6 +9,7 @@ const DuelRoom = require('../models/DuelRoom');
 const GroupTable = require('../models/GroupTable');
 const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quietIdentity');
 const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
+const { sendPushToUser } = require('./webPush');
 const connRoomKey = (key) => `conn:${String(key || '')}`;
 const FIELDS = 'displayName username usernameNormalized avatar avatarFrame isTestAccount testOwnerId';
 const id = value => String(value?._id || value || '');
@@ -212,7 +213,15 @@ const mutate = async (userId, key, action, body) => {
     fail(409, 'This connection changed. Refresh and try again.');
   }
   const committed = await read(key); await flush(committed);
-  if (action === 'MESSAGE') clearRoomTyping(connRoomKey(key), userId);
+  if (action === 'MESSAGE') {
+    clearRoomTyping(connRoomKey(key), userId);
+    void sendPushToUser(id(other), {
+      title: actor.displayName || 'Hakoware',
+      body: text.slice(0, 160),
+      url: `/?view=contracts&section=connections&connection=${key}`,
+      tag: `conn-${key}`
+    });
+  }
   return { success: true, connection: view(committed, other, userId, friendAlready) };
 };
 const requestConnection = async (userId, username, body) => {

@@ -58,7 +58,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.10.1",
     "multer": "^2.4.0",
-    "stripe": "23.0.0"
+    "stripe": "23.0.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "mongodb-memory-server-core": "^11.3.0"
