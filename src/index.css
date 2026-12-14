@@ -216,6 +216,7 @@ html {
   font-family: var(--font-main);
   -webkit-text-size-adjust: 100%;
   overflow-x: clip;
+  overscroll-behavior-x: none;
 }
 body {
   min-width: 320px;
@@ -227,6 +228,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
   overflow-x: clip;
+  overscroll-behavior-x: none;
 }
 p { text-wrap: pretty; }
 button, input, textarea, select { font: inherit; }
