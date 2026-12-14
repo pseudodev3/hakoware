@@ -21,6 +21,13 @@
       ]
     },
     {
+      "source": "/sitemap-pages.xml",
+      "headers": [
+        {"key": "Content-Type", "value": "application/xml; charset=utf-8"},
+        {"key": "Cache-Control", "value": "public, max-age=3600, s-maxage=3600"}
+      ]
+    },
+    {
       "source": "/robots.txt",
       "headers": [
         {"key": "Content-Type", "value": "text/plain; charset=utf-8"},
@@ -48,6 +55,7 @@
   "redirects": [{"source": "/:path*", "has": [{"type": "host", "value": "www.hakoware.xyz"}], "destination": "https://hakoware.xyz/:path*", "permanent": true}],
   "rewrites": [
     {"source": "/sitemap.xml", "destination": "/sitemap.xml"},
+    {"source": "/sitemap-pages.xml", "destination": "/sitemap-pages.xml"},
     {"source": "/robots.txt", "destination": "/robots.txt"},
     {"source": "/close-friends", "destination": "/close-friends/index.html"},
     {"source": "/long-distance", "destination": "/long-distance/index.html"},

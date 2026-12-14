@@ -357,7 +357,6 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       {data?.connection && <>
         <span className="connection-avatar-wrap">
           <UserAvatar person={data.connection.partner} size="sm" decorative />
-          {(presence?.online || presence?.typing) && <span className="connection-presence-dot" aria-hidden="true" />}
         </span>
         <div>
           <h1>{data.connection.partner.displayName}</h1>
