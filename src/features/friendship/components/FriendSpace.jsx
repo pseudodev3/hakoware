@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, Palette, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
 import { useAuth } from '../../../contexts/AuthContext';
 import { deleteContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
@@ -80,6 +81,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [coffeeBusy, setCoffeeBusy] = useState(false);
   const [coffeeSent, setCoffeeSent] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [keepingId, setKeepingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [actionMenu, setActionMenu] = useState(null);
@@ -156,6 +158,22 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [actionMenu, closeActionMenu]);
+  useEffect(() => {
+    if (!headerMenuOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (event.target.closest('[data-header-menu], [data-header-menu-trigger]')) return;
+      setHeaderMenuOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setHeaderMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [headerMenuOpen]);
   useEffect(() => {
     if (loading) return;
     const previous = milestoneHistory.current;
@@ -866,6 +884,14 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     }
     const canKeepMessage = !item.deleted && Boolean(item.text) && !item.voice;
     const timeFormatted = new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' });
+    const messageMeta = (
+      <span className="friend-message-meta">
+        {item.kept && <span className="friend-message-kept-mark" title={t('Saved to keepsake shelf')} aria-label={t('Saved to keepsake shelf')}><Bookmark size={11} fill="currentColor" /></span>}
+        <time dateTime={item.createdAt}>{timeFormatted}</time>
+        {item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')} title={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')}>{item.receipt.status === 'READ' ? <CheckCheck size={15} /> : <Check size={15} />}</span>}
+      </span>
+    );
+    const hasInlineTextFlow = Boolean(item.text) && !item.voice && !item.voiceUnavailable && !item.imageUnavailable;
     return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event ${conversation ? 'conversation' : 'shared-event'} ${routine ? 'is-routine' : ''} ${item.mine ? 'mine' : 'theirs'} ${groupedBefore ? 'is-grouped-before' : ''} ${groupedAfter ? 'is-grouped-after' : ''} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
       {conversation ? <>
         <div className="friend-bubble-row">
@@ -889,15 +915,17 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 <>
                   {renderReplyQuote(item.replyTo)}
                   {item.image && <ChatPhoto image={item.image} alt={`${item.actorName} ${t('Photo')}`} onLoaded={followPreview} />}
-                  <div className={`friend-message-body ${item.voice || item.voiceUnavailable ? 'is-voice' : ''} ${item.image && !item.text ? 'is-photo-only' : ''}`}>
-                    {item.voice ? <VoiceMessage voice={item.voice} /> : item.text ? <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} /> : null}
+                  <div className={`friend-message-body ${hasInlineTextFlow ? 'is-text-flow' : ''} ${item.voice || item.voiceUnavailable ? 'is-voice' : ''} ${item.image && !item.text ? 'is-photo-only' : ''}`}>
+                    {item.voice ? (
+                      <VoiceMessage voice={item.voice} />
+                    ) : hasInlineTextFlow ? (
+                      <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} meta={messageMeta} />
+                    ) : item.text ? (
+                      <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} />
+                    ) : null}
                     {item.voiceUnavailable && <small>{t('Audio is no longer available.')}</small>}
                     {item.imageUnavailable && <small>{t('Photo is no longer available.')}</small>}
-                    <span className="friend-message-meta">
-                      {item.kept && <span className="friend-message-kept-mark" title={t('Saved to keepsake shelf')} aria-label={t('Saved to keepsake shelf')}><Bookmark size={11} fill="currentColor" /></span>}
-                      <time dateTime={item.createdAt}>{timeFormatted}</time>
-                      {item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')} title={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')}>{item.receipt.status === 'READ' ? <CheckCheck size={15} /> : <Check size={15} />}</span>}
-                    </span>
+                    {!hasInlineTextFlow && messageMeta}
                   </div>
                   {item.mine && item.checkin?.status === 'NEEDS_ACTION' && <span className="friend-message-checkin-note">{item.checkin.reason}</span>}
                 </>
@@ -922,16 +950,34 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const focusOutsidePage = room.focusItem && !room.items.some((item) => item.id === room.focusItem.id);
   const presenceStatus = formatPresenceStatus(presence, t);
   const partnerFirst = (partner?.displayName || t('Your friend')).trim().split(/\s+/)[0];
+  const hasPlanAlert = Boolean((room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe) || room.plans?.items?.some((p) => p.partnerConfirmed && !p.myConfirmed));
+  const hasMenuAlert = hasPlanAlert || readyCapsules > 0;
+  const activePanelLabel = plansOpen ? t('Plans') : storyOpen ? t('Shelf') : contractOpen ? t('Pact') : null;
+  const runHeaderAction = (fn) => {
+    setHeaderMenuOpen(false);
+    setPlusMenuOpen(false);
+    fn();
+  };
   return <section className="friend-space" style={roomStyle} aria-label={partner?.displayName || t('Your friend')}>
     <header className="friend-space-header">
       <DuoCover cover={friendship.identity?.cover} className="friend-space-header-cover" />
-      <button ref={backRef} className="friend-space-back" onClick={onBack} aria-label={t('Back to your circle')}><ArrowLeft size={19} /></button>
+      <button
+        ref={backRef}
+        className="friend-space-back"
+        onClick={() => (overlayOpen ? openPanel('chat') : onBack())}
+        aria-label={overlayOpen ? t('Back to conversation') : t('Back to your circle')}
+      >
+        <ArrowLeft size={19} />
+      </button>
       <div className="friend-header-avatar-ring">
         <UserAvatar person={partner} size="sm" decorative />
         {(presence?.online || presence?.typing) && <span className="friend-presence-avatar-dot" aria-hidden="true" />}
       </div>
       <div className="friend-space-identity">
-        <h1>{friendship.identity?.name || partner?.displayName || t('Your friend')}</h1>
+        <h1>
+          <span>{friendship.identity?.name || partner?.displayName || t('Your friend')}</span>
+          {activePanelLabel && <em className="friend-header-view-crumb">· {activePanelLabel}</em>}
+        </h1>
         <div className="friend-identity-chips">
           {presenceStatus ? (
             <span className={`chat-presence-label is-${presenceStatus.state}`}>
@@ -945,23 +991,135 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           <span className="friend-identity-pill">{t('Lv. {level}', { level: friendship.duoLevel || 1 })}</span>
         </div>
       </div>
-      <div className="friend-room-tabs" role="tablist" aria-label="Duo views">
-        <button type="button" role="tab" aria-selected={panel === 'chat'} className={panel === 'chat' ? 'is-active' : ''} onClick={() => openPanel('chat')}>
-          <MessageCircle size={15} aria-hidden="true" />
-          <span>{t('Chat')}</span>
+      <div className="friend-header-menu-wrap">
+        <button
+          type="button"
+          data-header-menu-trigger="true"
+          className={`friend-header-menu-btn ${headerMenuOpen ? 'is-open' : ''}`}
+          aria-label={t('Duo menu')}
+          aria-expanded={headerMenuOpen}
+          aria-haspopup="menu"
+          onClick={() => setHeaderMenuOpen((open) => !open)}
+        >
+          <MoreVertical size={19} />
+          {hasMenuAlert && <span className="friend-header-menu-dot" aria-hidden="true" />}
         </button>
-        <button type="button" role="tab" aria-selected={plansOpen} className={`friend-space-story-btn ${plansOpen ? 'is-active' : ''}`} onClick={() => openPanel('plans')}>
-          <MapPin size={15} aria-hidden="true" />
-          <span>{t('Plans')}</span>
-          {((room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe) || room.plans?.items?.some((p) => p.partnerConfirmed && !p.myConfirmed)) && <span className="friend-story-dot" aria-hidden="true" />}
-        </button>
-        <button type="button" role="tab" aria-selected={storyOpen} className={`friend-space-story-btn ${storyOpen ? 'is-active' : ''}`} onClick={() => openPanel('story')}>
-          <Bookmark size={15} aria-hidden="true" />
-          <span>{t('Shelf')}</span>
-          {readyCapsules > 0 && <span className="friend-story-dot" aria-hidden="true" />}
-        </button>
+        {headerMenuOpen && (
+          <div className="friend-header-menu" data-header-menu="true" role="menu" aria-label={t('Duo menu')}>
+            <div className="friend-header-menu-group">
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={panel === 'chat'}
+                className={`friend-header-menu-item ${panel === 'chat' ? 'is-active' : ''}`}
+                onClick={() => runHeaderAction(() => openPanel('chat'))}
+              >
+                <MessageCircle size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy">
+                  <strong>{t('Chat')}</strong>
+                  <small>{t('Conversation & voice notes')}</small>
+                </span>
+                {panel === 'chat' && <Check size={15} className="friend-header-menu-check" aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={plansOpen}
+                className={`friend-header-menu-item ${plansOpen ? 'is-active' : ''}`}
+                onClick={() => runHeaderAction(() => openPanel('plans'))}
+              >
+                <MapPin size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy">
+                  <strong>{t('Plans')}</strong>
+                  <small>{room.plans?.pinned ? room.plans.pinned.title : t('Real hangouts & special dates')}</small>
+                </span>
+                {hasPlanAlert ? <span className="friend-header-menu-badge is-alert" aria-hidden="true" /> : plansOpen ? <Check size={15} className="friend-header-menu-check" aria-hidden="true" /> : null}
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={storyOpen}
+                className={`friend-header-menu-item ${storyOpen ? 'is-active' : ''}`}
+                onClick={() => runHeaderAction(() => openPanel('story'))}
+              >
+                <Bookmark size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy">
+                  <strong>{t('Shelf')}</strong>
+                  <small>{t('Keepsakes & sealed notes')}</small>
+                </span>
+                {readyCapsules > 0 ? <span className="friend-header-menu-count">{readyCapsules}</span> : storyOpen ? <Check size={15} className="friend-header-menu-check" aria-hidden="true" /> : null}
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={contractOpen}
+                className={`friend-header-menu-item ${contractOpen ? 'is-active' : ''}`}
+                onClick={() => runHeaderAction(() => openPanel('contract'))}
+              >
+                <ScrollText size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy">
+                  <strong>{t('Pact')}</strong>
+                  <small>{t('Check-in rhythm & stats')}</small>
+                </span>
+                {contractOpen && <Check size={15} className="friend-header-menu-check" aria-hidden="true" />}
+              </button>
+            </div>
+            <div className="friend-header-menu-sep" role="separator" />
+            <div className="friend-header-menu-group">
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
+                onClick={() => runHeaderAction(() => { openPanel('chat'); setMoodPickerOpen(false); setMiniGameOpen(true); })}
+              >
+                <Gamepad2 size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy">
+                  <strong>{room.miniGame?.myTurn ? t('Your turn · {label}', { label: t(room.miniGame.label) }) : t('Play a quick game')}</strong>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
+                onClick={() => runHeaderAction(() => setPostcardOpen(true))}
+              >
+                <Mail size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy"><strong>{t('Postcard')}</strong></span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
+                onClick={() => runHeaderAction(() => setGiftOpen(true))}
+              >
+                <Gift size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy"><strong>{t('Treat Duo')}</strong></span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
+                onClick={() => runHeaderAction(() => onAction('DUEL', friendship))}
+              >
+                <Swords size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy"><strong>{t('Card duel')}</strong></span>
+              </button>
+            </div>
+            <div className="friend-header-menu-sep" role="separator" />
+            <div className="friend-header-menu-group">
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
+                onClick={() => runHeaderAction(() => onAction('SETTINGS', friendship))}
+              >
+                <Palette size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy"><strong>{t('Style your Duo')}</strong></span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-      <button type="button" className="friend-space-style" aria-label={t('Style your Duo')} title={t('Style your Duo')} onClick={() => onAction('SETTINGS', friendship)}><Palette size={18} /></button>
     </header>
     {showHealth && <div className={`friend-space-health ${summary.tone}`}><span><i aria-hidden="true" />{summary.label}</span><button type="button" className="friend-health-cta" onClick={() => onAction(friendship.season?.status === 'COMPLETE' ? 'RECAP' : 'CHECKIN', friendship)} disabled={friendship.season?.status !== 'COMPLETE' && !checkinAvailable}>{friendship.season?.status === 'COMPLETE' ? t('See recap') : checkinAvailable ? t('Check in') : t('Checked in')}<Check size={13} /></button></div>}
     {!overlayOpen && readyCapsules > 0 && (
@@ -1111,14 +1269,20 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                     <div className={`friend-message-bubble ${pending.image ? 'has-photo' : ''}`}>
                       {renderReplyQuote(pending.replyTo)}
                       {pending.image && <ChatPhoto image={pending.image} alt={t('Photo')} onLoaded={followPreview} />}
-                      <div className={`friend-message-body ${pending.image && !pending.text ? 'is-photo-only' : ''}`}>
-                        {pending.text && <p>{pending.text}</p>}
-                        <span className="friend-message-meta" role="status">
-                          {pending.status === 'SENDING'
-                            ? <><LoaderCircle size={13} className="friend-sending-icon" />{t('Sending')}</>
-                            : <><AlertCircle size={13} />{t('Delivery unconfirmed')}</>}
-                        </span>
-                      </div>
+                      {(() => {
+                        const pendingMeta = (
+                          <span className="friend-message-meta" role="status">
+                            {pending.status === 'SENDING'
+                              ? <><LoaderCircle size={13} className="friend-sending-icon" />{t('Sending')}</>
+                              : <><AlertCircle size={13} />{t('Delivery unconfirmed')}</>}
+                          </span>
+                        );
+                        return (
+                          <div className={`friend-message-body ${pending.text ? 'is-text-flow' : ''} ${pending.image && !pending.text ? 'is-photo-only' : ''}`}>
+                            {pending.text ? <ChatMessageText text={pending.text} meta={pendingMeta} /> : pendingMeta}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -1147,13 +1311,18 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {unavailable ? <div className="friend-space-ended" role="status"><p>{t('This space is no longer available.')}</p><button onClick={onBack}>{t('Back to your table')}</button></div> : <>
         {plusMenuOpen && !voiceOpen && (
           <div className="friend-plus-tray" role="group" aria-label={t('More options')}>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); photoInputRef.current?.click(); }}><ImagePlus size={14} />{t('Photo')}</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('plans'); }}><MapPin size={14} />{t('Plan hangout')}</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setPostcardOpen(true); }}><Mail size={14} />{t('Postcard')}</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('story'); }}><Lock size={14} />{t('Seal a note')}</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setGiftOpen(true); }}><Gift size={14} />{t('Treat Duo')}</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); onAction('DUEL', friendship); }}><Swords size={14} />{t('Card duel')}</button>
-            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('contract'); }}><ScrollText size={14} />{t('Pact')}</button>
+            <div className="friend-plus-grid">
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); photoInputRef.current?.click(); }}><ImagePlus size={14} />{t('Photo')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('plans'); }}><MapPin size={14} />{t('Plan hangout')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setPostcardOpen(true); }}><Mail size={14} />{t('Postcard')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('story'); }}><Lock size={14} />{t('Seal a note')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setGiftOpen(true); }}><Gift size={14} />{t('Treat Duo')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); onAction('DUEL', friendship); }}><Swords size={14} />{t('Card duel')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('contract'); }}><ScrollText size={14} />{t('Pact')}</button>
+            </div>
+            <p className="friend-format-hint">
+              {t('Format')}: <code>**bold**</code> · <code>_italic_</code> · <code>~~strike~~</code> · <code>`code`</code> · <code>&gt; quote</code>
+            </p>
           </div>
         )}
         <input
@@ -1210,7 +1379,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 onChange={(event) => { const nextVal = event.target.value; setDraft(nextVal); signalTyping(nextVal); }}
                 onBlur={stopTypingNow}
                 onKeyDown={(event) => {
-                  if (event.key === 'Escape') { setPlusMenuOpen(false); setReplyTo(null); }
+                  if (applyComposerFormatShortcut(event, draft, (nextVal) => { setDraft(nextVal); signalTyping(nextVal); })) return;
+                  if (event.key === 'Escape') { setPlusMenuOpen(false); setHeaderMenuOpen(false); setReplyTo(null); }
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229 && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); sendText(); }
                 }}
               />

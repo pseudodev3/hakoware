@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { people, connectionAction, peekConnectionChat, peekConnections, prefetchConnectionChat, seedConnectionChat, seeConnection } from '../../services/peopleService';
 import { ChatMessageText } from '../../shared/components/ChatMessageText';
+import { applyComposerFormatShortcut } from '../../lib/chatFormat';
 import { ChatPhoto } from '../../shared/components/ChatPhoto';
 import { CustomEmojiPicker } from '../../shared/components/CustomEmojiPicker';
 import { prepareChatPhoto, uploadChatPhoto } from '../../lib/chatPhoto';
@@ -446,9 +447,12 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                           </button>
                         )}
                         {message.image && <ChatPhoto image={message.image} alt={t('Photo')} onLoaded={followPreview} />}
-                        <div className={`connection-message-body ${message.image && !message.text ? 'is-photo-only' : ''}`}>
-                          {message.text && <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} />}
-                          <time dateTime={message.createdAt}>{timeText}</time>
+                        <div className={`connection-message-body ${message.text ? 'is-text-flow' : ''} ${message.image && !message.text ? 'is-photo-only' : ''}`}>
+                          {message.text ? (
+                            <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} meta={<time dateTime={message.createdAt}>{timeText}</time>} />
+                          ) : (
+                            <time dateTime={message.createdAt}>{timeText}</time>
+                          )}
                         </div>
                       </>
                     )}
@@ -485,9 +489,12 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                     </div>
                   )}
                   {pending.image && <ChatPhoto image={pending.image} alt={t('Photo')} onLoaded={followPreview} />}
-                  <div className={`connection-message-body ${pending.image && !pending.text ? 'is-photo-only' : ''}`}>
-                    {pending.text && <p>{pending.text}</p>}
-                    <time>{pending.status === 'SENDING' ? t('Sending') : t('Delivery unconfirmed')}</time>
+                  <div className={`connection-message-body ${pending.text ? 'is-text-flow' : ''} ${pending.image && !pending.text ? 'is-photo-only' : ''}`}>
+                    {pending.text ? (
+                      <ChatMessageText text={pending.text} meta={<time>{pending.status === 'SENDING' ? t('Sending') : t('Delivery unconfirmed')}</time>} />
+                    ) : (
+                      <time>{pending.status === 'SENDING' ? t('Sending') : t('Delivery unconfirmed')}</time>
+                    )}
                   </div>
                   {pending.status === 'FAILED' && (
                     <button type="button" className="connection-retry-btn" onClick={() => retryPendingConnMessage(pending)}>{t('Retry message')}</button>
@@ -539,7 +546,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       )}
       <form className="connection-composer" onSubmit={event => { event.preventDefault(); enqueueMessage(); }}>
         <div className="connection-compose-pill">
-          <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
+          <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (applyComposerFormatShortcut(event, text, (nextVal) => { setText(nextVal); signalTyping(nextVal); })) return; if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
           <button type="button" className="connection-compose-inline-btn" disabled={photoBusy} onClick={() => photoInputRef.current?.click()} aria-label={t('Send a photo')} title={t('Send a photo')}>
             {photoBusy ? <LoaderCircle size={18} className="chat-photo-spinner" /> : <ImagePlus size={19} strokeWidth={1.85} />}
           </button>
