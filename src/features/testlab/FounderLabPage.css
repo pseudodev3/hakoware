@@ -565,13 +565,18 @@
   flex-direction: column;
   border-top: 1px solid var(--border-subtle);
 }
+.founder-report-item {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .founder-report-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--border-subtle);
 }
 .founder-report-copy {
   min-width: 0;

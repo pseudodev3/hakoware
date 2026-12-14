@@ -17,10 +17,6 @@ export const setFounderUserSuspension = (userId, suspended, reason = '') => (
   api.post(`/founder/users/${encodeURIComponent(userId)}/suspend`, { suspended, reason })
 );
 
-export const revokeFounderUserSessions = (userId) => (
-  api.post(`/founder/users/${encodeURIComponent(userId)}/revoke-sessions`, {})
-);
-
 export const sendFounderUserNotice = (userId, title, message) => (
   api.post(`/founder/users/${encodeURIComponent(userId)}/notice`, { title, message })
 );
