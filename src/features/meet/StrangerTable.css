@@ -196,13 +196,13 @@
 .stranger-bubble {
   align-self: flex-start;
   max-width: 78%;
-  padding: 10px 14px;
+  padding: var(--chat-bubble-pad-y, 9px) var(--chat-bubble-pad-x, 13px);
   border-radius: 15px 15px 15px 5px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-1);
   color: var(--text-primary);
-  font-size: .9rem;
-  line-height: 1.5;
+  font-size: var(--chat-font-size, .9rem);
+  line-height: var(--chat-line-height, 1.5);
   overflow-wrap: anywhere;
 }
 .stranger-bubble.is-mine {

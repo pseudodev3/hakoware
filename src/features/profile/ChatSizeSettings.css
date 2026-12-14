@@ -1,0 +1,90 @@
+.chat-size-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.chat-size-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.chat-size-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.chat-size-option {
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .8125rem;
+  font-weight: 560;
+  white-space: nowrap;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+}
+.chat-size-option:active {
+  transform: scale(.97);
+}
+.chat-size-option.is-active {
+  border-color: var(--accent-text);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 660;
+}
+.chat-size-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+}
+.chat-size-preview-bubble {
+  max-width: 86%;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 3px;
+  padding: var(--chat-bubble-pad-y, 8px) var(--chat-bubble-pad-x, 12px);
+  font-size: var(--chat-font-size, .9rem);
+  line-height: var(--chat-line-height, 1.44);
+}
+.chat-size-preview-bubble.theirs {
+  align-self: flex-start;
+  border-radius: 16px 16px 16px 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+.chat-size-preview-bubble.mine {
+  align-self: flex-end;
+  border-radius: 16px 16px 5px 16px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 520;
+}
+.chat-size-preview-bubble time {
+  margin-left: auto;
+  font-size: var(--chat-meta-size, .65rem);
+  opacity: .72;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chat-size-option:not(.is-active):hover {
+    border-color: var(--border-active);
+    color: var(--text-primary);
+  }
+}
+@media (max-width: 440px) {
+  .chat-size-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

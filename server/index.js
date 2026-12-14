@@ -73,6 +73,7 @@ app.use('/api/bootstrap', require('./routes/bootstrap'));
 app.use('/api/friendships', require('./routes/contractTimeline'));
 app.use('/api/friendships', require('./routes/friendships'));
 app.use('/api/voice-notes', require('./routes/voiceNotes'));
+app.use('/api/chat-images', require('./routes/chatImages'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/push', require('./routes/push'));
 app.use('/api/aura', require('./routes/aura'));
@@ -106,8 +107,10 @@ app.use((err, req, res, next) => {
   if (err?.message === 'Origin not allowed by CORS') return res.status(403).json({ msg: 'Origin not allowed' });
   if (err instanceof SyntaxError && 'body' in err) return res.status(400).json({ msg: 'Invalid JSON body' });
   if (err?.code === 'LIMIT_FILE_SIZE') {
-    const avatarUpload = String(req.originalUrl || '').includes('/api/users/avatar');
-    return res.status(413).json({ msg: avatarUpload ? 'Avatar image is too large' : 'Audio file is too large' });
+    const url = String(req.originalUrl || '');
+    const avatarUpload = url.includes('/api/users/avatar');
+    const chatImageUpload = url.includes('/api/chat-images');
+    return res.status(413).json({ msg: avatarUpload ? 'Avatar image is too large' : chatImageUpload ? 'Photo is too large (max 4 MB)' : 'Audio file is too large' });
   }
   if (err?.message === 'Only supported audio uploads are allowed') return res.status(415).json({ msg: 'Only supported audio uploads are allowed' });
   if (err?.message === 'Use a JPG, PNG, or WebP image') return res.status(415).json({ msg: 'Use a JPG, PNG, or WebP image' });

@@ -260,9 +260,16 @@ const buildSocialPresence = async (userId, friendships, sinceValue) => {
   for (const event of messageEvents) {
     const state = contractState[idString(event.friendshipId)];
     if (!state || state.lastMessage) continue;
+    const lastText = event.metadata?.deletedAt
+      ? 'Message deleted'
+      : event.metadata?.kind === 'VOICE'
+        ? 'Voice message'
+        : event.metadata?.kind === 'IMAGE'
+          ? (event.metadata?.text ? `Photo: ${String(event.metadata.text).slice(0, 110)}` : 'Photo')
+          : String(event.metadata?.text || '').slice(0, 120);
     state.lastMessage = {
       id: idString(event._id), mine: idString(event.userId) === idString(userId),
-      text: event.metadata?.kind === 'VOICE' ? 'Voice message' : String(event.metadata?.text || '').slice(0, 120),
+      text: lastText,
       createdAt: event.createdAt
     };
   }
