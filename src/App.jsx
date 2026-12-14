@@ -356,7 +356,7 @@ function MainApp({ showToast }) {
     }
 
     setSelectedFriendship(friendship);
-    if (['CHECKIN', 'VOICE_CHECKIN', 'SETTINGS', 'RECAP'].includes(type)) setModalType(type);
+    if (['CHECKIN', 'VOICE_CHECKIN', 'SETTINGS', 'STYLE_DUO', 'RECAP'].includes(type)) setModalType(type);
     return { success: true };
   };
 
@@ -543,7 +543,8 @@ function MainApp({ showToast }) {
       />
 
       <FriendshipSettingsModal
-        isOpen={modalType === 'SETTINGS'}
+        isOpen={modalType === 'SETTINGS' || modalType === 'STYLE_DUO'}
+        mode={modalType === 'STYLE_DUO' ? 'style' : 'pact'}
         onClose={closeModal}
         friendship={selectedFriendship}
         currentUserId={user.uid || user.id || user._id}

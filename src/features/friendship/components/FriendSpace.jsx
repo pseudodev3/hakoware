@@ -1317,7 +1317,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 type="button"
                 role="menuitem"
                 className="friend-header-menu-item"
-                onClick={() => runHeaderAction(() => onAction('SETTINGS', friendship))}
+                onClick={() => runHeaderAction(() => onAction('STYLE_DUO', friendship))}
               >
                 <Palette size={16} aria-hidden="true" />
                 <span className="friend-header-menu-copy"><strong>{t('Style your Duo')}</strong></span>
