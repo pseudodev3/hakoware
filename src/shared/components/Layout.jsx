@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Compass, Globe, Home, LogOut, Moon, PanelLeft, Plus, Sun, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
+import { Bell, Compass, Globe, Home, LogOut, Moon, PanelLeft, Plus, Settings, Sun, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LanguageToggle } from '../../i18n/LanguageToggle';
@@ -14,7 +14,8 @@ import './Layout.css';
 const NAV_ITEMS = [
   { id: 'home', label: 'Table', description: 'Your 8 people', icon: Home },
   { id: 'arena', label: 'Meet', description: 'Strangers, cards & charms', icon: Compass },
-  { id: 'you', label: 'You', description: 'Profile & Aura themes', icon: UserRound }
+  { id: 'you', label: 'You', description: 'Profile, look & Aura', icon: UserRound },
+  { id: 'settings', label: 'Settings', description: 'Appearance, alerts & safety', icon: Settings }
 ];
 
 export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingInvitations = [], onRefresh, showToast, friendSpace = false, activeChat = null }) => {
@@ -43,6 +44,16 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   }, [unreadCount, pendingInvitations.length]);
 
   useEffect(() => { applyTheme(theme); }, [theme]);
+  useEffect(() => {
+    const syncTheme = (event) => {
+      const next = event?.detail;
+      if (next === 'dark' || next === 'light') {
+        setTheme((current) => (current === next ? current : next));
+      }
+    };
+    window.addEventListener('hakoware-theme-change', syncTheme);
+    return () => window.removeEventListener('hakoware-theme-change', syncTheme);
+  }, []);
   useEffect(() => { setShowAccountActions(false); setSidebarOpen(false); }, [activeTab, friendSpace, user?.uid, user?.id, user?._id]);
   useEffect(() => {
     if (!sidebarOpen) return undefined;
@@ -199,7 +210,10 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
         </div>
         <div className="header-account-actions">
           <button type="button" onClick={() => accountAction(() => onTabChange('you'))}>
-            <UserRound size={20} strokeWidth={1.8} /><span><strong>{t('Your profile')}</strong><small>{t('Look, Aura themes & settings')}</small></span>
+            <UserRound size={20} strokeWidth={1.8} /><span><strong>{t('Your profile')}</strong><small>{t('Profile, look & Aura')}</small></span>
+          </button>
+          <button type="button" onClick={() => accountAction(() => onTabChange('settings'))}>
+            <Settings size={20} strokeWidth={1.8} /><span><strong>{t('Settings')}</strong><small>{t('Appearance, alerts & safety')}</small></span>
           </button>
           <button type="button" onClick={() => accountAction(onAddFriend)}>
             <UserRoundPlus size={20} strokeWidth={1.8} /><span><strong>{t('Add a friend')}</strong><small>{t('Start a Duo together')}</small></span>
