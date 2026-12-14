@@ -116,6 +116,17 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
   const showPicker = !miniGame || picking;
   const winSet = new Set(miniGame?.winLine || []);
   const colHasRoom = (col) => Boolean(miniGame?.board && miniGame.board[col] === 0);
+  const landingIdxForCol = (col) => {
+    if (!miniGame?.board || col === null || col === undefined) return -1;
+    for (let r = 4; r >= 0; r -= 1) {
+      const idx = r * 6 + col;
+      if (miniGame.board[idx] === 0) return idx;
+    }
+    return -1;
+  };
+  const previewLandingIdx = (miniGame?.kind === 'CONNECT_FOUR' && miniGame.myTurn && !miniGame.finished && hoverCol !== null)
+    ? landingIdxForCol(hoverCol)
+    : -1;
 
   const statusText = () => {
     if (!miniGame || showPicker) return null;
@@ -189,7 +200,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
             <ThumbC4 />
             <span>
               <strong>{t('Four in a Row')}</strong>
-              <small>{t('6×5 drop · connect four')}</small>
+              <small>{t('6×5 gravity · drop four in a row')}</small>
             </span>
           </button>
           <button type="button" className="tt-menu-item" disabled={busy} onClick={() => void start('TIC_TAC_TOE', 'CLASSIC')}>
@@ -217,27 +228,39 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
       ) : miniGame.kind === 'CONNECT_FOUR' ? (
         <div className="tt-split">
           <div className="c4-unit">
-            <div className="c4-hover-track" aria-hidden="true">
-              {Array.from({ length: 6 }, (_, col) => (
-                <span key={col} className={`c4-ghost ${hoverCol === col && miniGame.myTurn && !miniGame.finished && colHasRoom(col) ? 'is-visible' : ''}`} />
-              ))}
+            <div className={`c4-hover-track ${miniGame.myTurn && !miniGame.finished ? 'is-my-turn' : ''}`} aria-hidden="true">
+              {Array.from({ length: 6 }, (_, col) => {
+                const open = miniGame.myTurn && !miniGame.finished && colHasRoom(col);
+                const hovered = open && hoverCol === col;
+                return (
+                  <span key={col} className={`c4-slot-cue ${open ? 'is-open' : ''} ${hovered ? 'is-hovered' : ''}`}>
+                    <span className="c4-ghost" />
+                    <svg className="c4-arrow" width="10" height="7" viewBox="0 0 10 7" fill="none">
+                      <path d="M1.5 1.5L5 5.2L8.5 1.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                );
+              })}
             </div>
             <div className="c4-rack" role="grid" aria-label={t('Four in a Row')}>
               {(miniGame.board || []).map((cell, idx) => {
                 const col = idx % 6;
+                const row = Math.floor(idx / 6);
+                const isLast = miniGame.lastMove === idx && cell !== 0;
                 const canDrop = !busy && miniGame.myTurn && !miniGame.finished && colHasRoom(col);
                 return (
                   <button
                     type="button"
                     key={idx}
-                    className={`c4-well ${cell === 1 ? 'is-mine' : cell === 2 ? 'is-partner' : 'is-empty'} ${miniGame.lastMove === idx ? 'is-last' : ''} ${winSet.has(idx) ? 'is-win' : ''}`}
+                    style={isLast ? { '--drop-rows': row + 1 } : undefined}
+                    className={`c4-well ${cell === 1 ? 'is-mine' : cell === 2 ? 'is-partner' : 'is-empty'} ${isLast ? 'is-last' : ''} ${previewLandingIdx === idx ? 'is-landing' : ''} ${winSet.has(idx) ? 'is-win' : ''}`}
                     aria-label={`Column ${col + 1}, ${cell === 1 ? 'your disc' : cell === 2 ? `${partnerFirst}’s disc` : 'empty'}`}
                     disabled={!canDrop}
                     onMouseEnter={() => setHoverCol(col)}
                     onMouseLeave={() => setHoverCol(null)}
                     onClick={() => void makeMove({ col })}
                   >
-                    <span className="c4-token" />
+                    <span key={isLast ? `${miniGame.roundId}-${idx}-${cell}` : 'slot'} className="c4-token" />
                   </button>
                 );
               })}
@@ -252,7 +275,7 @@ export const DuoMiniGameCard = ({ friendshipId, partnerName, miniGame, onUpdated
               {miniGame.finished
                 ? t('+15 Duo XP added to your pact.')
                 : miniGame.myTurn
-                  ? t('Tap any column to drop.')
+                  ? t('Tap a column to drop. Discs fall to the bottom.')
                   : t('Waiting for {name}.', { name: partnerFirst })}
             </p>
             {miniGame.finished && (

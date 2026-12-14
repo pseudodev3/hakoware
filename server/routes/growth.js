@@ -8,6 +8,11 @@ const Friendship = require('../models/Friendship');
 const PendingInvite = require('../models/PendingInvite');
 const ContractEvent = require('../models/ContractEvent');
 const GrowthEvent = require('../models/GrowthEvent');
+const ChatImage = require('../models/ChatImage');
+const SocialConnection = require('../models/SocialConnection');
+const SocialMessage = require('../models/SocialMessage');
+const cosmeticCatalog = require('../config/cosmetics.json');
+const { getRealtimeStats } = require('../services/realtimeHub');
 const { recordShopEvent, productSnapshot } = require('../services/productMetrics');
 const { sendRouteError } = require('../services/httpError');
 
@@ -91,45 +96,109 @@ router.get('/metrics', auth, founder, async (req, res) => {
     const now = new Date();
     const sevenDaysAgo = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
 
-    const [friendships, totalUsers, newUsers7d, pendingExternalInvites, plusInterest, totalShares, sharesBySource] = await Promise.all([
+    const [friendships, realUsers, newUsers7d, pendingExternalInvites, totalShares, sharesBySource, strangerConnections] = await Promise.all([
       Friendship.find({ isTestData: { $ne: true } }).select('_id user1 user2 status season.number').lean(),
-      User.countDocuments({ isTestAccount: { $ne: true } }),
+      User.find({ isTestAccount: { $ne: true } }).select('_id plusInterestAt +pushSubscriptions +cosmeticUnlocks +cosmeticWishlist').lean(),
       User.countDocuments({ isTestAccount: { $ne: true }, createdAt: { $gte: sevenDaysAgo } }),
       PendingInvite.countDocuments({ expiresAt: { $gt: now } }),
-      User.countDocuments({ isTestAccount: { $ne: true }, plusInterestAt: { $ne: null } }),
       GrowthEvent.countDocuments({ type: 'SHARE' }),
       GrowthEvent.aggregate([
         { $match: { type: 'SHARE' } },
         { $group: { _id: '$source', count: { $sum: 1 } } },
         { $sort: { count: -1 } }
-      ])
+      ]),
+      SocialConnection.countDocuments({})
     ]);
+
+    const totalUsers = realUsers.length;
+    const realUserIds = realUsers.map((u) => u._id);
+    const plusInterest = realUsers.filter((u) => Boolean(u.plusInterestAt)).length;
+    let pushUsers = 0;
+    let pushDevices = 0;
+    for (const u of realUsers) {
+      const count = Array.isArray(u.pushSubscriptions) ? u.pushSubscriptions.length : 0;
+      if (count > 0) {
+        pushUsers += 1;
+        pushDevices += count;
+      }
+    }
+
+    const individualPacks = cosmeticCatalog.packs.filter((p) => !p.bundle);
+    const editionAdoption = individualPacks.map((pack) => {
+      let unlocked = 0;
+      let saved = 0;
+      for (const u of realUsers) {
+        const unlocks = u.cosmeticUnlocks || [];
+        if (pack.grants.every((grant) => unlocks.includes(grant))) unlocked += 1;
+        if ((u.cosmeticWishlist || []).includes(pack.id)) saved += 1;
+      }
+      return {
+        id: pack.id,
+        name: pack.name,
+        auraCost: pack.auraCost,
+        unlocked,
+        saved
+      };
+    });
+    const totalEditionsUnlocked = editionAdoption.reduce((sum, item) => sum + item.unlocked, 0);
 
     const friendshipIds = friendships.map((item) => item._id);
     const activeDuos = friendships.filter((item) => item.status === 'ACTIVE').length;
 
-    const [checkinParticipants, active7dIds, completedSeasons, runItBacks] = friendshipIds.length
-      ? await Promise.all([
-        ContractEvent.aggregate([
+    const [
+      checkinParticipants,
+      active7dIds,
+      completedSeasons,
+      runItBacks,
+      duoMessagesTotal,
+      duoMessages7d,
+      hangoutsConfirmed,
+      miniGamesCompleted,
+      strangerMessagesTotal,
+      strangerMessages7d,
+      photosShared
+    ] = await Promise.all([
+      friendshipIds.length
+        ? ContractEvent.aggregate([
           { $match: { friendshipId: { $in: friendshipIds }, type: { $in: ['CHECKIN', 'VOICE_CHECKIN'] }, createdAt: { $lte: now } } },
           { $group: { _id: '$friendshipId', users: { $addToSet: '$userId' } } }
-        ]),
-        ContractEvent.distinct('friendshipId', {
+        ])
+        : Promise.resolve([]),
+      friendshipIds.length
+        ? ContractEvent.distinct('friendshipId', {
           friendshipId: { $in: friendshipIds },
-          type: { $in: ['CHECKIN', 'VOICE_CHECKIN'] },
+          type: { $in: ['CHECKIN', 'VOICE_CHECKIN', 'MESSAGE'] },
           createdAt: { $gte: sevenDaysAgo }
-        }),
-        ContractEvent.countDocuments({
-          friendshipId: { $in: friendshipIds },
-          type: 'SEASON_COMPLETED'
-        }),
-        ContractEvent.countDocuments({
-          friendshipId: { $in: friendshipIds },
-          type: 'SEASON_STARTED',
-          'metadata.runItBack': true
         })
-      ])
-      : [[], [], 0, 0];
+        : Promise.resolve([]),
+      friendshipIds.length
+        ? ContractEvent.countDocuments({ friendshipId: { $in: friendshipIds }, type: 'SEASON_COMPLETED' })
+        : Promise.resolve(0),
+      friendshipIds.length
+        ? ContractEvent.countDocuments({ friendshipId: { $in: friendshipIds }, type: 'SEASON_STARTED', 'metadata.runItBack': true })
+        : Promise.resolve(0),
+      friendshipIds.length
+        ? ContractEvent.countDocuments({ friendshipId: { $in: friendshipIds }, type: 'MESSAGE' })
+        : Promise.resolve(0),
+      friendshipIds.length
+        ? ContractEvent.countDocuments({ friendshipId: { $in: friendshipIds }, type: 'MESSAGE', createdAt: { $gte: sevenDaysAgo } })
+        : Promise.resolve(0),
+      friendshipIds.length
+        ? ContractEvent.countDocuments({ friendshipId: { $in: friendshipIds }, type: 'HANGOUT_CONFIRMED' })
+        : Promise.resolve(0),
+      friendshipIds.length
+        ? ContractEvent.countDocuments({ friendshipId: { $in: friendshipIds }, type: 'MINIGAME_COMPLETED' })
+        : Promise.resolve(0),
+      realUserIds.length
+        ? SocialMessage.countDocuments({ senderId: { $in: realUserIds } })
+        : Promise.resolve(0),
+      realUserIds.length
+        ? SocialMessage.countDocuments({ senderId: { $in: realUserIds }, createdAt: { $gte: sevenDaysAgo } })
+        : Promise.resolve(0),
+      realUserIds.length
+        ? ChatImage.countDocuments({ senderId: { $in: realUserIds } })
+        : Promise.resolve(0)
+    ]);
 
     const mutualDuos = friendships.filter(friendship => {
       const actors = checkinParticipants.find(row => String(row._id) === String(friendship._id))?.users.map(String) || [];
@@ -171,6 +240,19 @@ router.get('/metrics', auth, founder, async (req, res) => {
       sharing: {
         total: totalShares,
         bySource: sharesBySource.map((item) => ({ source: item._id, count: item.count }))
+      },
+      pulse: {
+        messagesTotal: duoMessagesTotal + strangerMessagesTotal,
+        messages7d: duoMessages7d + strangerMessages7d,
+        photosShared,
+        hangoutsConfirmed,
+        miniGamesCompleted,
+        strangerConnections,
+        pushUsers,
+        pushDevices,
+        live: getRealtimeStats(),
+        editions: editionAdoption,
+        totalEditionsUnlocked
       }
     });
   } catch (error) {

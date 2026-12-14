@@ -3,23 +3,39 @@
     { "id": "classic", "name": "Original", "packId": null, "description": "The original illustrated collection." },
     { "id": "nocturne", "name": "Nocturne", "packId": "nocturne", "description": "Dark stock, gilded linework and a foil border.", "palette": ["#182420", "#c5a364", "#f1e5bc"] },
     { "id": "prism", "name": "Prism", "packId": "prism", "description": "Violet enamel, crystal facets and iridescent edges.", "palette": ["#27223f", "#baa6ed", "#f0e9ff"] },
-    { "id": "porcelain", "name": "Porcelain", "packId": "porcelain", "description": "Warm ivory, cobalt ink and a ceramic seal.", "palette": ["#f2ead9", "#6182a6", "#244969"] }
+    { "id": "porcelain", "name": "Porcelain", "packId": "porcelain", "description": "Warm ivory, cobalt ink and a ceramic seal.", "palette": ["#f2ead9", "#6182a6", "#244969"] },
+    { "id": "terracotta", "name": "Terracotta", "packId": "terracotta", "description": "Kiln-fired clay paper, warm terracotta pigment and espresso ink.", "palette": ["#efe0cf", "#b85c3c", "#42231a"] },
+    { "id": "botanical", "name": "Botanical", "packId": "botanical", "description": "Pressed sage linen, moss ink and herbarium engravings.", "palette": ["#e5ebdc", "#4e7556", "#1e3526"] },
+    { "id": "lacquer", "name": "Lacquer", "packId": "lacquer", "description": "Deep cinnabar stock, vermilion gloss and antique brass corners.", "palette": ["#321518", "#d75a4a", "#f4dec1"] },
+    { "id": "blueprint", "name": "Blueprint", "packId": "blueprint", "description": "Prussian cyanotype stock, drafting blue and crisp white linework.", "palette": ["#173252", "#7ab3e6", "#ebf4fc"] }
   ],
   "frames": [
     { "id": "gilt", "name": "Gilt", "packId": "nocturne" },
     { "id": "prismatic", "name": "Prismatic", "packId": "prism" },
-    { "id": "ceramic", "name": "Ceramic", "packId": "porcelain" }
+    { "id": "ceramic", "name": "Ceramic", "packId": "porcelain" },
+    { "id": "clay", "name": "Kiln", "packId": "terracotta" },
+    { "id": "herbarium", "name": "Herbarium", "packId": "botanical" },
+    { "id": "cinnabar", "name": "Cinnabar", "packId": "lacquer" },
+    { "id": "cyanotype", "name": "Drafting", "packId": "blueprint" }
   ],
   "decorations": [
     { "id": "none", "name": "Open space", "packId": null },
     { "id": "midnight", "name": "Midnight lines", "packId": "nocturne" },
     { "id": "aurora", "name": "Aurora glass", "packId": "prism" },
-    { "id": "gallery", "name": "Cobalt gallery", "packId": "porcelain" }
+    { "id": "gallery", "name": "Cobalt gallery", "packId": "porcelain" },
+    { "id": "kiln", "name": "Sun-baked kiln", "packId": "terracotta" },
+    { "id": "conservatory", "name": "Conservatory", "packId": "botanical" },
+    { "id": "lacquerware", "name": "Red lacquer", "packId": "lacquer" },
+    { "id": "atelier", "name": "Blue atelier", "packId": "blueprint" }
   ],
   "packs": [
     { "id": "nocturne", "name": "Nocturne", "number": "01", "auraCost": 220, "headline": "Dark stock. Gold edges.", "description": "A quieter kind of statement. Warm foil, fine lines and a midnight profile.", "finishId": "nocturne", "frameId": "gilt", "decorationId": "midnight", "accent": "#d8b36a", "grants": ["finish:nocturne", "frame:gilt", "decoration:midnight"] },
     { "id": "prism", "name": "Prism", "number": "02", "auraCost": 260, "headline": "Catch a different light.", "description": "Violet enamel and refracted colour. A little otherworldly, down to the edges.", "finishId": "prism", "frameId": "prismatic", "decorationId": "aurora", "accent": "#baa6ed", "grants": ["finish:prism", "frame:prismatic", "decoration:aurora"] },
     { "id": "porcelain", "name": "Porcelain", "number": "03", "auraCost": 300, "headline": "Ink worth keeping.", "description": "Cobalt marks on warm ivory. Illustrated cards with a collector’s finish.", "finishId": "porcelain", "frameId": "ceramic", "decorationId": "gallery", "accent": "#9ab8d6", "grants": ["finish:porcelain", "frame:ceramic", "decoration:gallery"] },
-    { "id": "complete", "name": "The complete set", "number": "01–03", "auraCost": 650, "headline": "Every finish. Your choice.", "description": "All three editions, their avatar frames and profile decorations in one collection.", "bundle": true, "accent": "#d9f779", "grants": ["finish:nocturne", "frame:gilt", "decoration:midnight", "finish:prism", "frame:prismatic", "decoration:aurora", "finish:porcelain", "frame:ceramic", "decoration:gallery"] }
+    { "id": "terracotta", "name": "Terracotta", "number": "04", "auraCost": 240, "headline": "Warm clay. Espresso ink.", "description": "Sun-baked paper stock, stamped arches and an earthy kiln backdrop.", "finishId": "terracotta", "frameId": "clay", "decorationId": "kiln", "accent": "#d47451", "grants": ["finish:terracotta", "frame:clay", "decoration:kiln"] },
+    { "id": "botanical", "name": "Botanical", "number": "05", "auraCost": 260, "headline": "Pressed sage. Quiet ink.", "description": "Letterpress herbarium cards with fine leaf engravings and a forest profile.", "finishId": "botanical", "frameId": "herbarium", "decorationId": "conservatory", "accent": "#7da87e", "grants": ["finish:botanical", "frame:herbarium", "decoration:conservatory"] },
+    { "id": "lacquer", "name": "Lacquer", "number": "06", "auraCost": 280, "headline": "Vermilion gloss. Antique brass.", "description": "Deep cinnabar lacquer, stepped fretwork corners and a warm brass seal.", "finishId": "lacquer", "frameId": "cinnabar", "decorationId": "lacquerware", "accent": "#d96352", "grants": ["finish:lacquer", "frame:cinnabar", "decoration:lacquerware"] },
+    { "id": "blueprint", "name": "Blueprint", "number": "07", "auraCost": 300, "headline": "Drafting blue. Crisp line.", "description": "Architectural cyanotype stock with compass geometry and calibrated edges.", "finishId": "blueprint", "frameId": "cyanotype", "decorationId": "atelier", "accent": "#7ab3e6", "grants": ["finish:blueprint", "frame:cyanotype", "decoration:atelier"] },
+    { "id": "complete", "name": "The complete set", "number": "01-07", "auraCost": 1400, "headline": "Every finish. Your choice.", "description": "All seven editions, their card backs, avatar frames and profile backdrops in one collection. Discounts automatically for editions you already own.", "bundle": true, "accent": "#d9f779", "grants": ["finish:nocturne", "frame:gilt", "decoration:midnight", "finish:prism", "frame:prismatic", "decoration:aurora", "finish:porcelain", "frame:ceramic", "decoration:gallery", "finish:terracotta", "frame:clay", "decoration:kiln", "finish:botanical", "frame:herbarium", "decoration:conservatory", "finish:lacquer", "frame:cinnabar", "decoration:lacquerware", "finish:blueprint", "frame:cyanotype", "decoration:atelier"] }
   ]
 }

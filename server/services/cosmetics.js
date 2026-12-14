@@ -1,16 +1,48 @@
 const User = require('../models/User');
+const AuraTransaction = require('../models/AuraTransaction');
 const catalog = require('../config/cosmetics.json');
 const { active } = require('./cosmeticPaymentProvider');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const hasStyle = (user, kind, id) => (user.cosmeticUnlocks || []).includes(`${kind}:${id}`);
+
+const computePackPricing = (pack, unlockedList = []) => {
+  const ownedSet = new Set(unlockedList);
+  if (!pack.bundle) {
+    const cost = Number(pack.auraCost || 220);
+    return { effectiveAuraCost: cost, remainingValue: cost, savedAura: 0 };
+  }
+  const individuals = catalog.packs.filter(item => !item.bundle);
+  const unowned = individuals.filter(item => !item.grants.every(grant => ownedSet.has(grant)));
+  if (!unowned.length) return { effectiveAuraCost: 0, remainingValue: 0, savedAura: 0 };
+  const remainingValue = unowned.reduce((sum, item) => sum + Number(item.auraCost || 220), 0);
+  const effectiveAuraCost = Math.max(100, Math.round((remainingValue * 0.75) / 10) * 10);
+  return {
+    effectiveAuraCost,
+    remainingValue,
+    savedAura: Math.max(0, remainingValue - effectiveAuraCost)
+  };
+};
+
 const shopSnapshot = async userId => {
   const user = await User.findById(userId).select('+cosmeticUnlocks +cosmeticWishlist +cosmeticReceipts').lean();
   if (!user) fail(404, 'Account not found');
+  const unlocked = user.cosmeticUnlocks || [];
   const provider = active(), sales = await provider.storefront();
   return {
     status: sales.available ? 'open' : 'preview', checkoutAvailable: sales.available && !user.isTestAccount, currency: null, checkoutProvider: provider.name,
     newEditions: (user.cosmeticReceipts || []).filter(receipt => !receipt.seenAt).slice(-10).map(receipt => ({ orderId: receipt.orderId, packId: receipt.packId })),
-    packs: catalog.packs.map(pack => ({ ...pack, price: sales.prices[pack.id] ? { amount: sales.prices[pack.id].amount, currency: sales.prices[pack.id].currency, exponent: sales.prices[pack.id].exponent } : null, unlockedStyles: pack.grants.filter(grant => (user.cosmeticUnlocks || []).includes(grant)).length, owned: pack.grants.every(grant => (user.cosmeticUnlocks || []).includes(grant)), saved: (user.cosmeticWishlist || []).includes(pack.id) }))
+    packs: catalog.packs.map(pack => {
+      const pricing = computePackPricing(pack, unlocked);
+      return {
+        ...pack,
+        effectiveAuraCost: pricing.effectiveAuraCost,
+        savedAura: pricing.savedAura,
+        price: sales.prices[pack.id] ? { amount: sales.prices[pack.id].amount, currency: sales.prices[pack.id].currency, exponent: sales.prices[pack.id].exponent } : null,
+        unlockedStyles: pack.grants.filter(grant => unlocked.includes(grant)).length,
+        owned: pack.grants.every(grant => unlocked.includes(grant)),
+        saved: (user.cosmeticWishlist || []).includes(pack.id)
+      };
+    })
   };
 };
 const saveShopWish = async (userId, packId, body) => {
@@ -29,12 +61,7 @@ const unlockPackWithAura = async (userId, packId) => {
   if (pack.grants.every(grant => existing.includes(grant))) {
     return { success: true, duplicate: true, auraBalance: current.auraBalance, shop: await shopSnapshot(userId) };
   }
-  const ownedIndividuals = pack.bundle
-    ? catalog.packs.filter(item => !item.bundle && item.grants.every(grant => existing.includes(grant))).length
-    : 0;
-  const cost = pack.bundle
-    ? Math.max(120, Number(pack.auraCost || 650) - ownedIndividuals * 190)
-    : Number(pack.auraCost || 220);
+  const { effectiveAuraCost: cost } = computePackPricing(pack, existing);
 
   const updated = await User.findOneAndUpdate(
     { _id: userId, auraBalance: { $gte: cost } },
@@ -46,6 +73,13 @@ const unlockPackWithAura = async (userId, packId) => {
     { returnDocument: 'after' }
   ).select('auraBalance').lean();
   if (!updated) fail(400, `You need ${cost} Aura to unlock ${pack.name}.`);
+  await AuraTransaction.create({
+    userId,
+    amount: -cost,
+    type: 'COSMETIC_UNLOCK',
+    description: `Unlocked ${pack.name} style`,
+    metadata: { packId: pack.id }
+  }).catch((err) => console.warn('Could not log style unlock transaction:', err.message));
   return {
     success: true,
     duplicate: false,
@@ -56,4 +90,4 @@ const unlockPackWithAura = async (userId, packId) => {
   };
 };
 
-module.exports = { catalog, hasStyle, shopSnapshot, saveShopWish, unlockPackWithAura };
+module.exports = { catalog, hasStyle, computePackPricing, shopSnapshot, saveShopWish, unlockPackWithAura };

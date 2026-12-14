@@ -10,6 +10,11 @@ const Friendship = require('../models/Friendship');
 const Bounty = require('../models/Bounty');
 const AuraTransaction = require('../models/AuraTransaction');
 const ContractEvent = require('../models/ContractEvent');
+const ContractReaction = require('../models/ContractReaction');
+const ContractMoment = require('../models/ContractMoment');
+const AfterHoursPresence = require('../models/AfterHoursPresence');
+const OpenTableQueue = require('../models/OpenTableQueue');
+const ChatImage = require('../models/ChatImage');
 const Notification = require('../models/Notification');
 const PendingInvite = require('../models/PendingInvite');
 const VoiceNote = require('../models/VoiceNote');
@@ -25,6 +30,7 @@ const SparkReply = require('../models/SparkReply');
 const SparkReaction = require('../models/SparkReaction');
 const WorldActivity = require('../models/WorldActivity');
 const { deleteObject } = require('../services/bucketStorage');
+const { closeUserStreams } = require('../services/realtimeHub');
 const { sendRouteError } = require('../services/httpError');
 const {
   TEMPLATES,
@@ -333,8 +339,9 @@ router.post('/players/:id/impersonate', async (req, res) => {
 
 router.delete('/reset', async (req, res) => {
   try {
-    const players = await User.find({ isTestAccount: true, testOwnerId: req.user.id }).select('_id email');
+    const players = await User.find({ isTestAccount: true, testOwnerId: req.user.id }).select('_id email avatarStorageKey');
     const ids = players.map((player) => player._id);
+    const idStrings = ids.map(String);
     const emails = players.map((player) => player.email);
     if (!ids.length) return res.json({ success: true, deletedPlayers: 0 });
 
@@ -342,23 +349,36 @@ router.delete('/reset', async (req, res) => {
       $or: [{ user1: { $in: ids } }, { user2: { $in: ids } }]
     }).select('_id');
     const friendshipIds = friendships.map((friendship) => friendship._id);
-    const connectionIds = (await SocialConnection.find({ participants: { $in: ids } }).select('_id')).map(value => value._id);
-    const voiceNotes = await VoiceNote.find({
+    const connectionIds = (await SocialConnection.find({ participants: { $in: idStrings } }).select('_id')).map(value => value._id);
+    const imageQuery = {
       $or: [
         { senderId: { $in: ids } },
-        { recipientId: { $in: ids } },
-        { friendshipId: { $in: friendshipIds } }
+        ...(friendshipIds.length ? [{ friendshipId: { $in: friendshipIds } }] : []),
+        ...(connectionIds.length ? [{ connectionId: { $in: connectionIds } }] : [])
       ]
-    }).select('storageKey');
-    const sparkPosts = await SparkPost.find({ authorId: { $in: ids } }).select({ _id: 1, publicId: 1, photoStorageKey: 1 });
+    };
+    const [voiceNotes, chatImages, sparkPosts] = await Promise.all([
+      VoiceNote.find({
+        $or: [
+          { senderId: { $in: ids } },
+          { recipientId: { $in: ids } },
+          ...(friendshipIds.length ? [{ friendshipId: { $in: friendshipIds } }] : [])
+        ]
+      }).select('storageKey'),
+      ChatImage.find(imageQuery).select('storageKey'),
+      SparkPost.find({ authorId: { $in: ids } }).select({ _id: 1, publicId: 1, photoStorageKey: 1 })
+    ]);
     const sparkIds = sparkPosts.map((post) => post._id);
-    await Promise.all(sparkPosts.filter((post) => post.photoStorageKey).map((post) => deleteObject(post.photoStorageKey)));
 
-    await Promise.all(voiceNotes
-      .filter((note) => note.storageKey)
-      .map((note) => deleteObject(note.storageKey).catch((error) => {
-        console.warn('Could not remove Founder Lab voice object:', error.message);
-      })));
+    const storageKeys = [
+      ...players.map((p) => p.avatarStorageKey),
+      ...sparkPosts.map((p) => p.photoStorageKey),
+      ...voiceNotes.map((n) => n.storageKey),
+      ...chatImages.map((img) => img.storageKey)
+    ].filter(Boolean);
+    await Promise.allSettled(storageKeys.map((key) => deleteObject(key)));
+
+    for (const id of idStrings) closeUserStreams(id);
 
     await Promise.all([
       Bounty.deleteMany({
@@ -371,6 +391,11 @@ router.delete('/reset', async (req, res) => {
         ]
       }),
       ContractEvent.deleteMany({ $or: [{ friendshipId: { $in: friendshipIds } }, { userId: { $in: ids } }] }),
+      friendshipIds.length ? ContractReaction.deleteMany({ friendshipId: { $in: friendshipIds } }) : Promise.resolve(),
+      friendshipIds.length ? ContractMoment.deleteMany({ friendshipId: { $in: friendshipIds } }) : Promise.resolve(),
+      AfterHoursPresence.deleteMany({ userId: { $in: ids } }).catch(() => {}),
+      OpenTableQueue.updateMany({}, { $pull: { seats: { $or: [{ userId: { $in: idStrings } }, { users: { $in: idStrings } }] } } }).catch(() => {}),
+      ChatImage.deleteMany(imageQuery),
       VoiceNote.deleteMany({ $or: [{ friendshipId: { $in: friendshipIds } }, { senderId: { $in: ids } }, { recipientId: { $in: ids } }] }),
       Notification.deleteMany({ $or: [{ toUserId: { $in: ids } }, { fromUserId: { $in: ids } }, { friendshipId: { $in: friendshipIds } }] }),
       AuraTransaction.deleteMany({ userId: { $in: ids } }),

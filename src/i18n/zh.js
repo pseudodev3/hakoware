@@ -529,8 +529,8 @@ export const ZH_STRINGS = {
   'Games': '切换游戏',
   'Close game': '收起游戏',
   'Bolt': '闪电',
-  'Four in a Row': '四子棋',
-  '6×5 drop · connect four': '6×5 棋盘 · 连成四子获胜',
+  'Four in a Row': '重力四子棋',
+  '6×5 gravity · drop four in a row': '6×5 重力下落 · 四子连线获胜',
   'Tic-Tac-Toe': '井字棋',
   'Classic 3×3 · draws on': '经典 3×3 · 允许平局',
   'Bolt Tic-Tac-Toe': '闪电井字棋',
@@ -548,7 +548,7 @@ export const ZH_STRINGS = {
   'Round {round}': '第 {round} 回合',
   '{name}’s turn': '轮到 {name}',
   '+15 Duo XP added to your pact.': '双人桌已获得 +15 默契值。',
-  'Tap any column to drop.': '点击任意一列落子。',
+  'Tap a column to drop. Discs fall to the bottom.': '点击任意一列投放，棋子会受重力落到该列最底部。',
   'Waiting for {name}.': '正在等 {name} 落子。',
   'You · X': '你 · X',
   '{name} · O': '{name} · O',
@@ -1183,5 +1183,11 @@ export const ZH_STRINGS = {
   'Could not reset your invite link': '暂时无法重置邀请链接',
   'Loading invite link…': '正在加载邀请链接…',
   'Could not load your invite link': '暂时无法加载邀请链接',
-  'A friend': '一位朋友'
+  'A friend': '一位朋友',
+  'saves {amount} Aura': '立省 {amount} 光环值',
+  'Terracotta': '陶土窑火',
+  'Botanical': '植物标本',
+  'Lacquer': '朱漆金印',
+  'Blueprint': '建筑蓝图',
+  'Hearth': '暖炉常客'
 };

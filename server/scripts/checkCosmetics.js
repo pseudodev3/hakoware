@@ -36,7 +36,7 @@ async function run() {
     assert.equal((await request(null, '/cosmetics/saved/nocturne', 'PUT', { saved: true })).status, 401);
     const shop = (await request(ari, '/cosmetics')).data;
     assert.equal(shop.status, 'preview'); assert.equal(shop.checkoutAvailable, false); assert.equal(shop.currency, null);
-    assert.equal(shop.packs.length, 4); assert.ok(shop.packs.every(pack => pack.price === null && !pack.saved && !pack.owned));
+    assert.equal(shop.packs.length, catalog.packs.length); assert.ok(shop.packs.every(pack => pack.price === null && !pack.saved && !pack.owned));
     for (const body of [{ saved: 'true' }, {}, [], { saved: true, userId: String(maya._id) }, { saved: true, cosmeticUnlocks: catalog.packs[0].grants }, { saved: true, $set: { auraBalance: 999 } }]) {
       assert.equal((await request(ari, '/cosmetics/saved/nocturne', 'PUT', body)).status, 400);
     }
@@ -49,7 +49,7 @@ async function run() {
     assert.deepEqual([...savedUser.cosmeticWishlist], ['nocturne']); assert.deepEqual([...savedUser.cosmeticUnlocks], []);
     assert.equal((await shopSnapshot(maya._id)).packs.some(pack => pack.saved), false, 'saved collections belong to the authenticated account');
     await Promise.all(catalog.packs.map(pack => saveShopWish(ari._id, pack.id, { saved: true })));
-    assert.equal((await User.findById(ari._id).select('+cosmeticWishlist')).cosmeticWishlist.length, 4);
+    assert.equal((await User.findById(ari._id).select('+cosmeticWishlist')).cosmeticWishlist.length, catalog.packs.length);
     await Promise.all(Array.from({ length: 6 }, () => saveShopWish(ari._id, 'prism', { saved: false })));
     assert.equal((await shopSnapshot(ari._id)).packs.find(pack => pack.id === 'prism').saved, false);
     // Simulate a committed save whose response snapshot fails. Retrying stays idempotent.

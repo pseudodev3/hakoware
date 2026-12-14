@@ -50,7 +50,10 @@ test('Bankrupt partners retain priority, then unread and actual activity recency
   assert.deepEqual(data.map(row => row._id), ['quiet', 'recent', 'unread', 'danger']);
 });
 
-const pricedPacks = () => catalog.packs.map(pack => ({ ...pack, price:{ amount:pack.bundle ? 1199 : 499, currency:'usd', exponent:2 } }));
+const individualCount = catalog.packs.filter(pack => !pack.bundle).length;
+const fullSum = individualCount * 499;
+const bundleAmount = fullSum - 298;
+const pricedPacks = () => catalog.packs.map(pack => ({ ...pack, price:{ amount:pack.bundle ? bundleAmount : 499, currency:'usd', exponent:2 } }));
 test('A complete bundle compares all actual prices in minor units', () => {
   const packs = pricedPacks();
   assert.deepEqual(bundleSavings(packs.at(-1), packs), { amount:298, currency:'usd', exponent:2 });
@@ -59,7 +62,7 @@ test('A complete bundle compares all actual prices in minor units', () => {
   assert.equal(bundleSavings(packs.at(-1), packs).amount, 398);
 });
 test('No savings are advertised for incomplete prices, mixed currencies, unsafe sums or a more expensive bundle', () => {
-  for (const change of [packs => { packs[0].price = null; }, packs => { packs[0].price.currency = 'eur'; }, packs => { packs[0].price.exponent = 0; }, packs => { packs[0].price.amount = Number.MAX_SAFE_INTEGER; }, packs => { packs.at(-1).price.amount = 1999; }]) {
+  for (const change of [packs => { packs[0].price = null; }, packs => { packs[0].price.currency = 'eur'; }, packs => { packs[0].price.exponent = 0; }, packs => { packs[0].price.amount = Number.MAX_SAFE_INTEGER; }, packs => { packs.at(-1).price.amount = fullSum + 500; }]) {
     const packs = pricedPacks(); change(packs); assert.equal(bundleSavings(packs.at(-1), packs), null);
   }
   const packs = pricedPacks(); assert.equal(bundleSavings(packs.at(-1), packs.slice(1)), null);
