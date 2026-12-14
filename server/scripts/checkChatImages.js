@@ -11,6 +11,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server-core');
 const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const ChatImage = require('../models/ChatImage');
+const { runVoiceCleanupSweep } = require('../services/voiceCleanupWorker');
 
 // Minimal valid 1x1 PNG buffer (passes magic-byte signature validation)
 const TINY_PNG = Buffer.from(
@@ -112,12 +113,14 @@ async function run() {
     assert.equal(sent.item.text, 'Coffee stop!');
     assert.equal(sent.item.image.imageUrl, `/api/chat-images/${uploaded.id}/file`);
 
-    // 5. Partner Maya can fetch the private image bytes; outsider Sol gets 403
+    // 5. Partner Maya can fetch the private image bytes with sandbox CSP; outsider Sol gets 403
     const mayaFile = await fetch(`${base}${sent.item.image.imageUrl}`, {
       headers: { 'x-auth-token': tokenFor(maya) }
     });
     assert.equal(mayaFile.status, 200);
     assert.equal(mayaFile.headers.get('content-type'), 'image/png');
+    assert.equal(mayaFile.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(mayaFile.headers.get('content-security-policy'), "default-src 'none'; sandbox");
     const mayaBuf = Buffer.from(await mayaFile.arrayBuffer());
     assert.deepEqual(mayaBuf, TINY_PNG);
 
@@ -139,7 +142,39 @@ async function run() {
     });
     assert.equal(afterDel.status, 404);
 
-    console.log('PASS: Chat image magic-byte validation, private participant isolation, Duo messaging, streaming, and delete cleanup passed.');
+    // 7. Pending uncommitted cap blocks the 6th concurrent pending upload with 429
+    const pendingIds = [];
+    for (let i = 0; i < 5; i += 1) {
+      const f = new FormData();
+      f.append('friendshipId', String(friendship._id));
+      f.append('photo', new Blob([TINY_PNG], { type: 'image/png' }), `p${i}.png`);
+      const r = await fetch(`${base}/api/chat-images/upload`, {
+        method: 'POST',
+        headers: { 'x-auth-token': tokenFor(ari) },
+        body: f
+      });
+      assert.equal(r.status, 201);
+      pendingIds.push((await r.json()).id);
+    }
+    const sixthForm = new FormData();
+    sixthForm.append('friendshipId', String(friendship._id));
+    sixthForm.append('photo', new Blob([TINY_PNG], { type: 'image/png' }), 'p6.png');
+    const sixthRes = await fetch(`${base}/api/chat-images/upload`, {
+      method: 'POST',
+      headers: { 'x-auth-token': tokenFor(ari) },
+      body: sixthForm
+    });
+    assert.equal(sixthRes.status, 429, '6th uncommitted pending upload must be rejected');
+
+    // 8. Orphan cleanup worker sweeps expired pending ChatImages from DB and disk
+    await ChatImage.updateMany(
+      { _id: { $in: pendingIds } },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } }
+    );
+    await runVoiceCleanupSweep(new Date());
+    assert.equal(await ChatImage.countDocuments({ _id: { $in: pendingIds } }), 0, 'expired pending photos must be swept');
+
+    console.log('PASS: Chat image validation, sandbox CSP, participant isolation, delete cleanup, pending cap, and orphan sweep passed.');
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     await mongoose.disconnect();

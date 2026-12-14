@@ -15,6 +15,8 @@ const ChatImageSchema = new mongoose.Schema({
 
 ChatImageSchema.index({ friendshipId: 1, createdAt: -1 });
 ChatImageSchema.index({ connectionId: 1, createdAt: -1 });
+ChatImageSchema.index({ senderId: 1, createdAt: -1 });
+ChatImageSchema.index({ senderId: 1, status: 1, expiresAt: 1 });
 ChatImageSchema.index({ status: 1, expiresAt: 1 });
 
 module.exports = mongoose.model('ChatImage', ChatImageSchema);

@@ -16,6 +16,9 @@ const router = express.Router();
 
 const MAX_CHAT_IMAGE_BYTES = 4 * 1024 * 1024;
 const PENDING_TTL_MS = 30 * 60 * 1000;
+const MAX_PENDING_PER_USER = 5;
+const MAX_UPLOADS_PER_DAY = 40;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const uploadLimiter = createRateLimiter({
   name: 'chat-image-upload',
@@ -100,6 +103,26 @@ router.post('/upload', auth, uploadLimiter, uploadSingle, async (req, res) => {
     const width = parseDimension(req.body.width);
     const height = parseDimension(req.body.height);
 
+    const now = new Date();
+    const [pendingCount, dailyCount] = await Promise.all([
+      ChatImage.countDocuments({
+        senderId: req.user.id,
+        status: 'PENDING',
+        expiresAt: { $gt: now }
+      }),
+      ChatImage.countDocuments({
+        senderId: req.user.id,
+        createdAt: { $gte: new Date(now.getTime() - DAY_MS) }
+      })
+    ]);
+
+    if (pendingCount >= MAX_PENDING_PER_USER) {
+      return res.status(429).json({ msg: 'Too many unsent photos in progress. Send or wait a moment first.' });
+    }
+    if (dailyCount >= MAX_UPLOADS_PER_DAY) {
+      return res.status(429).json({ msg: `Daily photo limit reached (${MAX_UPLOADS_PER_DAY}/day). Try again tomorrow.` });
+    }
+
     storageKey = `chat_images/${scopePrefix}/${req.user.id}/${Date.now()}-${randomUUID()}${ext}`;
     await putObject(storageKey, req.file.buffer, mime);
 
@@ -167,6 +190,8 @@ router.get('/:id/file', auth, readLimiter, async (req, res) => {
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Content-Disposition', 'inline');
     if (!object.body) return res.status(404).end();
     Readable.fromWeb(object.body).on('error', () => res.destroy()).pipe(res);
   } catch (error) {

@@ -1,4 +1,5 @@
 const VoiceNote = require('../models/VoiceNote');
+const ChatImage = require('../models/ChatImage');
 const { deleteObject } = require('./bucketStorage');
 
 const DEFAULT_INTERVAL_MS = 10 * 60 * 1000;
@@ -29,6 +30,20 @@ const runVoiceCleanupSweep = async (now = new Date()) => {
         await VoiceNote.deleteOne({ _id: note._id, status: 'PENDING' });
       } catch (error) {
         console.error('Voice cleanup failed for pending note:', note._id, error.message);
+      }
+    }
+
+    const images = await ChatImage.find({
+      status: 'PENDING',
+      expiresAt: { $lte: now }
+    }).select('_id storageKey');
+
+    for (const image of images) {
+      try {
+        if (image.storageKey) await deleteObject(image.storageKey);
+        await ChatImage.deleteOne({ _id: image._id, status: 'PENDING' });
+      } catch (error) {
+        console.error('Chat image cleanup failed for pending photo:', image._id, error.message);
       }
     }
   })();
