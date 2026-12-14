@@ -78,13 +78,38 @@ self.addEventListener('message', (event) => {
   }
 });
 
+const displayPushNotification = async (payload) => {
+  const options = {
+    body: payload.body,
+    icon: '/pwa-192.png',
+    badge: '/push-badge-v2.png',
+    tag: payload.tag,
+    renotify: true,
+    silent: false,
+    vibrate: [140, 60, 140],
+    timestamp: payload.sentAt,
+    data: { url: payload.url }
+  };
+  try {
+    await self.registration.showNotification(payload.title, options);
+  } catch {
+    await self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/pwa-192.png',
+      data: { url: payload.url }
+    });
+  }
+};
+
 self.addEventListener('push', (event) => {
+  const now = Date.now();
   let payload = {
     title: 'Hakoware',
     body: 'You have a new message.',
     url: '/',
-    tag: 'hakoware-msg',
-    badgeCount: null
+    tag: `hakoware-msg-${now}`,
+    badgeCount: null,
+    sentAt: now
   };
 
   try {
@@ -96,7 +121,8 @@ self.addEventListener('push', (event) => {
           body: typeof parsed.body === 'string' && parsed.body ? parsed.body : payload.body,
           url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
           tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : payload.tag,
-          badgeCount: Number.isInteger(parsed.badgeCount) && parsed.badgeCount >= 0 ? parsed.badgeCount : null
+          badgeCount: Number.isInteger(parsed.badgeCount) && parsed.badgeCount >= 0 ? parsed.badgeCount : null,
+          sentAt: Number.isFinite(parsed.sentAt) && parsed.sentAt > 0 ? parsed.sentAt : now
         };
       }
     }
@@ -111,14 +137,7 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil((async () => {
     await Promise.allSettled([
-      self.registration.showNotification(payload.title, {
-        body: payload.body,
-        icon: '/hakoware-mark-v2.png',
-        badge: '/favicon-v2.png',
-        tag: payload.tag,
-        renotify: true,
-        data: { url: payload.url }
-      }),
+      displayPushNotification(payload),
       updateBadge(payload.badgeCount)
     ]);
   })());

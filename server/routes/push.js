@@ -66,7 +66,7 @@ router.post('/rotate', rotateLimiter, async (req, res) => {
 
 router.post('/test', auth, testLimiter, async (req, res) => {
   try {
-    return res.json(await sendTestPush(req.user.id));
+    return res.json(await sendTestPush(req.user.id, { endpoint: req.body?.endpoint }));
   } catch (error) {
     return sendRouteError(res, error, 'Could not send a test notification');
   }

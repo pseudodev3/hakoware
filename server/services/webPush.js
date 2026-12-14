@@ -88,12 +88,29 @@ const safeEqualText = (left, right) => {
   return crypto.timingSafeEqual(a, b);
 };
 
-const buildPushPayload = ({ title, body, url = '/', tag = 'hakoware-msg', badgeCount = null } = {}) => {
+const pushHostOf = (endpoint) => {
+  try {
+    return new URL(String(endpoint || '')).hostname.toLowerCase();
+  } catch {
+    return 'unknown';
+  }
+};
+
+const shouldPrunePushError = (status, bodySnippet = '') => {
+  if (status === 404 || status === 410) return true;
+  if ((status === 400 || status === 403) && /VapidPkHashMismatch|InvalidRegistration|NotRegistered|BadJwtToken/i.test(bodySnippet)) {
+    return true;
+  }
+  return false;
+};
+
+const buildPushPayload = ({ title, body, url = '/', tag = 'hakoware-msg', badgeCount = null, sentAt = null } = {}) => {
   const payload = {
     title: String(title || 'Hakoware').slice(0, 80),
     body: String(body || 'You have a new message.').slice(0, 200),
     url: typeof url === 'string' && url.startsWith('/') ? url.slice(0, 240) : '/',
-    tag: String(tag || 'hakoware-msg').slice(0, 80)
+    tag: String(tag || 'hakoware-msg').slice(0, 80),
+    sentAt: Number.isFinite(sentAt) && sentAt > 0 ? sentAt : Date.now()
   };
   if (Number.isInteger(badgeCount) && badgeCount >= 0) {
     payload.badgeCount = Math.min(badgeCount, 99);
@@ -191,16 +208,19 @@ const removeSubscription = async (userId, endpoint = null) => {
   return { success: true };
 };
 
-const sendPushToUser = async (userId, message = {}) => {
-  if (!ensureVapid() || !userId) return { sent: 0, skipped: true };
+const sendPushToUser = async (userId, message = {}, options = {}) => {
+  if (!ensureVapid() || !userId) return { sent: 0, failed: 0, total: 0, deliveries: [], skipped: true };
   try {
     const [user, unreadCount] = await Promise.all([
       User.findById(userId).select('+pushSubscriptions').lean(),
       Notification.countDocuments({ toUserId: userId, read: false, type: { $ne: 'CONTRACT_INVITE' } }).catch(() => null)
     ]);
     const subs = Array.isArray(user?.pushSubscriptions) ? user.pushSubscriptions : [];
-    if (!subs.length) return { sent: 0 };
+    if (!subs.length) return { sent: 0, failed: 0, total: 0, deliveries: [] };
 
+    const targetEndpoint = typeof options?.targetEndpoint === 'string' && options.targetEndpoint.trim()
+      ? options.targetEndpoint.trim()
+      : null;
     const badgeCount = Number.isInteger(message?.badgeCount)
       ? message.badgeCount
       : Number.isInteger(unreadCount)
@@ -208,24 +228,54 @@ const sendPushToUser = async (userId, message = {}) => {
         : 1;
     const payload = buildPushPayload({ ...message, badgeCount });
     const expiredEndpoints = [];
+    const deliveries = [];
     let sent = 0;
+    let failed = 0;
+    let currentDeviceDelivered = targetEndpoint ? false : null;
+    let currentDeviceStatus = null;
+    let currentDeviceFound = false;
 
     await Promise.allSettled(subs.map(async (sub) => {
+      const host = pushHostOf(sub?.endpoint);
+      const isTarget = Boolean(targetEndpoint && sub?.endpoint === targetEndpoint);
+      if (isTarget) currentDeviceFound = true;
+
       if (!isSafePushEndpoint(sub?.endpoint)) {
         if (sub?.endpoint) expiredEndpoints.push(sub.endpoint);
+        failed += 1;
+        deliveries.push({ host, ok: false, status: 400 });
+        if (isTarget) currentDeviceStatus = 400;
         return;
       }
       try {
-        await webpush.sendNotification(
+        const response = await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: sub.keys },
           payload,
           { TTL: PUSH_TTL_SECONDS, urgency: 'high' }
         );
+        const status = Number(response?.statusCode) || 201;
         sent += 1;
+        deliveries.push({ host, ok: true, status });
+        if (isTarget) {
+          currentDeviceDelivered = true;
+          currentDeviceStatus = status;
+        }
       } catch (error) {
-        const status = Number(error?.statusCode || error?.status);
-        if (status === 404 || status === 410) {
+        const status = Number(error?.statusCode || error?.status) || 0;
+        const bodySnippet = typeof error?.body === 'string'
+          ? error.body.replace(/\s+/g, ' ').trim().slice(0, 140)
+          : '';
+        failed += 1;
+        deliveries.push({ host, ok: false, status });
+        if (isTarget) currentDeviceStatus = status;
+
+        if (shouldPrunePushError(status, bodySnippet)) {
           expiredEndpoints.push(sub.endpoint);
+        }
+        if (status !== 404 && status !== 410) {
+          console.warn(
+            `Web push failed [host=${host} status=${status || 'ERR'}]: ${bodySnippet || error?.message || 'Unknown error'}`
+          );
         }
       }
     }));
@@ -236,25 +286,54 @@ const sendPushToUser = async (userId, message = {}) => {
         { $pull: { pushSubscriptions: { endpoint: { $in: expiredEndpoints } } } }
       ).catch(() => {});
     }
-    return { sent, pruned: expiredEndpoints.length };
+    return {
+      sent,
+      failed,
+      total: subs.length,
+      pruned: expiredEndpoints.length,
+      deliveries,
+      currentDeviceFound: targetEndpoint ? currentDeviceFound : null,
+      currentDeviceDelivered,
+      currentDeviceStatus
+    };
   } catch (error) {
     console.warn('Web push delivery failed:', error.message);
-    return { sent: 0, error: error.message };
+    return { sent: 0, failed: 0, total: 0, deliveries: [], error: error.message };
   }
 };
 
-const sendTestPush = async (userId) => {
+const sendTestPush = async (userId, { endpoint } = {}) => {
   if (!ensureVapid()) fail(503, 'Push notifications are not configured on this server yet.');
-  const result = await sendPushToUser(userId, {
-    title: 'Hakoware',
-    body: 'Push notifications are working on this device.',
-    url: '/?view=you',
-    tag: 'hakoware-test'
-  });
+  const targetEndpoint = typeof endpoint === 'string' && endpoint.trim() ? endpoint.trim() : null;
+  const result = await sendPushToUser(
+    userId,
+    {
+      title: 'Hakoware',
+      body: 'Push notifications are working on this device.',
+      url: '/?view=you',
+      tag: `hakoware-test-${Date.now()}`
+    },
+    { targetEndpoint }
+  );
+
+  if (targetEndpoint && result.currentDeviceDelivered === false) {
+    if (!result.currentDeviceFound) {
+      fail(409, 'This device is not registered for push yet. Tap Enable alerts again.');
+    }
+    const statusHint = result.currentDeviceStatus ? ` (status ${result.currentDeviceStatus})` : '';
+    fail(409, `Push delivery failed for this device${statusHint}. Tap Enable alerts again to refresh.`);
+  }
   if (!result.sent) {
     fail(409, 'No active push subscription found on this device. Tap Enable alerts again.');
   }
-  return { success: true, sent: result.sent };
+  return {
+    success: true,
+    sent: result.sent,
+    failed: result.failed,
+    total: result.total,
+    currentDeviceDelivered: result.currentDeviceDelivered,
+    deliveries: result.deliveries
+  };
 };
 
 module.exports = {

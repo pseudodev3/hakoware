@@ -131,14 +131,31 @@ export const requestBrowserNotificationPermission = async () => {
   }
 };
 
+const buildNotificationUrl = (item) => {
+  if (item?.contractKey) {
+    return item.focusEventId
+      ? `/circle/${String(item.contractKey)}?view=home&event=${String(item.focusEventId)}`
+      : `/circle/${String(item.contractKey)}?view=home`;
+  }
+  if (item?.connectionId) {
+    return `/?view=contracts&section=connections&connection=${String(item.connectionId)}`;
+  }
+  return '/?view=contracts';
+};
+
 export const showBrowserMessageNotification = (item, { title, body, onOpen } = {}) => {
   if (getBrowserNotificationPermission() !== 'granted') return null;
+  const tagBase = String(item?.contractKey || item?.connectionId || item?._id || item?.id || 'hakoware-msg');
+  const tagSuffix = item?.focusEventId ? `-${String(item.focusEventId)}` : `-${Date.now()}`;
+  const tag = `${tagBase}${tagSuffix}`.slice(0, 80);
+  const safeTitle = title || 'Hakoware';
+  const safeBody = body || '';
+
   try {
-    const tag = String(item?.contractKey || item?.connectionId || item?._id || item?.id || 'hakoware-msg');
-    const note = new window.Notification(title || 'Hakoware', {
-      body: body || '',
-      icon: '/apple-touch-icon-v2.png',
-      badge: '/favicon-v2.png',
+    const note = new window.Notification(safeTitle, {
+      body: safeBody,
+      icon: '/pwa-192.png',
+      badge: '/push-badge-v2.png',
       tag,
       renotify: true
     });
@@ -149,6 +166,30 @@ export const showBrowserMessageNotification = (item, { title, body, onOpen } = {
     };
     return note;
   } catch {
+    // Android Chrome throws Illegal constructor on `new Notification()` and requires SW showNotification.
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const url = buildNotificationUrl(item);
+      void (async () => {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration('/')
+            || await navigator.serviceWorker.getRegistration();
+          if (!reg || typeof reg.showNotification !== 'function') return;
+          await reg.showNotification(safeTitle, {
+            body: safeBody,
+            icon: '/pwa-192.png',
+            badge: '/push-badge-v2.png',
+            tag,
+            renotify: true,
+            silent: false,
+            vibrate: [140, 60, 140],
+            timestamp: Date.now(),
+            data: { url }
+          });
+        } catch {
+          /* Best effort Android service worker notification fallback. */
+        }
+      })();
+    }
     return null;
   }
 };
