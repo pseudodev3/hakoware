@@ -20,6 +20,7 @@ import { useLanguage } from '../../i18n/LanguageContext';
 import { LanguageToggle } from '../../i18n/LanguageToggle';
 import { CardArtwork } from '../cards/CardArtwork';
 import { DuoIdentity } from '../../shared/components/DuoIdentity';
+import { HOMEPAGE_FAQ } from '../../lib/siteSeo';
 import './LandingPage.css';
 import './LandingHero.css';
 
@@ -72,12 +73,7 @@ const LOOP = [
   ['03', 'Build a story together', 'Return for their reply, shared moments and a season recap. Your Duo grows across seasons.']
 ];
 
-const QUESTIONS = [
-  ['Do we both need an account?', 'Yes. Invite someone by @username if they already play, or by email if they are new. You can share the invite link with them. The contract begins after they accept.'],
-  ['Do I have to check in every day?', 'You choose the pace together. The classic contract gives you a three-day window; Long Distance gives you four. Daily modes are there if you want a tighter rhythm.'],
-  ['What happens if I miss a check-in?', 'In-game debt builds when you miss your agreed window. A check-in helps you recover. Aura and debt have no cash value. Public bankruptcy visibility is controlled in your privacy settings.'],
-  ['Can we just talk?', 'Yes. Your friend space supports text and voice messages. An eligible message can also count as a check-in, so staying in touch is the point.']
-];
+const QUESTIONS = HOMEPAGE_FAQ;
 
 const LandingAction = ({ children, onClick, secondary = false, compact = false }) => {
   return (
@@ -94,7 +90,7 @@ const LandingAction = ({ children, onClick, secondary = false, compact = false }
 const DEMO_DUO = {
   user1: { _id: 'demo-you', displayName: 'You' },
   user2: { _id: 'demo-friend', displayName: 'Friend' },
-  identity: { name: 'Sunday Coffee Crew', palette: 'clay', cover: 'orbits' },
+  identity: { name: 'Sunday Coffee Crew', palette: 'clay', cover: 'arch' },
   duoLevel: 2,
   season: { number: 1 }
 };
@@ -399,7 +395,10 @@ export const LandingPage = ({ onEnter }) => {
           </div>
           <p>{t('Social pressure. Duo progression. Mild consequences.')}</p>
         </div>
-        <nav className="lp-footer-links" aria-label="Legal and support">
+        <nav className="lp-footer-links" aria-label="Explore, legal, and support">
+          <Link to="/close-friends">{t('Close friends')}</Link>
+          <Link to="/long-distance">{t('Long distance')}</Link>
+          <Link to="/tabletop-games">{t('Tabletop games')}</Link>
           <Link to="/privacy">{t('Privacy')}</Link>
           <Link to="/terms">{t('Terms')}</Link>
           <Link to="/community">{t('Community')}</Link>

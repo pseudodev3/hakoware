@@ -91,26 +91,30 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
       text = event.type.endsWith('REVEALED') ? `${label} revealed` : event.type.endsWith('ANSWERED') ? `${actor} locked a ${label} answer` : event.type.endsWith('SENT') ? `${actor} sent a ${label}` : `${label} opened`;
     }
   }
-  const committedVoice = voice && (!voice.status || voice.status === 'COMMITTED')
+  const deleted = Boolean(meta.deletedAt);
+  const committedVoice = !deleted && voice && (!voice.status || voice.status === 'COMMITTED')
     && id(voice.friendshipId) === id(friendship._id)
     && [id(friendship.user1), id(friendship.user2)].includes(id(voice.senderId));
   const reveal = event.type.endsWith('_REVEALED') && moment?.status === 'RESOLVED'
     && id(moment.friendshipId) === id(friendship._id);
   return {
-    id: id(event._id), type: event.type, mine, actorName: actor, text,
+    id: id(event._id), type: deleted && event.type === 'CARE_POSTCARD' ? 'MESSAGE' : event.type, mine, actorName: actor, text: deleted ? '' : text,
+    deleted,
+    deletedAt: deleted ? meta.deletedAt : null,
     milestone: event.type === 'DUO_LEVEL_UP' ? { level: Number(meta.level) || 1, title: String(meta.title || '') } : event.type === 'SEASON_COMPLETED' ? { season: Number(meta.season) || 1 } : null,
     xp: Number(event.xp) || 0, createdAt: event.createdAt,
-    kind: event.type === 'MESSAGE' ? (meta.kind === 'VOICE' ? 'VOICE' : 'TEXT') : event.type === 'CARE_POSTCARD' ? 'POSTCARD' : null,
-    kept: Boolean(keptEventIds?.has(id(event._id))),
-    reactions: ['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPLY'].includes(event.type) ? serializeReactions(meta.reactions, viewerId) : [],
-    replyTo: meta.replyTo?.id ? {
+    kind: deleted ? 'TEXT' : (event.type === 'MESSAGE' ? (meta.kind === 'VOICE' ? 'VOICE' : 'TEXT') : event.type === 'CARE_POSTCARD' ? 'POSTCARD' : null),
+    kept: !deleted && Boolean(keptEventIds?.has(id(event._id))),
+    reactions: !deleted && ['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPLY'].includes(event.type) ? serializeReactions(meta.reactions, viewerId) : [],
+    replyTo: !deleted && meta.replyTo?.id ? {
       id: String(meta.replyTo.id),
       mine: id(meta.replyTo.userId) === id(viewerId),
       actorName: actorName(meta.replyTo.userId, friendship, viewerId),
       kind: String(meta.replyTo.kind || 'TEXT'),
-      text: String(meta.replyTo.text || '')
+      text: String(meta.replyTo.text || ''),
+      deleted: Boolean(meta.replyTo.deleted)
     } : null,
-    postcard: event.type === 'CARE_POSTCARD' ? {
+    postcard: !deleted && event.type === 'CARE_POSTCARD' ? {
       style: String(meta.style || 'THINKING'),
       label: String(meta.styleLabel || 'Thinking of you'),
       stamp: String(meta.stamp || 'Warm note'),
@@ -123,8 +127,8 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
       note: String(meta.note || ''),
       cost: Number(meta.cost) || 0
     } : null,
-    receipt: event.type === 'MESSAGE' && mine ? { status: meta.readAt ? 'READ' : 'SENT', readAt: meta.readAt || null } : null,
-    checkin: ['MESSAGE', 'CARE_POSTCARD'].includes(event.type) && meta.checkin?.status ? {
+    receipt: !deleted && event.type === 'MESSAGE' && mine ? { status: meta.readAt ? 'READ' : 'SENT', readAt: meta.readAt || null } : null,
+    checkin: !deleted && ['MESSAGE', 'CARE_POSTCARD'].includes(event.type) && meta.checkin?.status ? {
       status: meta.checkin.status,
       xp: Number(meta.checkin.xp) || 0,
       reason: String(meta.checkin.reason || '')
@@ -135,7 +139,7 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
       isRecipient: id(voice.recipientId) === id(viewerId)
     } : null,
     // Older voice check-ins did not store a note reference; expose that absence honestly.
-    voiceUnavailable: (event.type === 'VOICE_CHECKIN' || meta.kind === 'VOICE') && !committedVoice,
+    voiceUnavailable: !deleted && (event.type === 'VOICE_CHECKIN' || meta.kind === 'VOICE') && !committedVoice,
     moment: reveal ? {
       type: moment.type, prompt: moment.promptText,
       answers: (moment.responses || []).map((response) => ({ name: actorName(response.userId, friendship, viewerId), value: response.value }))
@@ -245,6 +249,7 @@ const sendMessage = async (friendship, viewerId, body) => {
         $or: [{ type: { $ne: 'MESSAGE' } }, { userId: viewerId }, { 'metadata.notified': true }]
       }).select('_id userId type metadata').lean();
       if (!target) fail(404, 'That message is no longer available to reply to.');
+      if (target.metadata?.deletedAt) fail(409, 'That message was deleted.');
       const isVoiceTarget = target.metadata?.kind === 'VOICE';
       replyTo = {
         id: id(target._id),

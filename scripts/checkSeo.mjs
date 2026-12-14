@@ -15,20 +15,26 @@ test('Public pages have crawlable content and their own canonical metadata befor
     assert.ok(html.includes(SHARE_IMAGE));
     assert.ok(html.includes('summary_large_image'));
     const schema = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
-    assert.deepEqual(schema['@graph'].map(entity => entity['@type']), ['Organization', 'WebSite', 'WebApplication']);
+    const expectedTypes = path === '/'
+      ? ['Organization', 'WebSite', 'WebApplication', 'FAQPage']
+      : ['Organization', 'WebSite', 'WebApplication', 'WebPage'];
+    assert.deepEqual(schema['@graph'].map(entity => entity['@type']), expectedTypes);
     assert.equal(schema['@graph'].some(entity => entity.aggregateRating || entity.offers), false);
     assert.equal(html.includes('hakoware_founder_token'), false);
     assert.equal(html.includes('STRIPE_SECRET_KEY'), false);
   }
   const landing = await readFile('dist/index.html', 'utf8');
   assert.equal((landing.match(/<details>/g) || []).length, 4);
-  for (const path of ['/privacy', '/terms', '/community', '/contact']) assert.ok(landing.includes(`href="${path}"`));
+  for (const path of ['/close-friends', '/long-distance', '/tabletop-games', '/privacy', '/terms', '/community', '/contact']) {
+    assert.ok(landing.includes(`href="${path}"`));
+  }
 });
 
 test('Sitemap lists public pages only and robots permits crawlers to see noindex responses', async () => {
   const sitemap = await readFile('dist/sitemap.xml', 'utf8');
   const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]);
   assert.deepEqual(urls, Object.keys(PUBLIC_PAGES).map(path => SITE_URL + path));
+  assert.equal([...sitemap.matchAll(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g)].length, urls.length);
   assert.equal(urls.some(url => url.includes('?') || url.includes('/circle') || url.includes('checkout')), false);
   const robots = await readFile('dist/robots.txt', 'utf8');
   assert.ok(robots.includes(`Sitemap: ${SITE_URL}/sitemap.xml`));

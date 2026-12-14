@@ -24,6 +24,8 @@ async function run() {
     assert.equal((await request(ari, '/duos/'+pending._id, identity)).status, 404);
     const changed = await request(ari, '/duos/'+contract._id, identity); assert.equal(changed.status, 200); assert.deepEqual(changed.data.contract.identity, identity);
     assert.equal((await request(maya, '/duos/'+contract._id, { ...identity, name: 'Our orbit', cover: 'orbits' })).status, 200, 'either accepted participant can style the Duo');
+    const solid = { name: 'Matcha club', palette: 'matcha', cover: 'terrazzo' };
+    const solidRes = await request(ari, '/duos/'+contract._id, solid); assert.equal(solidRes.status, 200, 'solid Duo card covers and expanded palettes are accepted'); assert.deepEqual(solidRes.data.contract.identity, solid);
     for (const invalid of [{ ...identity, name: 'x'.repeat(33) }, { ...identity, name: 'a\nb' }, { ...identity, palette: 'url(bad)' }, { ...identity, cover: 'unknown' }, { ...identity, duoXP: 5000 }]) assert.equal((await request(ari, '/duos/'+contract._id, invalid)).status, 400);
     const stored = await Friendship.findById(contract._id); assert.equal(stored.duoXP, 50); assert.equal(stored.duoLevel, 2); assert.equal(stored.user1Perspective.limit, 3);
     const profile = (await request(ari, '/profile')).data; assert.ok(profile.frames.find(frame => frame.id === 'linked').unlocked); assert.equal(profile.frames.find(frame => frame.id === 'orbit').unlocked, false);
@@ -37,7 +39,7 @@ async function run() {
     const own = currentUserView(await User.findById(ari._id).select('+showcase')); assert.equal(own.avatarFrame, 'linked'); assert.equal('showcase' in own, false, 'private featured-Duo IDs never enter account/public participant payloads');
     const dto = contractView(await Friendship.findById(contract._id).populate('user1 user2', 'displayName username avatar avatarFrame')); assert.equal(dto.user1.avatarFrame, 'linked'); assert.equal('showcase' in dto.user1, false);
     const stranger = (await request(sol, '/profile')).data; assert.equal(stranger.duos.length, 0); assert.equal(stranger.favoriteCardId, null);
-    assert.equal(await Event.countDocuments({ friendshipId: contract._id, type: 'DUO_IDENTITY_CHANGED' }), 2);
+    assert.equal(await Event.countDocuments({ friendshipId: contract._id, type: 'DUO_IDENTITY_CHANGED' }), 3);
     await Friendship.deleteOne({ _id: contract._id });
     const afterEnding = (await request(ari, '/profile')).data;
     assert.ok(afterEnding.frames.find(frame => frame.id === 'linked').unlocked, 'earned cosmetics remain after a Duo ends');

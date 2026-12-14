@@ -157,39 +157,39 @@
   white-space: nowrap;
 }
 
-/* Unified 3-tab Room Switcher (Chat / Shelf / Pact) */
+/* Unified 3-tab Room Switcher (Chat / Plans / Shelf, clean unboxed chrome) */
 .friend-room-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 4px;
+  gap: 2px;
+  padding: 2px;
   flex: 0 0 auto;
-  border-radius: 16px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-inset);
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
 }
 .friend-room-tabs > button {
   position: relative;
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 11px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 12px;
-  border: 1px solid transparent;
+  border-radius: 10px;
+  border: 0;
   color: var(--text-muted);
   font-size: .8125rem;
-  font-weight: 620;
-  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out), box-shadow 120ms var(--ease-out);
+  font-weight: 600;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
 .friend-room-tabs > button:active {
-  transform: scale(.97);
+  transform: scale(.96);
 }
 .friend-room-tabs > button.is-active {
-  background: var(--surface-card);
-  border-color: var(--border-subtle);
-  color: var(--text-primary);
+  background: transparent;
+  color: var(--accent-text);
+  font-weight: 680;
 }
 .friend-room-tabs .friend-story-dot {
   position: static;
@@ -238,18 +238,15 @@
   background: var(--accent);
   color: var(--accent-ink);
   font-size: .75rem;
-  font-weight: 700;
-  box-shadow: 0 2px 0 var(--accent-lip);
-  transition: transform var(--duration-micro) var(--ease-out), box-shadow 120ms var(--ease-out);
+  font-weight: 680;
+  transition: transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out);
 }
 .friend-health-cta:active {
-  transform: translateY(1px) scale(.97);
-  box-shadow: none;
+  transform: scale(.96);
 }
 .friend-health-cta:disabled {
   background: var(--surface-soft);
   color: var(--text-muted);
-  box-shadow: none;
 }
 
 .friend-space-capsule-banner {
@@ -377,26 +374,31 @@
 .friend-event.theirs .friend-bubble-stage { align-items: flex-start; }
 
 .friend-message-bubble {
-  --chat-meta-space: 54px;
   position: relative;
   min-width: 0;
   width: fit-content;
   max-width: 100%;
-  padding: 9px 14px 8px;
+  padding: 9px 13px 8px;
   background: var(--surface-card);
   color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 58%, transparent);
   border-radius: 18px 18px 18px 6px;
   box-shadow: none;
   transition: box-shadow 180ms var(--ease-out), border-color 180ms var(--ease-out);
 }
 .friend-event.mine .friend-message-bubble {
-  --chat-meta-space: 74px;
   background: var(--duo-accent, var(--accent));
   color: var(--duo-ink, var(--accent-ink));
   border-color: transparent;
   border-radius: 18px 18px 6px 18px;
   box-shadow: none;
+}
+.friend-message-bubble.is-deleted,
+.friend-event.mine .friend-message-bubble.is-deleted {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px dashed color-mix(in srgb, var(--border-active) 70%, transparent);
+  padding: 7px 12px;
 }
 .friend-event.is-grouped-before.theirs .friend-message-bubble { border-top-left-radius: 7px; }
 .friend-event.is-grouped-after.theirs .friend-message-bubble { border-bottom-left-radius: 7px; }
@@ -465,29 +467,53 @@
   color: color-mix(in srgb, var(--duo-ink, var(--accent-ink)) 82%, transparent);
 }
 
+.friend-message-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 10px;
+  row-gap: 3px;
+  min-width: 0;
+}
+.friend-message-body.is-voice {
+  flex-direction: column;
+  align-items: stretch;
+  row-gap: 7px;
+}
+.friend-message-body > p,
 .friend-message-bubble > p {
+  margin-right: auto;
+  min-width: 0;
+  max-width: 100%;
   font-size: .9375rem;
-  line-height: 1.48;
+  line-height: 1.46;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.friend-message-bubble:not(.has-voice) > p::after {
-  content: '';
-  display: inline-block;
-  width: var(--chat-meta-space);
+.friend-message-deleted-copy {
+  font-style: italic;
+  font-size: .84375rem !important;
+  color: var(--text-muted);
+}
+.friend-message-body > .chat-link-preview {
+  flex: 1 0 100%;
+  width: 100%;
+  margin-top: 5px;
 }
 .friend-message-meta {
   position: relative;
-  display: flex;
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
   min-height: 15px;
   line-height: 15px;
+  padding-bottom: 1px;
   color: var(--text-muted);
   font-size: .6875rem;
   font-variant-numeric: tabular-nums;
-  margin-top: -15px;
   white-space: nowrap;
 }
 .friend-message-kept-mark {
@@ -499,9 +525,12 @@
   color: var(--duo-ink, var(--accent-ink));
   opacity: .88;
 }
-.friend-message-bubble.has-voice .friend-message-meta { margin-top: 8px; }
+.friend-message-bubble.has-voice .friend-message-meta { margin-top: 0; }
 .friend-event.mine .friend-message-meta {
   color: color-mix(in srgb, var(--duo-ink, var(--accent-ink)) 76%, transparent);
+}
+.friend-event.mine .friend-message-bubble.is-deleted .friend-message-meta {
+  color: var(--text-muted);
 }
 .friend-message-receipt { display: inline-flex; align-items: center; }
 .friend-message-receipt.is-read { color: var(--accent-text); }
@@ -509,8 +538,6 @@
 .friend-message-receipt.is-read svg { stroke-width: 2.5; }
 
 .friend-pending-message .friend-message-bubble { opacity: .82; }
-.friend-pending-message .friend-message-bubble > p::after { display: none; }
-.friend-pending-message .friend-message-meta { margin-top: 6px; }
 .friend-pending-message.has-failed .friend-message-meta { color: var(--aura-red); }
 .friend-pending-actions { display: inline-flex; align-items: center; gap: 4px; }
 .friend-message-retry { min-height: 36px; padding-inline: 10px; color: var(--accent-text); font-size: .75rem; font-weight: 640; }
@@ -686,8 +713,7 @@
   border-radius: 18px;
   background: var(--accent-soft);
   color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
-  box-shadow: 0 3px 0 var(--control-lip);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
 }
 .friend-space-empty strong {
   font-family: var(--font-display);
@@ -775,7 +801,6 @@
   border-radius: 12px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-card);
-  box-shadow: 0 1px 0 var(--control-lip);
 }
 .friend-reply-banner::before {
   content: '';
@@ -827,60 +852,65 @@
   inset: -7px;
 }
 
-/* Cozy Cafe Note Tray Composer */
+/* Detached Floating Pill Composer (separate circular buttons + glass text pill) */
 .friend-composer-dock {
   position: relative;
   flex: 0 0 auto;
-  padding: 12px 20px 14px;
-  background: var(--surface-glass);
+  padding: 10px 18px 14px;
+  background: color-mix(in srgb, var(--bg-dark) 86%, transparent);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
 }
 .friend-composer {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding: 5px 6px;
-  border: 1px solid var(--border-active);
-  border-radius: 24px;
-  background: var(--surface-card);
-  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.friend-composer:focus-within {
-  border-color: var(--accent-text);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-.friend-compose-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 40px;
-  flex: 0 0 auto;
-}
-.friend-compose-tool,
-.friend-compose-emoji {
-  width: 38px;
-  height: 40px;
-  flex: 0 0 auto;
+.friend-compose-circle {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   display: grid;
   place-items: center;
-  border-radius: 13px;
-  color: var(--text-secondary);
-  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
+  color: var(--text-primary);
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
-.friend-compose-tool:active,
-.friend-compose-emoji:active {
+.friend-compose-circle:active {
   transform: scale(.93);
 }
-.friend-compose-tool.tool-postcard { color: var(--accent-text); }
-.friend-compose-tool.tool-spark.is-open {
-  background: var(--play-violet-soft);
-  color: var(--play-violet);
+.friend-compose-circle.tool-plus svg {
+  transition: transform 180ms var(--ease-out);
 }
-.friend-compose-emoji.is-open {
-  background: var(--aura-gold-soft);
-  color: var(--aura-gold);
+.friend-compose-circle.tool-plus.is-open {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--border-subtle));
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.friend-compose-circle.tool-plus.is-open svg {
+  transform: rotate(45deg);
+}
+.friend-compose-pill {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+.friend-compose-pill:focus-within {
+  border-color: color-mix(in srgb, var(--text-primary) 28%, var(--border-active));
 }
 .friend-compose-field {
   --composer-max-height: 120px;
@@ -894,10 +924,10 @@
   box-sizing: border-box;
   grid-area: 1 / 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: 42px;
   max-height: var(--composer-max-height);
   margin: 0;
-  padding: 9px 6px;
+  padding: 10px 0;
   border: 0;
   font: inherit;
   font-size: .9375rem;
@@ -920,22 +950,14 @@
 .friend-composer textarea::placeholder { color: var(--text-muted); }
 
 .friend-compose-send {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border-radius: 18px;
+  border-color: transparent;
   background: var(--accent);
   color: var(--accent-ink);
-  transition: background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
 .friend-compose-send svg { transform: translate(-1px, 1px); }
-.friend-compose-send:active:not(:disabled) {
-  transform: scale(.94);
-}
 .friend-compose-send:disabled {
-  background: var(--surface-soft);
+  border-color: color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
   color: var(--text-muted);
 }
 
@@ -944,9 +966,9 @@
   margin-bottom: 10px;
   padding: 14px 16px;
   border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--play-violet) 32%, var(--border-subtle));
+  border: 1px solid color-mix(in srgb, var(--play-violet) 26%, var(--border-subtle));
   background: var(--surface-card);
-  box-shadow: 0 3px 0 var(--control-lip), var(--shadow-md);
+  box-shadow: var(--shadow-md);
 }
 .friend-sparks-head {
   display: flex;
@@ -1005,10 +1027,10 @@
   display: flex;
   gap: 4px;
   padding: 8px;
-  background: var(--surface-card);
+  background: var(--surface-modal);
   border: 1px solid var(--border-active);
   border-radius: var(--radius-lg);
-  box-shadow: 0 3px 0 var(--control-lip), var(--shadow-lg);
+  box-shadow: var(--shadow-lg);
 }
 .friend-emoji-tray button {
   width: 44px;
@@ -1049,8 +1071,7 @@
   background: var(--surface-card);
   color: var(--text-secondary);
   font-size: .75rem;
-  font-weight: 620;
-  box-shadow: 0 1px 0 var(--control-lip);
+  font-weight: 600;
   transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
 .friend-context-pill:active { transform: scale(.96); }
@@ -1069,17 +1090,17 @@
 .friend-new-updates {
   align-self: center;
   margin: -8px 0 10px;
-  min-height: 40px;
+  min-height: 38px;
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 16px;
+  padding: 0 15px;
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--accent-ink);
   font-size: .75rem;
-  font-weight: 700;
-  box-shadow: 0 3px 0 var(--accent-lip), var(--shadow-md);
+  font-weight: 680;
+  box-shadow: var(--shadow-md);
 }
 .friend-space-contract { flex: 1; min-height: 0; overflow-y: auto; padding: 26px; }
 .friend-contract-return { min-height: 44px; margin-top: 20px; display: inline-flex; align-items: center; gap: 7px; color: var(--accent-text); font-size: .8125rem; font-weight: 640; }
@@ -1098,13 +1119,12 @@
 .friend-voice-message > button {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-text);
-  box-shadow: 0 2px 0 var(--control-lip);
   transition: transform var(--duration-micro) var(--ease-out);
 }
 .friend-voice-message > button:active { transform: scale(.94); }
@@ -1164,7 +1184,6 @@
   background: var(--surface-card);
   border: 1px solid var(--border-active);
   border-radius: 18px;
-  box-shadow: 0 3px 0 var(--control-lip);
   font-size: .8125rem;
 }
 .friend-voice-record-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .8125rem; color: var(--text-secondary); }
@@ -1173,7 +1192,7 @@
 .friend-voice-composer > p { margin-top: 8px; color: var(--aura-red); font-size: .8125rem; }
 .friend-voice-composer-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; }
 .friend-voice-composer-actions button { min-height: 40px; padding: 0 14px; border-radius: 12px; font-size: .8125rem; font-weight: 620; }
-.friend-voice-composer-actions .friend-send-voice { color: var(--accent-ink); background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); }
+.friend-voice-composer-actions .friend-send-voice { color: var(--accent-ink); background: var(--accent); }
 
 .friend-milestone-replay {
   min-height: 40px;
@@ -1201,10 +1220,11 @@
     color: var(--text-primary);
     background: var(--surface-soft);
   }
-  .friend-compose-tool.tool-voice:hover { background: var(--aura-green-glow); color: var(--aura-green); }
-  .friend-compose-tool.tool-postcard:hover { background: var(--accent-soft); color: var(--accent-text); }
-  .friend-compose-tool.tool-spark:hover { background: var(--play-violet-soft); color: var(--play-violet); }
-  .friend-compose-emoji:hover { background: var(--aura-gold-soft); color: var(--aura-gold); }
+  .friend-compose-circle:not(.friend-compose-send):hover {
+    border-color: color-mix(in srgb, var(--text-primary) 24%, var(--border-active));
+    background: var(--bg-card-hover);
+  }
+  .friend-compose-send:hover:not(:disabled) { background: var(--accent-hover); }
   .friend-emoji-tray button:hover { background: var(--accent-soft); }
   .friend-sparks-head button:hover { background: var(--surface-soft-strong); color: var(--text-primary); }
   .friend-sparks-grid > button:hover { border-color: var(--play-violet); background: var(--surface-card); color: var(--text-primary); }
@@ -1236,15 +1256,13 @@
   .friend-event.is-grouped-before { margin-top: 2px; }
   .friend-msg-avatar { width: 24px; height: 24px; flex: 0 0 24px; }
   .friend-msg-avatar .user-avatar { width: 24px; height: 24px; font-size: .625rem; }
-  .friend-bubble-stage { max-width: min(76%, 296px); }
+  .friend-bubble-stage { max-width: min(80%, 312px); }
   .friend-message-bubble {
-    --chat-meta-space: 44px;
-    padding: 7px 11px 6px;
+    padding: 8px 12px 7px;
     border-radius: 16px 16px 16px 5px;
     box-shadow: none;
   }
   .friend-event.mine .friend-message-bubble {
-    --chat-meta-space: 62px;
     border-color: transparent;
     border-radius: 16px 16px 5px 16px;
     box-shadow: none;
@@ -1253,8 +1271,10 @@
   .friend-event.is-grouped-after.theirs .friend-message-bubble { border-bottom-left-radius: 6px; }
   .friend-event.is-grouped-before.mine .friend-message-bubble { border-top-right-radius: 6px; }
   .friend-event.is-grouped-after.mine .friend-message-bubble { border-bottom-right-radius: 6px; }
+  .friend-message-body { column-gap: 9px; row-gap: 3px; }
+  .friend-message-body > p,
   .friend-message-bubble > p { font-size: .875rem; line-height: 1.42; }
-  .friend-message-meta { font-size: .625rem; min-height: 14px; line-height: 14px; margin-top: -14px; gap: 3px; }
+  .friend-message-meta { font-size: .625rem; min-height: 14px; line-height: 14px; gap: 3px; }
   .friend-message-receipt svg { width: 13px; height: 13px; }
   .friend-reply-quote { padding: 4px 7px 4px 8px; margin-bottom: 4px; border-radius: 8px; min-width: 96px; }
   .friend-reply-quote strong { font-size: .625rem; }
@@ -1263,14 +1283,12 @@
   .friend-voice-message { min-width: 170px; gap: 9px; }
   .friend-voice-message > button { width: 36px; height: 36px; flex: 0 0 36px; }
   .friend-typing-bubble { padding: 7px 11px; border-radius: 14px 14px 14px 5px; }
-  .friend-composer-dock { padding: 8px 10px max(8px, var(--safe-area-bottom)); }
-  .friend-composer { gap: 4px; padding: 4px 5px; border-radius: 24px; }
-  .friend-compose-tools { gap: 1px; height: 40px; }
-  .friend-compose-tool,
-  .friend-compose-emoji { width: 36px; height: 40px; border-radius: 12px; }
-  .friend-compose-send { width: 40px; height: 40px; border-radius: 18px; }
+  .friend-composer-dock { padding: 8px 10px max(10px, var(--safe-area-bottom)); }
+  .friend-composer { gap: 8px; padding: 0; border-radius: 0; }
+  .friend-compose-circle { width: 44px; height: 44px; flex-basis: 44px; border-radius: 50%; }
+  .friend-compose-pill { min-height: 44px; padding: 0 15px; border-radius: 22px; }
   .friend-compose-field::after,
-  .friend-composer textarea { min-height: 40px; padding: 9px 6px; font-size: 16px; line-height: 22px; }
+  .friend-composer textarea { min-height: 42px; padding: 10px 0; font-size: 16px; line-height: 22px; }
   .friend-space-contract { padding: 20px 16px; }
   .friend-sparks-grid { grid-template-columns: 1fr; }
 }

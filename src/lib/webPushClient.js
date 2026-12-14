@@ -60,12 +60,42 @@ const emitPushStateChange = () => {
   }
 };
 
+const postPushConfigToSw = (reg, extra = {}) => {
+  try {
+    const worker = reg?.active || reg?.waiting || reg?.installing || navigator.serviceWorker?.controller;
+    if (!worker || typeof worker.postMessage !== 'function') return;
+    worker.postMessage({
+      type: 'HAKOWARE_PUSH_CONFIG',
+      apiBase: API_BASE_URL,
+      ...extra
+    });
+  } catch {
+    /* Best effort worker sync. */
+  }
+};
+
+export const syncAppBadge = (unreadCount = 0) => {
+  if (typeof navigator === 'undefined') return;
+  try {
+    const count = Number(unreadCount) || 0;
+    if (count > 0 && typeof navigator.setAppBadge === 'function') {
+      void navigator.setAppBadge(Math.min(count, 99)).catch(() => {});
+    } else if (count <= 0 && typeof navigator.clearAppBadge === 'function') {
+      void navigator.clearAppBadge().catch(() => {});
+    }
+  } catch {
+    /* Badge API is optional. */
+  }
+};
+
 export const registerPushServiceWorker = async () => {
   if (typeof window === 'undefined' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
   }
   try {
-    return await navigator.serviceWorker.register(SW_URL, { scope: '/' });
+    const reg = await navigator.serviceWorker.register(SW_URL, { scope: '/' });
+    postPushConfigToSw(reg);
+    return reg;
   } catch {
     return null;
   }
@@ -115,6 +145,7 @@ const ensureServerSubscription = async () => {
   }
   const applicationServerKey = urlBase64ToUint8Array(keyData.publicKey);
   const reg = await waitForActiveRegistration();
+  postPushConfigToSw(reg, { vapidPublicKey: keyData.publicKey });
   let sub = await reg.pushManager.getSubscription();
 
   if (sub && sub.options?.applicationServerKey && !keysMatch(sub.options.applicationServerKey, applicationServerKey)) {
@@ -212,11 +243,11 @@ export const unsubscribePushOnLogout = (token) => {
   })();
 };
 
-export const syncExistingPushSubscription = async (userId) => {
+export const syncExistingPushSubscription = async (userId, { force = false } = {}) => {
   const key = String(userId || '');
   if (!key || !messageAlertsEnabled(key) || !isPushSupported()) return false;
   if (getBrowserNotificationPermission() !== 'granted') return false;
-  if (syncedUserKey === key) return true;
+  if (!force && syncedUserKey === key) return true;
   if (syncInFlight) return syncInFlight;
 
   syncInFlight = (async () => {

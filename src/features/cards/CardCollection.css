@@ -19,7 +19,7 @@
 .collection-card.is-mark { background:var(--surface-card); }
 .collection-card.is-unowned { opacity:.66; }
 .collection-card.is-discovered { border-color:color-mix(in srgb,var(--accent-text) 32%,var(--border-subtle)); }
-.collection-card.is-equipped { border-color:var(--accent-text); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); }
+.collection-card.is-equipped { border-color:var(--accent-text); box-shadow:var(--shadow-sm); }
 .collection-card-number { width:100%; display:flex; align-items:center; justify-content:space-between; gap:6px; color:var(--text-muted); font-weight:500; text-align:left; font-size:.625rem; letter-spacing:.07em; }
 .collection-card-active { display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:999px; background:var(--aura-green-glow); color:var(--aura-green); font-style:normal; font-size:.625rem; font-weight:700; letter-spacing:0; }
 .card-charm-perk-box { width:100%; padding:12px 14px; border-radius:14px; border:1px solid color-mix(in srgb,var(--accent-text) 30%,var(--border-subtle)); background:var(--accent-soft); display:flex; flex-direction:column; gap:4px; text-align:left; }

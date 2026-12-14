@@ -8,8 +8,8 @@ const { catalog, hasStyle } = require('./cosmetics');
 
 const { effectiveBack, backRequirement } = require('./gameStyles');
 
-const PALETTES = ['citron', 'clay', 'iris', 'sky', 'rose', 'sand'];
-const COVERS = ['orbits', 'waves', 'rays'];
+const PALETTES = ['citron', 'clay', 'iris', 'sky', 'rose', 'sand', 'matcha', 'cobalt'];
+const COVERS = ['monolith', 'arch', 'stripe', 'checker', 'terrazzo', 'linen', 'orbits', 'waves', 'rays'];
 const FRAMES = [{ id: 'plain', name: 'Original', level: 1 }, { id: 'linked', name: 'Linked', level: 2 }, { id: 'orbit', name: 'Orbit', level: 5 }, { id: 'crown', name: 'Crown', level: 10 }];
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const participants = userId => ({ $or: [{ user1: userId }, { user2: userId }] });

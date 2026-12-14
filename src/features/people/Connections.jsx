@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, EyeOff, LoaderCircle, MessageCircle, Reply, Send, Sparkles, Swords, UserCheck, X } from 'lucide-react';
+import { ArrowLeft, EyeOff, LoaderCircle, MessageCircle, MoreHorizontal, Reply, Send, SmilePlus, Sparkles, Swords, Trash2, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserAvatar } from '../../shared/components/UserAvatar';
-import { people, connectionAction, seeConnection } from '../../services/peopleService';
+import { people, connectionAction, peekConnectionChat, peekConnections, prefetchConnectionChat, seedConnectionChat, seeConnection } from '../../services/peopleService';
 import { ChatMessageText } from '../../shared/components/ChatMessageText';
+import { CustomEmojiPicker } from '../../shared/components/CustomEmojiPicker';
+import { QUICK_REACTION_EMOJIS } from '../../lib/customEmoji';
 import { PersonActions } from './PersonActions';
 import { formatPresenceStatus } from '../../lib/chatPresence';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -11,16 +13,33 @@ import { useLanguage } from '../../i18n/LanguageContext';
 export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   const { user } = useAuth(), userId = String(user._id || user.id || user.uid);
   const { lang, t } = useLanguage();
-  const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [text, setText] = useState(''), [older, setOlder] = useState(false);
+  const initialCached = connectionId ? peekConnectionChat(connectionId) : peekConnections();
+  const [data, setData] = useState(() => initialCached || null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [text, setText] = useState(''), [older, setOlder] = useState(false);
   const [revealedConnection, setRevealedConnection] = useState(null);
-  const [presence, setPresence] = useState(null);
+  const [presence, setPresence] = useState(() => (connectionId ? initialCached?.presence || null : null));
   const [replyTo, setReplyTo] = useState(null);
+  const [actionMenu, setActionMenu] = useState(null);
+  const [customEmojiOpen, setCustomEmojiOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [jumpHighlightId, setJumpHighlightId] = useState(null);
   const [pendingMessages, setPendingMessages] = useState([]);
   const alive = useRef(false), sequence = useRef(0), busyRef = useRef(false), context = useRef(''), messages = useRef(null), acknowledged = useRef('');
-  const latestConnectionRef = useRef(null), sendQueueRef = useRef([]), drainingRef = useRef(false);
+  const latestConnectionRef = useRef(connectionId ? initialCached?.connection || null : null), sendQueueRef = useRef([]), drainingRef = useRef(false);
   const composerRef = useRef(null), typingActiveRef = useRef(false), lastTypingPingRef = useRef(0), typingStopTimerRef = useRef(null), prevPartnerTypingRef = useRef(false), jumpTimerRef = useRef(null);
+  const closeActionMenu = useCallback(() => { setActionMenu(null); setCustomEmojiOpen(false); setConfirmDeleteId(null); }, []);
   useEffect(() => () => { if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current); }, []);
+  useEffect(() => {
+    if (!actionMenu) return undefined;
+    const onPointerDown = (event) => {
+      if (event.target.closest('[data-action-menu], [data-action-trigger]')) return;
+      closeActionMenu();
+    };
+    const onKeyDown = (event) => { if (event.key === 'Escape') closeActionMenu(); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+  }, [actionMenu, closeActionMenu]);
   const acknowledge = useCallback(connection => {
     const key = `${connection.id}:${connection.revision}`;
     if (acknowledged.current === key) return;
@@ -44,13 +63,14 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
     } catch (err) { if (alive.current && request === sequence.current) { setError(err.message); if ([403, 404].includes(err.status)) setData(null); } }
   }, [connectionId, acknowledge]);
   useEffect(() => {
-    alive.current = true; context.current = `${userId}:${connectionId || 'list'}`; busyRef.current = false; setBusy(false); setData(null); setText(''); setError(''); setPresence(null); setReplyTo(null); setPendingMessages([]); sendQueueRef.current = []; drainingRef.current = false; latestConnectionRef.current = null; acknowledged.current = ''; void load();
+    const cached = connectionId ? peekConnectionChat(connectionId) : peekConnections();
+    alive.current = true; context.current = `${userId}:${connectionId || 'list'}`; busyRef.current = false; setBusy(false); setData(cached || null); setText(''); setError(''); setPresence(connectionId ? cached?.presence || null : null); setReplyTo(null); closeActionMenu(); setPendingMessages([]); sendQueueRef.current = []; drainingRef.current = false; latestConnectionRef.current = connectionId ? cached?.connection || null : null; acknowledged.current = ''; void load();
     const visible = () => { if (document.visibilityState === 'visible' && !busyRef.current && !drainingRef.current) void load(); };
     const onIncoming = (event) => { if (connectionId && event.detail?.connectionId === connectionId && !drainingRef.current) void load(); };
     const interval = setInterval(visible, connectionId ? 5000 : 30000);
     window.addEventListener('focus', visible); document.addEventListener('visibilitychange', visible); window.addEventListener('hakoware-incoming-message', onIncoming);
     return () => { alive.current = false; sequence.current += 1; clearInterval(interval); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); window.removeEventListener('hakoware-incoming-message', onIncoming); };
-  }, [userId, connectionId, load]);
+  }, [userId, connectionId, load, closeActionMenu]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!alive.current || !connectionId) return;
     void people.presence(connectionId, isTyping).then((res) => {
@@ -97,6 +117,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   const hasChat = Boolean(connectionId && data?.connection);
   useEffect(() => { if (hasChat && messages.current) messages.current.scrollTop = messages.current.scrollHeight; }, [hasChat]);
   const startReply = (message) => {
+    closeActionMenu();
     setReplyTo({
       id: message.id,
       fromMe: Boolean(message.fromMe),
@@ -104,6 +125,72 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       text: String(message.text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
     });
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+  };
+  const toggleActionMenu = (messageId, targetEl) => {
+    setCustomEmojiOpen(false);
+    setConfirmDeleteId(null);
+    setActionMenu((current) => {
+      if (current?.id === messageId) return null;
+      const rect = targetEl?.getBoundingClientRect?.();
+      const listRect = messages.current?.getBoundingClientRect?.();
+      const spaceAbove = rect && listRect ? rect.top - listRect.top : 240;
+      const spaceBelow = rect && listRect ? listRect.bottom - rect.bottom : 240;
+      return { id: messageId, below: spaceAbove < 92 && spaceBelow > spaceAbove, spaceAbove, spaceBelow };
+    });
+  };
+  const handleBubbleTap = (event, message) => {
+    if (message.deleted) return;
+    if (window.getSelection?.()?.toString?.()) return;
+    if (event.target.closest('a, button, input')) return;
+    toggleActionMenu(message.id, event.currentTarget);
+  };
+  const handleReactMessage = async (message, emoji) => {
+    if (!connectionId || !message?.id || message.deleted) return;
+    closeActionMenu();
+    try {
+      const result = await people.reactMessage(connectionId, message.id, emoji);
+      if (!alive.current) return;
+      setData((current) => {
+        if (!current?.messages) return current;
+        const next = { ...current, messages: current.messages.map((item) => (item.id === message.id ? { ...item, reactions: result.reactions } : item)) };
+        seedConnectionChat(connectionId, next);
+        return next;
+      });
+    } catch (err) {
+      if (alive.current) setError(err.message || t('Could not update reaction.'));
+    }
+  };
+  const handleDeleteMessage = async (message) => {
+    if (!connectionId || !message?.id || !message.fromMe || message.deleted || deletingId) return;
+    closeActionMenu();
+    setDeletingId(message.id);
+    if (replyTo?.id === message.id) setReplyTo(null);
+    const snapshot = data;
+    setData((current) => {
+      if (!current?.messages) return current;
+      const next = {
+        ...current,
+        messages: current.messages.map((item) => (
+          item.id === message.id
+            ? { ...item, deleted: true, text: '', reactions: [], replyTo: null }
+            : item.replyTo?.id === message.id
+              ? { ...item, replyTo: { ...item.replyTo, text: t('Message deleted') } }
+              : item
+        ))
+      };
+      seedConnectionChat(connectionId, next);
+      return next;
+    });
+    try {
+      await people.deleteMessage(connectionId, message.id);
+    } catch (err) {
+      if (alive.current) {
+        setData(snapshot);
+        setError(err.message || t('Could not delete this message.'));
+      }
+    } finally {
+      if (alive.current) setDeletingId(null);
+    }
   };
   const jumpToMessage = (targetId) => {
     if (!targetId || !messages.current) return;
@@ -245,37 +332,114 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       <div className="connection-messages" ref={messages} onScroll={() => { const list = messages.current; nearBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 100; }} role="log" aria-label="Messages" aria-live="polite" aria-relevant="additions text">
         {data.next && <button type="button" className="people-text-button" disabled={older} onClick={() => void loadOlder()}>{older ? t('Loading…') : t('Earlier messages')}</button>}
         {!data.messages.length && <div className="people-empty"><MessageCircle size={27} /><h2>{t('You’re connected.')}</h2><p>{t('Say hello. No feeds, no daily pressure until you choose a Duo.')}</p></div>}
-        {data.messages.map(message => (
-          <div key={message.id} className={`connection-message-row ${message.fromMe ? 'from-me' : ''}`}>
-            <div data-conn-message={message.id} className={`connection-message ${message.fromMe ? 'from-me' : ''} ${jumpHighlightId === message.id ? 'is-jump-highlight' : ''}`}>
-              {message.replyTo?.id && (
-                <button type="button" className="connection-reply-quote" aria-label={t('Jump to replied message')} onClick={() => jumpToMessage(message.replyTo.id)}>
-                  <strong>{message.replyTo.fromMe ? t('You') : message.replyTo.actorName}</strong>
-                  <span>{message.replyTo.text}</span>
-                </button>
-              )}
-              <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} />
-              <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
-            </div>
-            <button type="button" className="connection-reply-btn" aria-label={t('Reply to message')} title={t('Reply')} onClick={() => startReply(message)}>
-              <Reply size={14} />
-            </button>
-          </div>
-        ))}
-        {pendingMessages.map(pending => (
-          <div key={pending.id} className="connection-message-row from-me">
-            <div className={`connection-message from-me is-pending ${pending.status === 'FAILED' ? 'is-failed' : ''}`}>
-              {pending.replyTo?.id && (
-                <div className="connection-reply-quote">
-                  <strong>{pending.replyTo.fromMe ? t('You') : pending.replyTo.actorName}</strong>
-                  <span>{pending.replyTo.text}</span>
+        {data.messages.map(message => {
+          const myEmojis = new Set((message.reactions || []).filter((r) => r.mine).map((r) => r.emoji));
+          const confirmingDelete = confirmDeleteId === message.id;
+          const timeText = new Date(message.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' });
+          return (
+            <div key={message.id} className={`connection-message-wrap ${message.fromMe ? 'from-me' : ''}`}>
+              <div className={`connection-message-row ${message.fromMe ? 'from-me' : ''}`}>
+                <div className="connection-bubble-stage">
+                  {actionMenu?.id === message.id && !message.deleted && (
+                    <div className={`connection-action-tray ${actionMenu.below ? 'is-below' : ''}`} data-action-menu="true" role="toolbar" aria-label={t('Message actions')}>
+                      <div className="friend-action-tray-bar">
+                        {QUICK_REACTION_EMOJIS.map((emoji) => (
+                          <button key={emoji} type="button" className={`friend-action-tray-emoji ${myEmojis.has(emoji) ? 'is-active' : ''}`} aria-label={`${t('React')} ${emoji}`} aria-pressed={myEmojis.has(emoji)} onClick={() => void handleReactMessage(message, emoji)}>{emoji}</button>
+                        ))}
+                        <button type="button" className={`friend-action-tray-btn ${customEmojiOpen ? 'is-open-picker' : ''}`} aria-label={t('More reactions')} aria-expanded={customEmojiOpen} title={t('More reactions')} onClick={() => {
+                          setConfirmDeleteId(null);
+                          setCustomEmojiOpen((open) => {
+                            const next = !open;
+                            if (next && actionMenu && !actionMenu.below && actionMenu.spaceAbove < 280 && actionMenu.spaceBelow > actionMenu.spaceAbove) {
+                              setActionMenu((curr) => (curr ? { ...curr, below: true } : curr));
+                            }
+                            return next;
+                          });
+                        }}>
+                          <SmilePlus size={15} />
+                        </button>
+                        <span className="friend-action-tray-sep" aria-hidden="true" />
+                        <button type="button" className="friend-action-tray-btn" aria-label={t('Reply to message')} title={t('Reply')} onClick={() => startReply(message)}>
+                          <Reply size={15} />
+                        </button>
+                        {message.fromMe && (
+                          confirmingDelete ? (
+                            <button type="button" className="friend-action-tray-confirm-del" disabled={deletingId === message.id} aria-label={t('Confirm delete')} onClick={() => void handleDeleteMessage(message)}>
+                              {t('Delete?')}
+                            </button>
+                          ) : (
+                            <button type="button" className="friend-action-tray-btn is-danger" aria-label={t('Delete message')} title={t('Delete')} onClick={() => { setCustomEmojiOpen(false); setConfirmDeleteId(message.id); }}>
+                              <Trash2 size={14} />
+                            </button>
+                          )
+                        )}
+                      </div>
+                      {customEmojiOpen && (
+                        <CustomEmojiPicker activeEmojis={myEmojis} onPick={(emoji) => void handleReactMessage(message, emoji)} />
+                      )}
+                    </div>
+                  )}
+                  <div data-conn-message={message.id} className={`connection-message ${message.fromMe ? 'from-me' : ''} ${message.deleted ? 'is-deleted' : ''} ${jumpHighlightId === message.id ? 'is-jump-highlight' : ''}`} onClick={(event) => handleBubbleTap(event, message)}>
+                    {message.deleted ? (
+                      <div className="connection-message-body">
+                        <p className="connection-message-deleted-copy">{t('Message deleted')}</p>
+                        <time dateTime={message.createdAt}>{timeText}</time>
+                      </div>
+                    ) : (
+                      <>
+                        {message.replyTo?.id && (
+                          <button type="button" className="connection-reply-quote" aria-label={t('Jump to replied message')} onClick={(event) => { event.stopPropagation(); jumpToMessage(message.replyTo.id); }}>
+                            <strong>{message.replyTo.fromMe ? t('You') : message.replyTo.actorName}</strong>
+                            <span>{message.replyTo.text}</span>
+                          </button>
+                        )}
+                        <div className="connection-message-body">
+                          <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} />
+                          <time dateTime={message.createdAt}>{timeText}</time>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+                {!message.deleted && (
+                  <button type="button" data-action-trigger="true" className={`connection-reply-btn ${actionMenu?.id === message.id ? 'is-open' : ''}`} aria-label={t('Message actions')} aria-expanded={actionMenu?.id === message.id} onClick={(event) => toggleActionMenu(message.id, event.currentTarget)}>
+                    <MoreHorizontal size={15} />
+                  </button>
+                )}
+              </div>
+              {!message.deleted && message.reactions?.length > 0 && (
+                <div className="connection-reactions-row" role="group" aria-label={t('Message reactions')}>
+                  {message.reactions.map((entry) => (
+                    <button key={entry.emoji} type="button" className={`friend-reaction-pill ${entry.mine ? 'is-mine' : ''}`} aria-pressed={entry.mine} onClick={() => void handleReactMessage(message, entry.emoji)}>
+                      <span>{entry.emoji}</span>
+                      {entry.count > 1 && <small>{entry.count}</small>}
+                    </button>
+                  ))}
                 </div>
               )}
-              <p>{pending.text}</p>
-              <time>{pending.status === 'SENDING' ? t('Sending') : t('Delivery unconfirmed')}</time>
-              {pending.status === 'FAILED' && (
-                <button type="button" className="connection-retry-btn" onClick={() => retryPendingConnMessage(pending)}>{t('Retry message')}</button>
-              )}
+            </div>
+          );
+        })}
+        {pendingMessages.map(pending => (
+          <div key={pending.id} className="connection-message-wrap from-me">
+            <div className="connection-message-row from-me">
+              <div className="connection-bubble-stage">
+                <div className={`connection-message from-me is-pending ${pending.status === 'FAILED' ? 'is-failed' : ''}`}>
+                  {pending.replyTo?.id && (
+                    <div className="connection-reply-quote">
+                      <strong>{pending.replyTo.fromMe ? t('You') : pending.replyTo.actorName}</strong>
+                      <span>{pending.replyTo.text}</span>
+                    </div>
+                  )}
+                  <div className="connection-message-body">
+                    <p>{pending.text}</p>
+                    <time>{pending.status === 'SENDING' ? t('Sending') : t('Delivery unconfirmed')}</time>
+                  </div>
+                  {pending.status === 'FAILED' && (
+                    <button type="button" className="connection-retry-btn" onClick={() => retryPendingConnMessage(pending)}>{t('Retry message')}</button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         ))}
@@ -300,8 +464,10 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         </div>
       )}
       <form className="connection-composer" onSubmit={event => { event.preventDefault(); enqueueMessage(); }}>
-        <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
-        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim()}><Send size={17} /></button>
+        <div className="connection-compose-pill">
+          <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
+        </div>
+        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim()}><Send size={18} strokeWidth={2} /></button>
       </form>
       <p className="people-note connection-note">{t('A Duo adds a shared rhythm only when you both accept it.')}</p>
     </>}
@@ -399,7 +565,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       <h2>{t('Conversations')}</h2>
       {accepted.map(connection => (
         <article className="people-connection-row" key={connection.id}>
-          <button type="button" className="people-connection-open" onClick={() => onNavigate('contracts', { section: 'connections', connectionId: connection.id })}>
+          <button type="button" className="people-connection-open" onPointerEnter={() => void prefetchConnectionChat(connection.id).catch(() => {})} onFocus={() => void prefetchConnectionChat(connection.id).catch(() => {})} onClick={() => onNavigate('contracts', { section: 'connections', connectionId: connection.id })}>
             <UserAvatar person={connection.partner} size="sm" decorative />
             <span className="people-connection-copy">
               <strong>{connection.partner.displayName}</strong>

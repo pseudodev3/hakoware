@@ -3,6 +3,8 @@ const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
+const { publicKey } = require('./clientViews');
+const { sendPushToUser } = require('./webPush');
 
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -303,16 +305,23 @@ const finishMatchRewards = async (fresh, viewerId, winnerCode) => {
   }).catch(() => {});
 
   const recipientId = id(fresh.user1) === id(viewerId) ? fresh.user2 : fresh.user1;
+  const finishBody = winnerCode === 'DRAW'
+    ? `It’s a draw in ${label} (+${xpGain} Duo XP).`
+    : `Match over in ${label}. Open your Duo booth for a rematch.`;
   await Notification.create({
     toUserId: recipientId,
     fromUserId: viewerId,
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
     title: `${label} finished!`,
-    message: winnerCode === 'DRAW'
-      ? `It’s a draw in ${label} (+${xpGain} Duo XP).`
-      : `Match over in ${label}. Open your Duo booth for a rematch.`
+    message: finishBody
   }).catch(() => {});
+  void sendPushToUser(recipientId, {
+    title: `${label} finished!`,
+    body: finishBody,
+    url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+    tag: `game-${id(fresh._id)}`
+  });
 
   const viewerWon = winnerId && id(viewerId) === winnerId;
   return { xp: xpGain, aura: winnerCode === 'DRAW' ? 12 : viewerWon ? 15 : 10 };
@@ -369,6 +378,12 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         title: 'Your turn · Four in a Row',
         message: 'A disc just dropped. Tap a column in your Duo booth!'
       }).catch(() => {});
+      void sendPushToUser(partnerId, {
+        title: 'Your turn · Four in a Row',
+        body: 'A disc just dropped. Tap a column in your Duo booth!',
+        url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+        tag: `game-${id(fresh._id)}`
+      });
     }
   } else if (mg.kind === 'TIC_TAC_TOE') {
     if (Number(mg.turn) !== myNum) fail(409, 'Wait for your friend’s move first.');
@@ -403,14 +418,21 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
       rewards = await finishMatchRewards(fresh, viewerId, 'DRAW');
     } else {
       mg.turn = myNum === 1 ? 2 : 1;
+      const tttTitle = `Your turn · ${labelForGame(mg)}`;
       await Notification.create({
         toUserId: partnerId,
         fromUserId: viewerId,
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
-        title: `Your turn · ${labelForGame(mg)}`,
+        title: tttTitle,
         message: 'Your friend made their move. Tap a square in your Duo booth!'
       }).catch(() => {});
+      void sendPushToUser(partnerId, {
+        title: tttTitle,
+        body: 'Your friend made their move. Tap a square in your Duo booth!',
+        url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+        tag: `game-${id(fresh._id)}`
+      });
     }
   } else {
     const choice = String(body.choice || '').trim().toUpperCase();
@@ -444,14 +466,21 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
         mg.rpsRound = (Number(mg.rpsRound) || 1) + 1;
       }
     } else {
+      const rpsBody = `Round ${Number(mg.rpsRound) || 1} throw locked. Tap yours to clash!`;
       await Notification.create({
         toUserId: partnerId,
         fromUserId: viewerId,
         friendshipId: fresh._id,
         type: 'CONTRACT_MESSAGE',
         title: 'Rock · Paper · Scissors',
-        message: `Round ${Number(mg.rpsRound) || 1} throw locked. Tap yours to clash!`
+        message: rpsBody
       }).catch(() => {});
+      void sendPushToUser(partnerId, {
+        title: 'Rock · Paper · Scissors',
+        body: rpsBody,
+        url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+        tag: `game-${id(fresh._id)}`
+      });
     }
   }
 

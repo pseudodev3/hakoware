@@ -7,6 +7,8 @@ const { ensureActiveGameState } = require('./contractQueries');
 const { prepareCheckinGame, completeCheckinGame, recordEvent } = require('./contractGame');
 const { getBountyDecisionRequirement, settleBountiesForCheckin } = require('./bountyEscrow');
 const { syncDebtState } = require('./debtState');
+const { publicKey } = require('./clientViews');
+const { sendPushToUser } = require('./webPush');
 const checkinError = (status, message) => Object.assign(new Error(message), { status });
 const participantKey = (friendship, userId) => String(friendship.user1) === String(userId) ? 'user1Perspective' : 'user2Perspective';
 const eligibleForCheckin = (friendship, userId, now = Date.now()) => {
@@ -158,19 +160,28 @@ const performContractCheckin = async (friendshipId, userId, body = {}) => {
         ? `${actorName} completed bankruptcy recovery and is stable again. +${game.xp} Duo XP${socialSuffix}.`
         : `${actorName} checked in. +${game.xp} Duo XP${socialSuffix}.`;
 
-    if (!body.messageEventId) await Notification.create({
-      toUserId: otherUserId,
-      fromUserId: userId,
-      type: recoveryStarted ? 'BANKRUPTCY_RECOVERY' : 'CHECKIN',
-      title: recoveryStarted
+    if (!body.messageEventId) {
+      const checkinTitle = recoveryStarted
         ? 'Bankruptcy recovery started'
         : recoveryCompleted
           ? 'Recovery complete'
-          : source === 'VOICE' ? 'Voice check-in received' : 'Check-in received',
-      message: recoveryMessage,
-      friendshipId: friendship._id,
-      contractEventId: game.checkinEventId
-    });
+          : source === 'VOICE' ? 'Voice check-in received' : 'Check-in received';
+      await Notification.create({
+        toUserId: otherUserId,
+        fromUserId: userId,
+        type: recoveryStarted ? 'BANKRUPTCY_RECOVERY' : 'CHECKIN',
+        title: checkinTitle,
+        message: recoveryMessage,
+        friendshipId: friendship._id,
+        contractEventId: game.checkinEventId
+      });
+      void sendPushToUser(otherUserId, {
+        title: source === 'VOICE' ? `${actorName} sent a voice check-in` : `${actorName} checked in`,
+        body: recoveryMessage,
+        url: `/circle/${publicKey(friendship._id, 'contract')}?view=home${game.checkinEventId ? `&event=${String(game.checkinEventId)}` : ''}`,
+        tag: `duo-${friendship._id}`
+      });
+    }
 
     return {
       game: {

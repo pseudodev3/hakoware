@@ -27,17 +27,22 @@ import { LandingPage } from './features/landing/LandingPage';
 import { HomeView } from './features/home/HomeView';
 import { DeferredView } from './shared/components/DeferredView';
 import { LegalPage } from './features/legal/LegalPage';
+import { GuidePage } from './features/seo/GuidePage';
 import { returnToFounderSession } from './services/testLabService';
-import { prefetchCheckinState, prefetchWarmTabs } from './services/prefetchService';
+import { prefetchCheckinState, prefetchWarmTabs, registerTabPreloaders } from './services/prefetchService';
 import Toast from './components/Toast';
 import { applyCircleSeen, markCircleSeen, readCircleSeen } from './lib/circleActivity';
 import { PageMetadata } from './shared/components/PageMetadata';
 import { useLanguage } from './i18n/LanguageContext';
 
 const isJoinLink = () => new URLSearchParams(window.location.search).get('join') === '1';
-const Arena = lazy(() => import('./features/arena/components/Arena').then(module => ({ default: module.Arena })));
-const YouView = lazy(() => import('./features/profile/YouView').then(module => ({ default: module.YouView })));
-const CircleSpace = lazy(() => import('./features/people/CircleSpace').then(module => ({ default: module.CircleSpace })));
+const loadArena = () => import('./features/arena/components/Arena').then(module => ({ default: module.Arena }));
+const loadYouView = () => import('./features/profile/YouView').then(module => ({ default: module.YouView }));
+const loadCircleSpace = () => import('./features/people/CircleSpace').then(module => ({ default: module.CircleSpace }));
+registerTabPreloaders([loadArena, loadYouView, loadCircleSpace]);
+const Arena = lazy(loadArena);
+const YouView = lazy(loadYouView);
+const CircleSpace = lazy(loadCircleSpace);
 const FounderLabPage = lazy(() => import('./features/testlab/FounderLabPage').then(module => ({ default: module.FounderLabPage })));
 
 function FounderRoute({ showToast }) {
@@ -506,6 +511,9 @@ function App() {
         <Route path="/reset-password" element={<ResetPassword showToast={showToast} />} />
         <Route path="/reset-password/:token" element={<ResetPassword showToast={showToast} />} />
         <Route path="/founder" element={<FounderRoute showToast={showToast} />} />
+        <Route path="/close-friends" element={<GuidePage slug="close-friends" />} />
+        <Route path="/long-distance" element={<GuidePage slug="long-distance" />} />
+        <Route path="/tabletop-games" element={<GuidePage slug="tabletop-games" />} />
         <Route path="/privacy" element={<LegalPage type="privacy" />} />
         <Route path="/terms" element={<LegalPage type="terms" />} />
         <Route path="/community" element={<LegalPage type="community" />} />

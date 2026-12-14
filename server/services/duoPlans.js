@@ -3,6 +3,12 @@ const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
 const AuraTransaction = require('../models/AuraTransaction');
+const { sendPushToUser } = require('./webPush');
+
+const duoUrl = (friendshipId) => {
+  const { publicKey } = require('./clientViews');
+  return `/circle/${publicKey(friendshipId, 'contract')}?view=home`;
+};
 
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -164,16 +170,23 @@ const rewardRealLifeHangout = async (fresh, viewerId, label) => {
   }).catch(() => {});
 
   const recipientId = id(fresh.user1) === id(viewerId) ? fresh.user2 : fresh.user1;
+  const memoryBody = canReward
+    ? `${cleanLabel} · +${baseAuraGain} Aura & +${xpGain} Duo XP saved to your shelf.`
+    : `${cleanLabel} saved to your shelf.`;
   await Notification.create({
     toUserId: recipientId,
     fromUserId: viewerId,
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
     title: 'Real-life memory stamped!',
-    message: canReward
-      ? `${cleanLabel} · +${baseAuraGain} Aura & +${xpGain} Duo XP saved to your shelf.`
-      : `${cleanLabel} saved to your shelf.`
+    message: memoryBody
   }).catch(() => {});
+  void sendPushToUser(recipientId, {
+    title: 'Real-life memory stamped!',
+    body: memoryBody,
+    url: duoUrl(fresh._id),
+    tag: `plan-${id(fresh._id)}`
+  });
 
   return { xp: xpGain, aura: baseAuraGain };
 };
@@ -252,14 +265,21 @@ const confirmDuoPlan = async (friendship, viewerId, planId) => {
     return { success: true, completed: true, rewards, plans: serializePlans(claimed, viewerId) };
   } else {
     const recipientId = id(fresh.user1) === viewer ? fresh.user2 : fresh.user1;
+    const planBody = `Confirm “${target.title}” in Plans to stamp the memory and both earn +${HANGOUT_AURA} Aura.`;
     await Notification.create({
       toUserId: recipientId,
       fromUserId: viewerId,
       friendshipId: fresh._id,
       type: 'CONTRACT_MESSAGE',
       title: 'Confirm you hung out!',
-      message: `Confirm “${target.title}” in Plans to stamp the memory and both earn +${HANGOUT_AURA} Aura.`
+      message: planBody
     }).catch(() => {});
+    void sendPushToUser(recipientId, {
+      title: 'Confirm you hung out!',
+      body: planBody,
+      url: duoUrl(fresh._id),
+      tag: `plan-${id(fresh._id)}`
+    });
   }
 
   await fresh.save();
@@ -290,14 +310,21 @@ const confirmStandaloneHangout = async (friendship, viewerId, body = {}) => {
   const finalLabel = label || (activePending ? hc.label : '') || 'Hung out in real life';
   fresh.hangoutCheck = { initiatedBy: viewerId, label: finalLabel, initiatedAt: new Date() };
   const recipientId = id(fresh.user1) === viewer ? fresh.user2 : fresh.user1;
+  const hangoutBody = `Tap confirm in Plans for “${finalLabel}”. Both earn +${HANGOUT_AURA} Aura & +${HANGOUT_XP} Duo XP.`;
   await Notification.create({
     toUserId: recipientId,
     fromUserId: viewerId,
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
     title: 'We hung out!',
-    message: `Tap confirm in Plans for “${finalLabel}”. Both earn +${HANGOUT_AURA} Aura & +${HANGOUT_XP} Duo XP.`
+    message: hangoutBody
   }).catch(() => {});
+  void sendPushToUser(recipientId, {
+    title: 'We hung out!',
+    body: hangoutBody,
+    url: duoUrl(fresh._id),
+    tag: `plan-${id(fresh._id)}`
+  });
 
   await fresh.save();
   return { success: true, completed: false, rewards: null, plans: serializePlans(fresh, viewerId) };

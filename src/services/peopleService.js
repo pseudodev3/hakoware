@@ -1,14 +1,36 @@
 import { api } from '../lib/api';
-import { invalidateResource } from '../lib/resourceCache';
+import { fetchResource, invalidateResource, peekResource, seedResource } from '../lib/resourceCache';
 import { RESOURCE_KEYS } from './bootstrapService';
 const pendingInMemory = new Map();
+const CONNECTIONS_KEY = 'people-connections';
+const chatKey = (id) => `people-chat:${id}`;
+
+export const peekConnections = () => peekResource(CONNECTIONS_KEY);
+export const prefetchConnections = () => fetchResource(CONNECTIONS_KEY, () => api.get('/people/connections'), { ttl: 20000 });
+export const peekConnectionChat = (id) => (id ? peekResource(chatKey(id)) : null);
+export const seedConnectionChat = (id, data) => { if (id && data) seedResource(chatKey(id), data); };
+export const prefetchConnectionChat = (id) => (id ? fetchResource(chatKey(id), () => api.get(`/people/connections/${id}/messages`), { ttl: 15000 }) : Promise.resolve(null));
 
 export const people = {
   person: username => api.get(`/people/${encodeURIComponent(username)}`),
   connection: id => api.get(`/people/connections/${encodeURIComponent(id)}`),
   tablePeer: (code, peerId) => api.get(`/people/tables/${encodeURIComponent(code)}/peers/${encodeURIComponent(peerId)}`),
-  connections: () => api.get('/people/connections'),
-  chat: (id, before) => api.get(`/people/connections/${id}/messages${before ? `?before=${before}` : ''}`),
+  connections: async () => {
+    const data = await api.get('/people/connections');
+    seedResource(CONNECTIONS_KEY, data);
+    return data;
+  },
+  chat: async (id, before) => {
+    const data = await api.get(`/people/connections/${id}/messages${before ? `?before=${before}` : ''}`);
+    if (!before && data) seedResource(chatKey(id), data);
+    return data;
+  },
+  reactMessage: (id, messageId, emoji) => api.post(`/people/connections/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/react`, { emoji }),
+  deleteMessage: async (id, messageId) => {
+    const data = await api.delete(`/people/connections/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`);
+    invalidateResource(chatKey(id));
+    return data;
+  },
   presence: (id, typing = false) => api.post(`/people/connections/${encodeURIComponent(id)}/presence`, { typing: Boolean(typing) }),
   report: (username, reason, note) => api.post(`/people/${encodeURIComponent(username)}/report`, { reason, note }),
   reportConnection: (id, reason, note) => api.post(`/people/connections/${encodeURIComponent(id)}/report`, { reason, note }),

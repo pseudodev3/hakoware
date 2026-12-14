@@ -33,6 +33,9 @@
   ],
   "redirects": [{"source": "/:path*", "has": [{"type": "host", "value": "www.hakoware.xyz"}], "destination": "https://hakoware.xyz/:path*", "permanent": true}],
   "rewrites": [
+    {"source": "/close-friends", "destination": "/close-friends/index.html"},
+    {"source": "/long-distance", "destination": "/long-distance/index.html"},
+    {"source": "/tabletop-games", "destination": "/tabletop-games/index.html"},
     {"source": "/privacy", "destination": "/privacy/index.html"},
     {"source": "/terms", "destination": "/terms/index.html"},
     {"source": "/community", "destination": "/community/index.html"},

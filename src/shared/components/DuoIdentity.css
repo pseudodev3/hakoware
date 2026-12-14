@@ -1,17 +1,18 @@
-.duo-cover { position:absolute; inset:0; width:100%; height:100%; color:var(--duo-accent,#d9f779); opacity:.25; pointer-events:none; }
-.duo-identity { position:relative; isolation:isolate; padding:28px; border-radius:22px; border:1px solid var(--border-active); background:color-mix(in srgb,var(--duo-accent) 10%,var(--surface-card)); }
-.duo-identity > .duo-cover { clip-path:inset(0 round 22px); }
-.duo-identity-people,.duo-identity-copy { position:relative; }
-.duo-identity-people { display:flex; align-items:center; margin-bottom:26px; }
-.duo-identity-people .user-avatar { border:3px solid var(--surface-card); border-radius:50%; width:48px; height:48px; }
-.duo-identity-people .user-avatar + .user-avatar { margin-left:-12px; }
-.duo-identity-people > span { margin-left:12px; font-size:.8125rem; color:var(--text-secondary); }
-.duo-identity-kicker { display:inline-flex; align-items:center; gap:12px; color:var(--text-secondary); font-size:.8125rem; font-weight:550; letter-spacing:0; font-variant-numeric:tabular-nums; }
-.duo-identity h2 { font-size:clamp(1.6rem,3vw,2.6rem); line-height:1.1; letter-spacing:-.045em; overflow-wrap:anywhere; margin-top:12px; max-width:20ch; }
-.duo-identity-card { padding:24px; }
-.duo-identity-card h2 { font-size:1.5rem; }
-.duo-identity-card .duo-identity-people { margin-bottom:18px; }
-.duo-identity-preview { padding:18px; }
-.duo-identity-preview h2 { font-size:1.5rem; }
+.duo-cover { position:absolute; inset:0; width:100%; height:100%; color:var(--duo-accent,#d8f478); opacity:.32; pointer-events:none; }
+[data-theme='light'] .duo-cover { color:color-mix(in srgb,var(--duo-accent,#d8f478) 72%,var(--duo-ink,#29350f)); opacity:.42; }
+.duo-identity { position:relative; isolation:isolate; padding:26px 28px; border-radius:20px; border:1px solid color-mix(in srgb,var(--duo-accent) 26%,var(--border-subtle)); background:color-mix(in srgb,var(--duo-accent) 8%,var(--surface-card)); overflow:hidden; }
+.duo-identity > .duo-cover { clip-path:inset(0 round 20px); }
+.duo-identity-people,.duo-identity-copy { position:relative; z-index:1; }
+.duo-identity-people { display:flex; align-items:center; margin-bottom:22px; }
+.duo-identity-people .user-avatar { border:2.5px solid var(--surface-card); border-radius:50%; width:46px; height:46px; }
+.duo-identity-people .user-avatar + .user-avatar { margin-left:-11px; }
+.duo-identity-people > span { margin-left:12px; font-size:.8125rem; font-weight:540; color:var(--text-secondary); }
+.duo-identity-kicker { display:inline-flex; align-items:center; gap:7px; color:var(--text-muted); font-size:.78rem; font-weight:560; letter-spacing:0; font-variant-numeric:tabular-nums; }
+.duo-identity h2 { font-family:var(--font-display); font-size:clamp(1.55rem,3vw,2.35rem); font-weight:720; line-height:1.1; letter-spacing:-.035em; overflow-wrap:anywhere; margin-top:8px; max-width:19ch; text-wrap:balance; }
+.duo-identity-card { padding:22px 24px; }
+.duo-identity-card h2 { font-size:1.45rem; }
+.duo-identity-card .duo-identity-people { margin-bottom:16px; }
+.duo-identity-preview { padding:18px 20px; }
+.duo-identity-preview h2 { font-size:1.4rem; }
 .duo-identity-preview .duo-identity-people { margin-bottom:14px; }
-@media(max-width:600px) { .duo-identity { padding:24px 20px; border-radius:20px; } .duo-identity-people > span { max-width:20ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }
+@media(max-width:600px) { .duo-identity { padding:20px 18px; border-radius:18px; } .duo-identity-people > span { max-width:20ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }

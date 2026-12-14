@@ -1,4 +1,4 @@
-import { invalidateResource } from '../lib/resourceCache';
+import { fetchResource, invalidateResource, peekResource, seedResource } from '../lib/resourceCache';
 import { RESOURCE_KEYS } from './bootstrapService';
 import { api } from '../lib/api';
 import { invalidateContractBounty } from './bountyService';
@@ -95,15 +95,39 @@ export const respondToContractMoment = async (friendshipId, momentId, value) => 
   }
 };
 
-export const getContractTimeline = (friendshipId, { before = null, focus = null } = {}) => {
+const timelineCacheKey = (friendshipId) => `timeline:${friendshipId}`;
+const storyCacheKey = (friendshipId) => `duo-story:${friendshipId}`;
+
+export const peekContractTimeline = (friendshipId) => (friendshipId ? peekResource(timelineCacheKey(friendshipId)) : null);
+export const seedContractTimeline = (friendshipId, data) => {
+  if (friendshipId && data) seedResource(timelineCacheKey(friendshipId), data);
+};
+export const prefetchContractTimeline = (friendshipId) => {
+  if (!friendshipId) return Promise.resolve(null);
+  return fetchResource(
+    timelineCacheKey(friendshipId),
+    () => api.get(`/friendships/${friendshipId}/timeline`),
+    { ttl: 15000 }
+  );
+};
+export const getContractTimeline = async (friendshipId, { before = null, focus = null } = {}) => {
   const query = new URLSearchParams();
   if (before) query.set('before', before);
   if (focus) query.set('focus', focus);
-  return api.get(`/friendships/${friendshipId}/timeline${query.size ? '?' + query : ''}`);
+  const data = await api.get(`/friendships/${friendshipId}/timeline${query.size ? '?' + query : ''}`);
+  if (!before && !focus && data) seedResource(timelineCacheKey(friendshipId), data);
+  return data;
 };
 export const sendContractMessage = async (friendshipId, payload) => {
   const result = await api.post(`/friendships/${friendshipId}/messages`, payload);
   invalidateContractBounty(friendshipId);
+  invalidateResource(timelineCacheKey(friendshipId));
+  return result;
+};
+export const deleteContractMessage = async (friendshipId, eventId) => {
+  const result = await api.delete(`/friendships/${friendshipId}/messages/${eventId}`);
+  invalidateResource(timelineCacheKey(friendshipId));
+  invalidateResource(storyCacheKey(friendshipId));
   return result;
 };
 
@@ -118,28 +142,37 @@ export const markContractTimelineRead = async (friendshipId, eventIds) => {
   window.dispatchEvent(new Event('hakoware-notifications-read'));
 };
 
-export const getDuoStory = (friendshipId) => api.get(`/friendships/${friendshipId}/story`);
+export const peekDuoStory = (friendshipId) => (friendshipId ? peekResource(storyCacheKey(friendshipId)) : null);
+export const getDuoStory = (friendshipId, { force = false } = {}) => fetchResource(
+  storyCacheKey(friendshipId),
+  () => api.get(`/friendships/${friendshipId}/story`),
+  { ttl: 20000, force }
+);
 
 export const saveDuoKeepsake = async (friendshipId, payload) => {
   const result = await api.post(`/friendships/${friendshipId}/keepsakes`, payload);
+  invalidateResource(storyCacheKey(friendshipId));
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };
 
 export const removeDuoKeepsake = async (friendshipId, keepsakeId) => {
   const result = await api.delete(`/friendships/${friendshipId}/keepsakes/${keepsakeId}`);
+  invalidateResource(storyCacheKey(friendshipId));
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };
 
 export const sealDuoCapsule = async (friendshipId, payload) => {
   const result = await api.post(`/friendships/${friendshipId}/capsules`, payload);
+  invalidateResource(storyCacheKey(friendshipId));
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };
 
 export const openDuoCapsule = async (friendshipId, capsuleId) => {
   const result = await api.post(`/friendships/${friendshipId}/capsules/${capsuleId}/open`, {});
+  invalidateResource(storyCacheKey(friendshipId));
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };
@@ -147,6 +180,8 @@ export const openDuoCapsule = async (friendshipId, capsuleId) => {
 export const sendCarePostcard = async (friendshipId, payload) => {
   const result = await api.post(`/friendships/${friendshipId}/postcards`, payload);
   invalidateContractBounty(friendshipId);
+  invalidateResource(timelineCacheKey(friendshipId));
+  invalidateResource(storyCacheKey(friendshipId));
   invalidateResource(RESOURCE_KEYS.bootstrap);
   return result;
 };

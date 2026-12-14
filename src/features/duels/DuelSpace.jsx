@@ -9,7 +9,7 @@ import { TableConnection } from './TableConnection';
 import { useTableConnection } from './useTableConnection';
 import { AuraMoment, RoundFinish, PlaySomeoneNew } from './RoundFinish';
 import { CardArtwork } from '../cards/CardArtwork';
-import { getDuel, getDuels, makeDuelMove, markDuelSeen } from '../../services/duelService';
+import { getDuel, getDuels, makeDuelMove, markDuelSeen, peekDuel, peekDuels } from '../../services/duelService';
 import { playGameSound } from '../../lib/gameSounds';
 import { duelResultCopy } from '../../lib/duelFeedback';
 import { PersonActions } from '../people/PersonActions';
@@ -48,7 +48,8 @@ export const DuelSpace = props => props.focusDuelId?.startsWith('table_') ? <Gro
 const FriendDuelSpace = ({ focusDuelId, onNavigate }) => {
   const { user, refreshUser } = useAuth(), userId = String(user.uid || user.id || user._id);
   const { t } = useLanguage();
-  const [data, setData] = useState(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
+  const initialDuelData = focusDuelId ? peekDuel(focusDuelId) : peekDuels();
+  const [data, setData] = useState(() => initialDuelData || null), [error, setError] = useState(''), [loading, setLoading] = useState(() => !initialDuelData);
   const [busy, setBusy] = useState(false), [selected, setSelected] = useState(null), [guess, setGuess] = useState(''), [target, setTarget] = useState('');
   const [synced, setSynced] = useState(false);
   const [banter, setBanter] = useState(null);
@@ -83,10 +84,11 @@ const FriendDuelSpace = ({ focusDuelId, onNavigate }) => {
   const connection = useTableConnection(() => load({ quiet: true }), focusDuelId ? `${userId}:${focusDuelId}` : null);
   const canAct = !busy && !connection.offline && synced;
   useEffect(() => {
+    const cached = focusDuelId ? peekDuel(focusDuelId) : peekDuels();
     alive.current = true; context.current = `${userId}:${focusDuelId || 'lobby'}`;
-    busyRef.current = false; setBusy(false); setSynced(false); setData(null); setSelected(null); setError(''); acknowledged.current = ''; soundView.current = null;
+    busyRef.current = false; setBusy(false); setSynced(Boolean(cached)); setData(cached || null); setLoading(!cached); setSelected(null); setError(''); acknowledged.current = ''; soundView.current = cached || null;
     root.current?.closest('.scroll-content')?.scrollTo({ top: 0, behavior: 'instant' });
-    void load();
+    void load({ quiet: Boolean(cached) });
     const visible = () => { if (document.visibilityState === 'visible' && !busyRef.current) void load({ quiet: true }); };
     const interval = setInterval(visible, focusDuelId ? 6000 : 30000);
     document.addEventListener('visibilitychange', visible); window.addEventListener('focus', visible);

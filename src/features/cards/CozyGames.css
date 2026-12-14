@@ -9,8 +9,8 @@
 .coaster-count-pill { padding:3px 9px; border-radius:999px; background:var(--surface-soft-strong); color:var(--text-secondary); font-size:.75rem; font-weight:660; font-variant-numeric:tabular-nums; white-space:nowrap; }
 
 .coaster-trio { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.coaster-tile { display:flex; flex-direction:column; align-items:center; gap:5px; padding:14px 8px; border-radius:16px; border:1px solid var(--border-active); background:var(--surface-1); box-shadow:0 3px 0 var(--control-lip); text-align:center; transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), box-shadow 120ms var(--ease-out); }
-.coaster-tile:active { transform:translateY(2px) scale(.97); box-shadow:none; }
+.coaster-tile { display:flex; flex-direction:column; align-items:center; gap:5px; padding:14px 8px; border-radius:16px; border:1px solid var(--border-subtle); background:var(--surface-1); text-align:center; transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out), background-color 140ms var(--ease-out); }
+.coaster-tile:active { transform:scale(.97); }
 .coaster-mark { width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:var(--accent-soft); color:var(--accent-text); }
 .coaster-tile strong { font-size:.75rem; font-weight:700; color:var(--text-primary); }
 .coaster-tile small { font-size:.6875rem; color:var(--text-muted); }
@@ -26,7 +26,7 @@
 .charm-card { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; border:1px solid var(--border-subtle); background:var(--surface-1); text-align:left; transition:border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .charm-card.is-locked { opacity:.52; }
 .charm-card.is-owned:active { transform:scale(.98); }
-.charm-card.is-equipped { border-color:var(--accent-text); background:var(--surface-card); box-shadow:0 2px 0 var(--control-lip); }
+.charm-card.is-equipped { border-color:var(--accent-text); background:var(--surface-card); box-shadow:var(--shadow-sm); }
 .charm-card-copy { min-width:0; flex:1; }
 .charm-card-copy strong { display:flex; align-items:center; gap:6px; font-size:.8125rem; font-weight:700; color:var(--text-primary); }
 .charm-active-tag { display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; background:var(--aura-green-glow); color:var(--aura-green); font-size:.6875rem; font-weight:700; }
@@ -65,7 +65,7 @@
 .tt-bar-right { display:inline-flex; align-items:center; gap:6px; flex:0 0 auto; }
 .tt-mode-switch { display:inline-flex; padding:2px; border-radius:8px; border:1px solid var(--border-subtle); background:var(--surface-1); }
 .tt-mode-switch > button { min-height:24px; padding:0 9px; border-radius:6px; font-size:.72rem; font-weight:620; color:var(--text-muted); transition:background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
-.tt-mode-switch > button[aria-pressed='true'] { background:var(--surface-card); color:var(--text-primary); box-shadow:0 1px 0 var(--control-lip); }
+.tt-mode-switch > button[aria-pressed='true'] { background:var(--surface-card); color:var(--text-primary); box-shadow:var(--shadow-sm); }
 .tt-bar-link { min-height:28px; padding:0 8px; display:inline-flex; align-items:center; gap:4px; border-radius:8px; font-size:.75rem; font-weight:600; color:var(--text-muted); }
 .tt-bar-close { width:28px; height:28px; display:grid; place-items:center; border-radius:8px; color:var(--text-muted); }
 
@@ -88,8 +88,8 @@
 .tt-chip.is-mine { background:var(--accent); }
 .tt-chip.is-partner { background:var(--aura-green); }
 .tt-hint { font-size:.75rem; color:var(--text-muted); line-height:1.45; }
-.tt-rematch { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 13px; border-radius:9px; background:var(--accent); color:var(--accent-ink); font-size:.78rem; font-weight:680; box-shadow:0 2px 0 var(--accent-lip); transition:transform var(--duration-micro) var(--ease-out); }
-.tt-rematch:active { transform:translateY(1px); box-shadow:none; }
+.tt-rematch { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 13px; border-radius:9px; background:var(--accent); color:var(--accent-ink); font-size:.78rem; font-weight:660; transition:background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.tt-rematch:active { transform:scale(.97); }
 
 /* Four in a Row: Matte Lacquer Tabletop Rack */
 .c4-unit { display:flex; flex-direction:column; gap:4px; width:264px; flex:0 0 auto; }
@@ -132,8 +132,8 @@
 .rps-sep { font-size:.6875rem; font-weight:620; color:var(--text-muted); letter-spacing:.04em; text-transform:uppercase; }
 
 .rps-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.rps-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:76px; padding:10px 8px; border-radius:11px; border:1px solid var(--border-active); background:var(--surface-1); color:var(--text-primary); box-shadow:0 2px 0 var(--control-lip); transition:transform var(--duration-micro) var(--ease-out), border-color 120ms var(--ease-out), background-color 120ms var(--ease-out), box-shadow 100ms var(--ease-out); }
-.rps-tile:active { transform:translateY(2px); box-shadow:none; }
+.rps-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:76px; padding:10px 8px; border-radius:11px; border:1px solid var(--border-subtle); background:var(--surface-1); color:var(--text-primary); transition:transform var(--duration-micro) var(--ease-out), border-color 120ms var(--ease-out), background-color 120ms var(--ease-out); }
+.rps-tile:active { transform:scale(.97); }
 .rps-tile span { font-size:.78rem; font-weight:640; }
 
 .rps-locked,.rps-done { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:10px; background:var(--surface-1); font-size:.8rem; color:var(--text-secondary); }
@@ -151,8 +151,8 @@
 
 .duel-banter-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid var(--border-subtle); }
 .duel-banter-chips { display:inline-flex; align-items:center; gap:6px; }
-.duel-banter-chips > button { width:38px; height:38px; display:grid; place-items:center; border-radius:12px; border:1px solid var(--border-subtle); background:var(--surface-1); font-size:1.1rem; box-shadow:0 2px 0 var(--control-lip); transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out); }
-.duel-banter-chips > button:active { transform:translateY(1px) scale(.94); box-shadow:none; }
+.duel-banter-chips > button { width:38px; height:38px; display:grid; place-items:center; border-radius:12px; border:1px solid var(--border-subtle); background:var(--surface-1); font-size:1.1rem; transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out); }
+.duel-banter-chips > button:active { transform:scale(.94); }
 .duel-banter-echo { font-size:.75rem; font-weight:640; color:var(--accent-text); }
 
 @media(hover:hover) and (pointer:fine) {

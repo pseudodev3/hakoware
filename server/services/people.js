@@ -9,6 +9,7 @@ const DuelRoom = require('../models/DuelRoom');
 const GroupTable = require('../models/GroupTable');
 const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quietIdentity');
 const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
+const { normalizeReactionEmoji, serializeReactions } = require('./duoRituals');
 const { sendPushToUser } = require('./webPush');
 const connRoomKey = (key) => `conn:${String(key || '')}`;
 const FIELDS = 'displayName username usernameNormalized avatar avatarFrame isTestAccount testOwnerId';
@@ -174,8 +175,9 @@ const mutate = async (userId, key, action, body) => {
     if (status !== 'CONNECTED' || blockedBy.length) fail(403, 'Chat opens after you both accept a connection.');
     let replyTo = null;
     if (replyToId) {
-      const target = await Message.findOne({ _id: replyToId, connectionId: key }).select('_id senderId text').lean();
+      const target = await Message.findOne({ _id: replyToId, connectionId: key }).select('_id senderId text deletedAt').lean();
       if (!target) fail(404, 'That message is no longer available to reply to.');
+      if (target.deletedAt) fail(409, 'That message was deleted.');
       replyTo = {
         id: id(target),
         senderId: String(target.senderId),
@@ -221,6 +223,22 @@ const mutate = async (userId, key, action, body) => {
       url: `/?view=contracts&section=connections&connection=${key}`,
       tag: `conn-${key}`
     });
+  } else if (action === 'REQUEST') {
+    const senderLabel = friendAlready ? actor.displayName : maskFor(actor).displayName;
+    void sendPushToUser(id(other), {
+      title: 'Stay in touch?',
+      body: `${senderLabel} wants to stay connected on Hakoware.`,
+      url: `/?view=contracts&section=connections&connection=${key}`,
+      tag: `conn-${key}`
+    });
+  } else if (action === 'ACCEPT') {
+    const maskLabel = maskFor(actor).displayName;
+    void sendPushToUser(id(other), {
+      title: 'You’re connected',
+      body: `${maskLabel} revealed themselves as ${actor.displayName}. You can talk now.`,
+      url: `/?view=contracts&section=connections&connection=${key}`,
+      tag: `conn-${key}`
+    });
   }
   return { success: true, connection: view(committed, other, userId, friendAlready) };
 };
@@ -245,22 +263,68 @@ const getChat = async (userId, key, before) => {
   await visibleRelation(userId, key);
   return {
     connection: view(connection, other, userId, true),
-    messages: messages.slice(0, 30).reverse().map(value => ({
-      id: id(value),
-      sequence: value.sequence,
-      fromMe: value.senderId === userId,
-      text: value.text,
-      replyTo: value.replyTo?.id ? {
-        id: String(value.replyTo.id),
-        fromMe: value.replyTo.senderId === userId,
-        actorName: value.replyTo.senderId === userId ? 'You' : (other.displayName || 'Connected'),
-        text: String(value.replyTo.text || '')
-      } : null,
-      createdAt: value.createdAt
-    })),
+    messages: messages.slice(0, 30).reverse().map(value => {
+      const deleted = Boolean(value.deletedAt);
+      return {
+        id: id(value),
+        sequence: value.sequence,
+        fromMe: value.senderId === userId,
+        deleted,
+        text: deleted ? '' : value.text,
+        reactions: deleted ? [] : serializeReactions(value.reactions, userId),
+        replyTo: !deleted && value.replyTo?.id ? {
+          id: String(value.replyTo.id),
+          fromMe: value.replyTo.senderId === userId,
+          actorName: value.replyTo.senderId === userId ? 'You' : (other.displayName || 'Connected'),
+          text: String(value.replyTo.text || '')
+        } : null,
+        createdAt: value.createdAt
+      };
+    }),
     next: messages.length > 30 ? messages[29].sequence : null,
     presence: getRoomPresence(connRoomKey(key), id(other))
   };
+};
+const reactToChatMessage = async (userId, key, messageId, body = {}) => {
+  if (!mongoose.isValidObjectId(messageId)) fail(400, 'Choose a valid message to react to.');
+  const emoji = normalizeReactionEmoji(body.emoji);
+  if (!emoji) fail(400, 'Choose a single emoji reaction.');
+  const { connection } = await visibleRelation(userId, key);
+  if (connection.status !== 'CONNECTED') fail(403, 'Chat opens after you both accept a connection.');
+  await flush(connection);
+  const message = await Message.findOne({ _id: messageId, connectionId: key }).select('_id deletedAt reactions').lean();
+  if (!message) fail(404, 'Message not found in this conversation.');
+  if (message.deletedAt) fail(409, 'This message was deleted.');
+  const viewerKey = id(userId);
+  const current = message.reactions?.[viewerKey] || null;
+  const fieldPath = `reactions.${viewerKey}`;
+  if (current === emoji) {
+    await Message.updateOne({ _id: message._id }, { $unset: { [fieldPath]: '' } });
+  } else {
+    await Message.updateOne({ _id: message._id }, { $set: { [fieldPath]: emoji } });
+  }
+  const updated = await Message.findById(message._id).select('reactions').lean();
+  return { success: true, messageId: id(message._id), reactions: serializeReactions(updated?.reactions, userId) };
+};
+const deleteChatMessage = async (userId, key, messageId) => {
+  if (!mongoose.isValidObjectId(messageId)) fail(400, 'Choose a valid message to delete.');
+  const { connection } = await visibleRelation(userId, key);
+  if (connection.status !== 'CONNECTED') fail(403, 'Chat opens after you both accept a connection.');
+  await flush(connection);
+  const message = await Message.findOne({ _id: messageId, connectionId: key }).select('_id senderId deletedAt').lean();
+  if (!message) fail(404, 'Message not found in this conversation.');
+  if (String(message.senderId) !== String(userId)) fail(403, 'You can only delete your own messages.');
+  if (!message.deletedAt) {
+    await Message.updateOne(
+      { _id: message._id },
+      { $set: { deletedAt: new Date(), text: '', reactions: {} }, $unset: { replyTo: '' } }
+    );
+    await Message.updateMany(
+      { connectionId: key, 'replyTo.id': id(message._id) },
+      { $set: { 'replyTo.text': 'Message deleted' } }
+    ).catch(() => {});
+  }
+  return { success: true, messageId: id(message._id), deleted: true };
 };
 const updateChatPresence = async (userId, key, body = {}) => {
   const { connection, other } = await visibleRelation(userId, key);
@@ -316,4 +380,4 @@ const listBlocked = async userId => {
     return view(value, other || { displayName: 'Unavailable account' }, userId, other ? known.has(id(other)) : true);
   }) };
 };
-module.exports = { ensure, getPerson, getConnection, getTablePeer, prepareDuel, listConnections, listBlocked, mutate, requestConnection, requestByConnection, requestTablePeer, getChat, updateChatPresence, seen, blockPerson, blockTablePeer, reportPerson, reportByConnection, reportTablePeer, visibleRelation, blocked, pairId, publicPerson, sameScope };
+module.exports = { ensure, getPerson, getConnection, getTablePeer, prepareDuel, listConnections, listBlocked, mutate, requestConnection, requestByConnection, requestTablePeer, getChat, reactToChatMessage, deleteChatMessage, updateChatPresence, seen, blockPerson, blockTablePeer, reportPerson, reportByConnection, reportTablePeer, visibleRelation, blocked, pairId, publicPerson, sameScope };

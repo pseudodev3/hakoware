@@ -185,7 +185,7 @@ const FriendshipSchema = new mongoose.Schema({
   grudge: { type: GrudgeSchema, default: () => ({}) },
   claimState: { type: ClaimStateSchema, default: () => ({}) },
   flareReceipts: { type: [new mongoose.Schema({ eventId: mongoose.Schema.Types.ObjectId, senderId: mongoose.Schema.Types.ObjectId, targetId: mongoose.Schema.Types.ObjectId, createdAt: Date, done: { type: Boolean, default: false } }, { _id: false })], default: [], select: false },
-  identity: { type: new mongoose.Schema({ name: { type: String, default: '', maxlength: 64 }, palette: { type: String, enum: ['citron', 'clay', 'iris', 'sky', 'rose', 'sand'], default: 'citron' }, cover: { type: String, enum: ['orbits', 'waves', 'rays'], default: 'orbits' } }, { _id: false }), default: () => ({}) },
+  identity: { type: new mongoose.Schema({ name: { type: String, default: '', maxlength: 64 }, palette: { type: String, enum: ['citron', 'clay', 'iris', 'sky', 'rose', 'sand', 'matcha', 'cobalt'], default: 'citron' }, cover: { type: String, enum: ['monolith', 'arch', 'stripe', 'checker', 'terrazzo', 'linen', 'orbits', 'waves', 'rays'], default: 'monolith' } }, { _id: false }), default: () => ({}) },
   keepsakes: { type: [KeepsakeSchema], default: [] },
   capsules: { type: [CapsuleSchema], default: [] },
   moods: { type: MoodsSchema, default: () => ({}) },

@@ -6,6 +6,7 @@ const { sendRouteError } = require('../services/httpError');
 const {
   getVapidConfig,
   removeSubscription,
+  rotateSubscription,
   saveSubscription,
   sendTestPush
 } = require('../services/webPush');
@@ -44,6 +45,22 @@ router.post('/unsubscribe', auth, subLimiter, async (req, res) => {
     return res.json(await removeSubscription(req.user.id, req.body?.endpoint));
   } catch (error) {
     return sendRouteError(res, error, 'Could not disable push notifications');
+  }
+});
+
+const rotateLimiter = createRateLimiter({
+  name: 'push-rotate',
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => req.ip,
+  message: 'Too many push refresh attempts. Try again shortly.'
+});
+
+router.post('/rotate', rotateLimiter, async (req, res) => {
+  try {
+    return res.json(await rotateSubscription(req.body));
+  } catch (error) {
+    return sendRouteError(res, error, 'Could not refresh push subscription');
   }
 });
 
