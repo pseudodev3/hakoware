@@ -83,7 +83,8 @@ const UserSchema = new mongoose.Schema({
     intent: { type: String, enum: ['games', 'conversation', 'accountability'], default: 'games' }
   },
   resetPasswordToken: { type: String, select: false },
-  resetPasswordExpire: { type: Date, select: false }
+  resetPasswordExpire: { type: Date, select: false },
+  inviteToken: { type: String, select: false, unique: true, sparse: true, default: undefined }
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', UserSchema);

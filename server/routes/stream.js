@@ -12,13 +12,20 @@ const ticketLimiter = createRateLimiter({
   message: 'Too many live connection attempts. Please wait a moment.'
 });
 
+const streamConnectLimiter = createRateLimiter({
+  name: 'stream-connect',
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many live stream requests. Please wait a moment.'
+});
+
 router.post('/ticket', auth, ticketLimiter, (req, res) => {
   const issued = issueStreamTicket(req.user.id);
   if (!issued) return res.status(401).json({ msg: 'Unauthorized' });
   return res.json(issued);
 });
 
-router.get('/', (req, res) => {
+router.get('/', streamConnectLimiter, (req, res) => {
   const userId = consumeStreamTicket(req.query?.ticket);
   if (!userId) return res.status(401).json({ msg: 'Invalid or expired stream ticket' });
   return attachClient(userId, req, res);

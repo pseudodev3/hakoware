@@ -14,6 +14,12 @@
   flex-direction: column;
   gap: 4px;
 }
+.table-invite-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 .table-invite-kicker {
   display: inline-flex;
   align-items: center;
@@ -21,6 +27,29 @@
   font-size: .78rem;
   font-weight: 660;
   color: var(--accent-text);
+}
+.table-invite-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: .75rem;
+  font-weight: 560;
+  border-radius: 6px;
+  transition: color 140ms var(--ease-out);
+}
+.table-invite-reset:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.table-invite-reset svg.is-spinning {
+  animation: table-invite-spin .85s linear infinite;
+}
+@keyframes table-invite-spin {
+  to { transform: rotate(360deg); }
 }
 .table-invite-head p {
   font-size: .8125rem;
@@ -76,8 +105,13 @@
   font-weight: 620;
   transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
-.table-invite-action:active {
+.table-invite-action:active:not(:disabled) {
   transform: scale(.96);
+}
+.table-invite-url:disabled,
+.table-invite-action:disabled {
+  opacity: .58;
+  cursor: default;
 }
 .table-invite-action.is-primary {
   border-color: transparent;
@@ -117,13 +151,16 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .table-invite-url:hover {
+  .table-invite-reset:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
+  .table-invite-url:hover:not(:disabled) {
     border-color: var(--accent-text);
   }
-  .table-invite-action:not(.is-primary):hover {
+  .table-invite-action:not(.is-primary):hover:not(:disabled) {
     border-color: var(--accent-text);
   }
-  .table-invite-action.is-primary:hover {
+  .table-invite-action.is-primary:hover:not(:disabled) {
     background: var(--accent-hover);
   }
 }

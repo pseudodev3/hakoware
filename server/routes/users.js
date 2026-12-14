@@ -3,11 +3,15 @@ const router = express.Router();
 const multer = require('multer');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { randomUUID } = require('crypto');
+const { randomBytes, randomUUID } = require('crypto');
 const { Readable } = require('stream');
 const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
+const ContractReaction = require('../models/ContractReaction');
+const ContractMoment = require('../models/ContractMoment');
+const AfterHoursPresence = require('../models/AfterHoursPresence');
+const OpenTableQueue = require('../models/OpenTableQueue');
 const Notification = require('../models/Notification');
 const PendingInvite = require('../models/PendingInvite');
 const AuraTransaction = require('../models/AuraTransaction');
@@ -22,6 +26,10 @@ const { currentUserView } = require('../services/clientViews');
 const { deleteObject, getObject, putObject } = require('../services/bucketStorage');
 const { IMAGE_TYPES, matchesImageSignature, normalizeMime } = require('../services/imageValidation');
 const { normalizeUsername } = require('../services/username');
+const { closeUserStreams } = require('../services/realtimeHub');
+
+const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{16,40}$/;
+const generateInviteToken = () => randomBytes(16).toString('base64url');
 
 const signToken = (user) => jwt.sign({ user: { id: user.id, v: Number(user.authVersion) || 0 } }, process.env.JWT_SECRET, { expiresIn: '7d' });
 const passwordError = (value) => {
@@ -34,6 +42,13 @@ const invitePreviewLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 60,
   message: 'Too many invite lookups. Try again shortly.'
+});
+const inviteLinkReadLimiter = createRateLimiter({
+  name: 'invite-link-read',
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  message: 'Too many invite link requests. Try again shortly.'
 });
 const profileEditLimiter = createRateLimiter({
   name: 'profile-edit',
@@ -193,17 +208,50 @@ router.patch('/preferences', auth, async (req, res) => {
   }
 });
 
-router.get('/invite-preview/:username', invitePreviewLimiter, async (req, res) => {
+router.get('/invite-link', auth, inviteLinkReadLimiter, async (req, res) => {
   try {
-    const usernameNormalized = normalizeUsername(req.params.username);
-    if (!usernameNormalized) return res.status(404).json({ msg: 'Invite link not found' });
-    const inviter = await User.findOne({ usernameNormalized, isTestAccount: { $ne: true } })
-      .select('displayName username avatar')
+    let user = await User.findById(req.user.id).select('+inviteToken');
+    if (!user) return res.status(404).json({ msg: 'User not found' });
+    if (!user.inviteToken) {
+      const generated = generateInviteToken();
+      const updated = await User.findOneAndUpdate(
+        { _id: req.user.id, $or: [{ inviteToken: { $exists: false } }, { inviteToken: null }, { inviteToken: '' }] },
+        { $set: { inviteToken: generated } },
+        { new: true }
+      ).select('+inviteToken');
+      user = updated || await User.findById(req.user.id).select('+inviteToken');
+    }
+    if (!user?.inviteToken) return res.status(500).json({ msg: 'Could not load your invite link' });
+    return res.json({ token: user.inviteToken });
+  } catch (err) {
+    console.error('Invite link fetch failed:', err.message);
+    return res.status(500).json({ msg: 'Could not load your invite link' });
+  }
+});
+
+router.post('/invite-link/rotate', auth, profileEditLimiter, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('+inviteToken');
+    if (!user) return res.status(404).json({ msg: 'User not found' });
+    user.inviteToken = generateInviteToken();
+    await user.save();
+    return res.json({ token: user.inviteToken });
+  } catch (err) {
+    console.error('Invite link rotation failed:', err.message);
+    return res.status(500).json({ msg: 'Could not reset your invite link' });
+  }
+});
+
+router.get('/invite-preview/:token', invitePreviewLimiter, async (req, res) => {
+  try {
+    const token = String(req.params.token || '').trim();
+    if (!INVITE_TOKEN_RE.test(token)) return res.status(404).json({ msg: 'Invite link not found' });
+    const inviter = await User.findOne({ inviteToken: token, isTestAccount: { $ne: true } })
+      .select('displayName avatar')
       .lean();
     if (!inviter) return res.status(404).json({ msg: 'Invite link not found' });
     return res.json({
       displayName: inviter.displayName,
-      username: inviter.username,
       avatar: inviter.avatar || null
     });
   } catch (err) {
@@ -217,8 +265,8 @@ router.patch('/me', auth, profileEditLimiter, async (req, res) => {
     const rawName = typeof req.body?.displayName === 'string'
       ? req.body.displayName.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim()
       : '';
-    if (!rawName || rawName.length < 1 || rawName.length > 32) {
-      return res.status(400).json({ msg: 'Display name must be between 1 and 32 characters' });
+    if (!rawName || rawName.length < 2 || rawName.length > 32) {
+      return res.status(400).json({ msg: 'Display name must be between 2 and 32 characters' });
     }
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ msg: 'User not found' });
@@ -258,6 +306,7 @@ router.post('/change-password', auth, passwordChangeLimiter, async (req, res) =>
     user.password = await bcrypt.hash(newPassword, 10);
     user.authVersion = (Number(user.authVersion) || 0) + 1;
     await user.save();
+    closeUserStreams(user._id);
 
     return res.json({ success: true, token: signToken(user) });
   } catch (err) {
@@ -279,12 +328,31 @@ const handleDeleteAccount = async (req, res) => {
 
     const uid = user._id;
     const uidStr = String(uid);
-    const [friendships, images, voices] = await Promise.all([
+    const [friendships, connections] = await Promise.all([
       Friendship.find({ $or: [{ user1: uid }, { user2: uid }] }).select('_id').lean(),
-      ChatImage.find({ senderId: uid }).select('storageKey').lean(),
-      VoiceNote.find({ $or: [{ senderId: uid }, { recipientId: uid }] }).select('storageKey').lean()
+      SocialConnection.find({ participants: uidStr }).select('_id').lean()
     ]);
     const friendshipIds = friendships.map((f) => f._id);
+    const connIds = connections.map((c) => c._id);
+
+    const imageQuery = {
+      $or: [
+        { senderId: uid },
+        ...(friendshipIds.length ? [{ friendshipId: { $in: friendshipIds } }] : []),
+        ...(connIds.length ? [{ connectionId: { $in: connIds } }] : [])
+      ]
+    };
+    const voiceQuery = {
+      $or: [
+        { senderId: uid },
+        { recipientId: uid },
+        ...(friendshipIds.length ? [{ friendshipId: { $in: friendshipIds } }] : [])
+      ]
+    };
+    const [images, voices] = await Promise.all([
+      ChatImage.find(imageQuery).select('storageKey').lean(),
+      VoiceNote.find(voiceQuery).select('storageKey').lean()
+    ]);
 
     const keysToDelete = [
       user.avatarStorageKey,
@@ -293,17 +361,25 @@ const handleDeleteAccount = async (req, res) => {
     ].filter(Boolean);
     await Promise.allSettled(keysToDelete.map((key) => deleteObject(key)));
 
-    const connections = await SocialConnection.find({ participants: uidStr }).select('_id').lean();
-    const connIds = connections.map((c) => c._id);
+    closeUserStreams(uid);
 
     await Promise.all([
       friendshipIds.length ? ContractEvent.deleteMany({ friendshipId: { $in: friendshipIds } }) : Promise.resolve(),
+      friendshipIds.length ? ContractReaction.deleteMany({ friendshipId: { $in: friendshipIds } }) : Promise.resolve(),
+      friendshipIds.length ? ContractMoment.deleteMany({ friendshipId: { $in: friendshipIds } }) : Promise.resolve(),
       Friendship.deleteMany({ $or: [{ user1: uid }, { user2: uid }] }),
       Notification.deleteMany({ $or: [{ toUserId: uid }, { fromUserId: uid }] }),
-      PendingInvite.deleteMany({ inviterId: uid }),
+      PendingInvite.deleteMany({
+        $or: [
+          { inviterId: uid },
+          ...(user.email ? [{ recipientEmail: String(user.email).toLowerCase() }] : [])
+        ]
+      }),
+      AfterHoursPresence.deleteMany({ userId: uid }).catch(() => {}),
+      OpenTableQueue.updateMany({}, { $pull: { seats: { $or: [{ userId: uidStr }, { users: uidStr }] } } }).catch(() => {}),
       AuraTransaction.deleteMany({ userId: uid }),
-      ChatImage.deleteMany({ senderId: uid }),
-      VoiceNote.deleteMany({ $or: [{ senderId: uid }, { recipientId: uid }] }),
+      ChatImage.deleteMany(imageQuery),
+      VoiceNote.deleteMany(voiceQuery),
       connIds.length ? SocialMessage.deleteMany({ connectionId: { $in: connIds } }) : Promise.resolve(),
       SocialConnection.deleteMany({ participants: uidStr }),
       user.deleteOne()

@@ -13,6 +13,7 @@ const { sendResetPasswordEmail, sendWelcomeEmail } = require('../services/emailS
 const { initializeContractGame, recordEvent } = require('../services/contractGame');
 const { normalizeUsername, validateUsername } = require('../services/username');
 const { currentUserView } = require('../services/clientViews');
+const { closeUserStreams } = require('../services/realtimeHub');
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 const passwordError = value => {
@@ -252,12 +253,13 @@ const resetPasswordHandler = async (req, res) => {
     if (!await User.exists(query)) return res.status(400).json({ msg: 'Reset link is invalid or expired' });
     const hashedPassword = await bcrypt.hash(password, 10);
     // Consume the token and revoke prior sessions in the same account update.
-    const updated = await User.updateOne({ ...query, resetPasswordExpire: { $gt: Date.now() } }, {
+    const updatedUser = await User.findOneAndUpdate({ ...query, resetPasswordExpire: { $gt: Date.now() } }, {
       $set: { password: hashedPassword },
       $inc: { authVersion: 1 },
       $unset: { resetPasswordToken: '', resetPasswordExpire: '' }
-    });
-    if (!updated.modifiedCount) return res.status(400).json({ msg: 'Reset link is invalid or expired' });
+    }, { new: false }).select('_id');
+    if (!updatedUser) return res.status(400).json({ msg: 'Reset link is invalid or expired' });
+    closeUserStreams(updatedUser._id);
     return res.json({ msg: 'Password updated' });
   } catch (err) {
     console.error('Reset password failed:', err.message);

@@ -547,14 +547,16 @@ const claimInviteLimiter = createRateLimiter({
   message: 'Too many table invite joins. Try again shortly.'
 });
 
+const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{16,40}$/;
+
 router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
   try {
-    const usernameNormalized = normalizeUsername(req.body?.username);
-    if (!usernameNormalized) return res.status(400).json({ msg: 'Invalid invite link.' });
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (!INVITE_TOKEN_RE.test(token)) return res.status(400).json({ msg: 'Invalid or expired invite link.' });
 
     const [me, inviter] = await Promise.all([
       User.findById(req.user.id).select('displayName username isTestAccount testOwnerId'),
-      User.findOne({ usernameNormalized }).select('displayName username isTestAccount testOwnerId')
+      User.findOne({ inviteToken: token }).select('displayName username isTestAccount testOwnerId')
     ]);
     if (!me) return res.status(404).json({ msg: 'Account not found.' });
     if (!inviter) return res.status(404).json({ msg: 'That invite link is no longer active.' });
