@@ -1,18 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, Check, ShieldAlert } from 'lucide-react';
+import { Ban, Check } from 'lucide-react';
 import { api } from '../../lib/api';
 import { setFounderUserSuspension } from '../../services/founderAdminService';
 
-export const CommunityReports = ({ refreshKey = 0, showToast, onModerationChanged }) => {
+export const CommunityReports = ({ refreshKey = 0, showToast, onModerationChanged, onCountChange }) => {
   const [reports, setReports] = useState(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
   const [suspendReportId, setSuspendReportId] = useState('');
   const [suspendReason, setSuspendReason] = useState('');
 
+  const syncReports = (list) => {
+    setReports(list);
+    onCountChange?.(Array.isArray(list) ? list.length : 0);
+  };
+
   const reload = async () => {
     const value = await api.get('/people/reports');
-    setReports(value);
+    syncReports(value);
   };
 
   useEffect(() => {
@@ -20,7 +25,7 @@ export const CommunityReports = ({ refreshKey = 0, showToast, onModerationChange
     api.get('/people/reports')
       .then((value) => {
         if (active) {
-          setReports(value);
+          syncReports(value);
           setError('');
         }
       })
@@ -65,49 +70,39 @@ export const CommunityReports = ({ refreshKey = 0, showToast, onModerationChange
     }
   };
 
-  const pendingCount = Array.isArray(reports) ? reports.length : 0;
-
   return (
-    <section className="founder-section" aria-label="Community reports">
-      <div className="founder-section-head">
-        <div className="founder-section-title">
-          <h2>Community reports</h2>
-          {pendingCount > 0 && (
-            <span className="founder-alert-count">
-              <ShieldAlert size={13} aria-hidden="true" />
-              {pendingCount} waiting
-            </span>
-          )}
+    <section className="fc-block" aria-label="Community reports">
+      <div className="fc-block-head">
+        <div>
+          <h2>Reports</h2>
+          <p>Suspensions are available only when an open report exists.</p>
         </div>
-        <p className="founder-section-note">
-          Review reports here. Accounts can only be suspended when an open report exists; marking reviewed closes a report without affecting either account.
-        </p>
       </div>
 
-      {!reports && !error && <p className="founder-muted" role="status">Loading reports…</p>}
-      {error && <p className="founder-error" role="alert">{error}</p>}
+      {!reports && !error && <p className="fc-empty" role="status">Loading reports…</p>}
+      {error && <p className="fc-error" role="alert">{error}</p>}
       {reports && reports.length === 0 && (
-        <p className="founder-quiet-empty">No open reports waiting.</p>
+        <p className="fc-empty">All clear. No open reports right now.</p>
       )}
       {reports && reports.length > 0 && (
-        <div className="founder-report-list">
+        <div className="fc-list">
           {reports.map((report) => {
             const targetHandle = report.targetId?.username ? `@${report.targetId.username}` : 'this account';
             const expanding = suspendReportId === report._id;
             return (
-              <article className="founder-report-item" key={report._id}>
-                <div className="founder-report-row">
-                  <div className="founder-report-copy">
-                    <div className="founder-report-meta">
+              <article className="fc-list-item" key={report._id}>
+                <div className="fc-row">
+                  <div className="fc-row-copy">
+                    <div className="fc-row-title">
                       <strong>@{report.reporterId?.username || 'unknown'} reported {targetHandle}</strong>
-                      <span>{report.reason} · {new Date(report.createdAt).toLocaleString()}</span>
+                      <span>{report.reason} · {new Date(report.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
                     </div>
-                    {report.note && <p>{report.note}</p>}
+                    {report.note && <p className="fc-report-note">{report.note}</p>}
                   </div>
-                  <div className="founder-user-actions">
+                  <div className="fc-row-actions">
                     <button
                       type="button"
-                      className="founder-action-btn"
+                      className="fc-btn"
                       disabled={Boolean(busyId)}
                       onClick={() => void review(report._id)}
                     >
@@ -117,7 +112,7 @@ export const CommunityReports = ({ refreshKey = 0, showToast, onModerationChange
                     {report.targetId?._id && (
                       <button
                         type="button"
-                        className="founder-action-btn is-danger"
+                        className="fc-btn is-danger"
                         disabled={Boolean(busyId)}
                         onClick={() => {
                           setSuspendReportId(expanding ? '' : report._id);
@@ -132,19 +127,20 @@ export const CommunityReports = ({ refreshKey = 0, showToast, onModerationChange
                 </div>
 
                 {expanding && (
-                  <form className="founder-inline-drawer" onSubmit={(event) => void suspendReportedUser(event, report)}>
+                  <form className="fc-drawer" onSubmit={(event) => void suspendReportedUser(event, report)}>
+                    <label className="fc-sr-only" htmlFor={`reason-${report._id}`}>Suspension reason</label>
                     <input
+                      id={`reason-${report._id}`}
                       type="text"
                       maxLength={200}
                       value={suspendReason}
                       onChange={(event) => setSuspendReason(event.target.value)}
                       placeholder={`Optional reason shown to ${targetHandle} on login (defaults to ${report.reason})`}
-                      aria-label="Suspension reason"
                     />
-                    <div className="founder-drawer-actions">
-                      <button type="button" className="founder-chip-btn" onClick={() => setSuspendReportId('')}>Cancel</button>
-                      <button type="submit" className="founder-action-btn is-danger" disabled={Boolean(busyId)}>
-                        <Ban size={14} aria-hidden="true" /> Confirm suspend {targetHandle}
+                    <div className="fc-drawer-foot">
+                      <button type="button" className="fc-btn is-ghost" onClick={() => setSuspendReportId('')}>Cancel</button>
+                      <button type="submit" className="fc-btn is-danger" disabled={Boolean(busyId)}>
+                        Confirm suspend {targetHandle}
                       </button>
                     </div>
                   </form>

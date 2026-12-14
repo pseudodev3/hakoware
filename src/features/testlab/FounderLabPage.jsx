@@ -1,29 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Activity,
   ArrowLeft,
-  Bell,
   Check,
-  Gamepad2,
   Megaphone,
-  MessageSquare,
   Moon,
   Palette,
-  Radio,
   RefreshCw,
   Search,
   Send,
-  ShieldCheck,
   Sun,
-  Target,
   Trash2,
-  UsersRound,
+  X,
   Zap
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../shared/components/Button';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
+import { COSMETIC_PACKS } from '../../lib/cosmetics';
 import { getGrowthMetrics } from '../../services/growthService';
 import {
   cleanupFounderTestAccounts,
@@ -35,10 +29,12 @@ import {
   setFounderUserSuspension,
   unlockAllFounderStyles
 } from '../../services/founderAdminService';
+import { api } from '../../lib/api';
 import { CommunityReports } from './CommunityReports';
 import './FounderLabPage.css';
 
 const QUICK_REFILLS = [500, 2500, 10000];
+const EDITION_ACCENTS = Object.fromEntries(COSMETIC_PACKS.map((p) => [p.id, p.accent]));
 
 const formatShortDate = (value) => {
   if (!value) return '';
@@ -51,12 +47,14 @@ export const FounderLabPage = ({ showToast }) => {
   const navigate = useNavigate();
   const { refreshUser, refreshBootstrap } = useAuth();
   const [theme, setTheme] = useState(getInitialTheme);
+  const [tab, setTab] = useState('overview');
   const [status, setStatus] = useState('loading');
   const [errorDetail, setErrorDetail] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [me, setMe] = useState(null);
   const [growth, setGrowth] = useState(null);
+  const [openReportsCount, setOpenReportsCount] = useState(0);
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [query, setQuery] = useState('');
@@ -66,12 +64,11 @@ export const FounderLabPage = ({ showToast }) => {
   const [auraMode, setAuraMode] = useState('add');
   const [auraAmount, setAuraAmount] = useState('1000');
 
-  // Direct official notice drawer
+  // Direct official notice & broadcast drawers
   const [noticeTarget, setNoticeTarget] = useState(null);
   const [noticeTitle, setNoticeTitle] = useState('Message from @hakoware');
   const [noticeBody, setNoticeBody] = useState('');
-
-  // Broadcast state
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [broadcastTitle, setBroadcastTitle] = useState('Update from @hakoware');
   const [broadcastBody, setBroadcastBody] = useState('');
 
@@ -91,12 +88,14 @@ export const FounderLabPage = ({ showToast }) => {
 
   const loadCore = async ({ quiet = false } = {}) => {
     try {
-      const [meData, growthData] = await Promise.all([
+      const [meData, growthData, reportsData] = await Promise.all([
         getFounderMe(),
-        getGrowthMetrics().catch(() => null)
+        getGrowthMetrics().catch(() => null),
+        api.get('/people/reports').catch(() => null)
       ]);
       setMe(meData);
       if (growthData) setGrowth(growthData);
+      if (Array.isArray(reportsData)) setOpenReportsCount(reportsData.length);
       setErrorDetail('');
       setStatus('ready');
       return meData;
@@ -106,7 +105,7 @@ export const FounderLabPage = ({ showToast }) => {
         return null;
       }
       const detail = error.status === 404
-        ? 'The Founder Admin backend route is not deployed yet. Deploy the latest server build on the VPS.'
+        ? 'The Founder backend route is not deployed yet.'
         : error.message || 'Could not reach the Hakoware API.';
       setErrorDetail(detail);
       setStatus('error');
@@ -150,8 +149,8 @@ export const FounderLabPage = ({ showToast }) => {
       await syncAccount();
       showToast?.(
         mode === 'set'
-          ? `Aura balance set to ${res.auraBalance.toLocaleString()}.`
-          : `+${parsed.toLocaleString()} Aura added (${res.auraBalance.toLocaleString()} total).`,
+          ? `Aura set to ${res.auraBalance.toLocaleString()}.`
+          : `+${parsed.toLocaleString()} Aura added.`,
         'SUCCESS'
       );
     } catch (error) {
@@ -167,7 +166,7 @@ export const FounderLabPage = ({ showToast }) => {
       const res = await unlockAllFounderStyles();
       if (res?.me) setMe(res.me);
       await syncAccount();
-      showToast?.('All card styles, frames, and backdrops unlocked for @hakoware.', 'SUCCESS');
+      showToast?.('All card styles unlocked for @hakoware.', 'SUCCESS');
     } catch (error) {
       showToast?.(error.message || 'Could not unlock all styles.', 'ERROR');
     } finally {
@@ -213,7 +212,7 @@ export const FounderLabPage = ({ showToast }) => {
     setBusy(`notice-${noticeTarget._id}`);
     try {
       await sendFounderUserNotice(noticeTarget._id, noticeTitle, noticeBody);
-      showToast?.(`Official notice sent to @${noticeTarget.username || noticeTarget.displayName}.`, 'SUCCESS');
+      showToast?.(`Notice sent to @${noticeTarget.username || noticeTarget.displayName}.`, 'SUCCESS');
       setNoticeTarget(null);
       setNoticeBody('');
     } catch (error) {
@@ -232,6 +231,7 @@ export const FounderLabPage = ({ showToast }) => {
       const res = await sendFounderBroadcast(broadcastTitle, broadcastBody);
       showToast?.(`Announcement sent to ${res.recipients} active account(s).`, 'SUCCESS');
       setBroadcastBody('');
+      setBroadcastOpen(false);
     } catch (error) {
       showToast?.(error.message || 'Could not send announcement.', 'ERROR');
     } finally {
@@ -243,16 +243,16 @@ export const FounderLabPage = ({ showToast }) => {
 
   if (status === 'loading') {
     return (
-      <div className="founder-route founder-route-centered">
-        <div className="founder-route-loader">Opening Founder console…</div>
+      <div className="fc-shell fc-centered">
+        <div className="fc-loader" role="status">Loading console…</div>
       </div>
     );
   }
 
   if (status === 'denied') {
     return (
-      <div className="founder-route founder-route-centered">
-        <div className="founder-denied">
+      <div className="fc-shell fc-centered">
+        <div className="fc-state-card">
           <img src="/hakoware-mark-v2.png" alt="" />
           <span>404</span>
           <h1>Nothing here.</h1>
@@ -265,11 +265,11 @@ export const FounderLabPage = ({ showToast }) => {
 
   if (status === 'error' || !me) {
     return (
-      <div className="founder-route founder-route-centered">
-        <div className="founder-denied">
+      <div className="fc-shell fc-centered">
+        <div className="fc-state-card">
           <img src="/hakoware-mark-v2.png" alt="" />
           <span>FOUNDER</span>
-          <h1>Founder console unavailable.</h1>
+          <h1>Console unavailable.</h1>
           <p>{errorDetail}</p>
           <Button variant="secondary" onClick={() => void loadCore()}>Retry</Button>
         </div>
@@ -278,433 +278,482 @@ export const FounderLabPage = ({ showToast }) => {
   }
 
   const pulse = growth?.pulse || null;
-  const editions = pulse?.editions || [];
+  const editions = [...(pulse?.editions || [])].sort((a, b) => (b.unlocked - a.unlocked) || (b.saved - a.saved));
+  const maxEditionCount = Math.max(1, ...editions.map((e) => Math.max(e.unlocked, e.saved)));
   const allStylesOwned = me.ownedEditionCount >= me.totalEditionCount && me.totalEditionCount > 0;
+  const onlineNow = pulse?.live?.activeUsers ?? 0;
 
   return (
-    <div className="founder-route">
-      <header className="founder-route-header">
-        <button type="button" className="founder-nav-btn" onClick={() => navigate('/')}>
-          <ArrowLeft size={16} aria-hidden="true" />
-          <span>Hakoware</span>
-        </button>
-        <div className="founder-route-brand">
-          <img src="/hakoware-mark-v2.png" alt="" />
-          <div>
-            <strong>Founder</strong>
-            <span>@{me.username || 'hakoware'} admin</span>
+    <div className="fc-shell">
+      <header className="fc-topbar">
+        <div className="fc-topbar-inner">
+          <button type="button" className="fc-back" onClick={() => navigate('/')}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>Hakoware</span>
+          </button>
+
+          <div className="fc-identity">
+            <img src="/hakoware-mark-v2.png" alt="" />
+            <strong>@{me.username || 'hakoware'}</strong>
+            <span className="fc-live-meta">
+              <i className={onlineNow > 0 ? 'is-live' : ''} aria-hidden="true" />
+              {onlineNow} online
+            </span>
+          </div>
+
+          <div className="fc-top-actions">
+            <button
+              type="button"
+              className="fc-icon-btn"
+              onClick={() => void refreshAll()}
+              disabled={refreshing}
+              aria-label="Refresh console"
+              title="Refresh"
+            >
+              <RefreshCw size={15} className={refreshing ? 'is-spinning' : ''} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="fc-icon-btn"
+              onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))}
+              aria-label="Toggle theme"
+              title="Toggle theme"
+            >
+              <ThemeIcon size={15} aria-hidden="true" />
+            </button>
           </div>
         </div>
-        <div className="founder-header-actions">
+
+        <nav className="fc-tabs" role="tablist" aria-label="Founder console views">
           <button
             type="button"
-            className="founder-icon-btn"
-            onClick={() => void refreshAll()}
-            disabled={refreshing}
-            aria-label="Refresh metrics"
-            title="Refresh metrics"
+            role="tab"
+            aria-selected={tab === 'overview'}
+            className={tab === 'overview' ? 'is-active' : ''}
+            onClick={() => setTab('overview')}
           >
-            <RefreshCw size={16} className={refreshing ? 'is-spinning' : ''} aria-hidden="true" />
+            Overview
           </button>
           <button
             type="button"
-            className="founder-icon-btn"
-            onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))}
-            aria-label="Toggle theme"
-            title="Toggle theme"
+            role="tab"
+            aria-selected={tab === 'moderation'}
+            className={tab === 'moderation' ? 'is-active' : ''}
+            onClick={() => setTab('moderation')}
           >
-            <ThemeIcon size={16} aria-hidden="true" />
+            Moderation
+            {openReportsCount > 0 && <span className="fc-tab-count">{openReportsCount}</span>}
           </button>
-        </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'treasury'}
+            className={tab === 'treasury' ? 'is-active' : ''}
+            onClick={() => setTab('treasury')}
+          >
+            Treasury
+          </button>
+        </nav>
       </header>
 
-      <main className="founder-route-main">
-        {growth && (
-          <section className="founder-section founder-section-first" aria-label="Live product pulse">
-            <div className="founder-section-head">
-              <div className="founder-section-title">
-                <h1>Live pulse</h1>
-                {pulse?.live && (
-                  <span className="founder-live-tag">
-                    <Radio size={13} aria-hidden="true" />
-                    {pulse.live.activeUsers} online ({pulse.live.activeStreams} streams)
-                  </span>
-                )}
-              </div>
-              <p className="founder-section-note">
-                Aggregate real-account counts only. Updated {new Date(growth.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+      <main className="fc-main">
+        {tab === 'overview' && !growth && (
+          <div className="fc-stage fc-stage-narrow" role="tabpanel">
+            <div className="fc-page-intro">
+              <h1>Overview</h1>
+              <p>Live metrics could not be loaded right now.</p>
+            </div>
+            <div>
+              <button type="button" className="fc-btn" onClick={() => void refreshAll()} disabled={refreshing}>
+                <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} aria-hidden="true" />
+                Retry metrics
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'overview' && growth && (
+          <div className="fc-stage" role="tabpanel">
+            <div className="fc-page-intro">
+              <h1>Overview</h1>
+              <p>
+                Aggregate real-account numbers · updated {new Date(growth.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
               </p>
             </div>
 
-            <dl className="founder-pulse-grid">
+            <dl className="fc-kpi-strip" aria-label="Key metrics">
               <div>
-                <dt><UsersRound size={14} aria-hidden="true" /> Users</dt>
+                <dt>People</dt>
                 <dd>{growth.users.total.toLocaleString()}</dd>
-                <small>+{growth.users.new7d} in 7d</small>
+                <small>+{growth.users.new7d} this week</small>
               </div>
               <div>
-                <dt><Activity size={14} aria-hidden="true" /> Active Duos</dt>
+                <dt>Active Duos</dt>
                 <dd>{growth.duos.active.toLocaleString()}</dd>
                 <small>{growth.duos.activated} mutual · {growth.duos.active7d} active 7d</small>
               </div>
               <div>
-                <dt><MessageSquare size={14} aria-hidden="true" /> Messages</dt>
+                <dt>Messages (7d)</dt>
                 <dd>{(pulse?.messages7d ?? 0).toLocaleString()}</dd>
-                <small>7d · {(pulse?.messagesTotal ?? 0).toLocaleString()} total · {pulse?.photosShared ?? 0} photos</small>
+                <small>{(pulse?.messagesTotal ?? 0).toLocaleString()} total · {pulse?.photosShared ?? 0} photos</small>
               </div>
               <div>
-                <dt><Gamepad2 size={14} aria-hidden="true" /> Hangouts &amp; Play</dt>
+                <dt>Hangouts &amp; Play</dt>
                 <dd>{((pulse?.hangoutsConfirmed ?? 0) + (pulse?.miniGamesCompleted ?? 0)).toLocaleString()}</dd>
-                <small>{pulse?.hangoutsConfirmed ?? 0} hangouts · {pulse?.miniGamesCompleted ?? 0} mini-games</small>
-              </div>
-              <div>
-                <dt><Bell size={14} aria-hidden="true" /> Push alerts</dt>
-                <dd>{(pulse?.pushDevices ?? 0).toLocaleString()}</dd>
-                <small>{pulse?.pushUsers ?? 0} people subscribed</small>
-              </div>
-              <div>
-                <dt><Palette size={14} aria-hidden="true" /> Style unlocks</dt>
-                <dd>{(pulse?.totalEditionsUnlocked ?? 0).toLocaleString()}</dd>
-                <small>{growth.sharing.total} shares · {pulse?.strangerConnections ?? 0} Meet chats</small>
+                <small>{pulse?.hangoutsConfirmed ?? 0} hangouts · {pulse?.miniGamesCompleted ?? 0} games</small>
               </div>
             </dl>
-          </section>
-        )}
 
-        <section className="founder-section" aria-label="Official account Aura and perks">
-          <div className="founder-section-head">
-            <div className="founder-section-title">
-              <h2>@{me.username || 'hakoware'} treasury</h2>
-              <span className="founder-shield-tag">
-                <ShieldCheck size={13} aria-hidden="true" />
-                Founder account only
-              </span>
-            </div>
-            <div className="founder-balance-readout">
-              <Zap size={16} aria-hidden="true" />
-              <strong>{me.auraBalance.toLocaleString()}</strong>
-              <span>Aura</span>
+            <div className="fc-two-col">
+              <section className="fc-block" aria-label="Activation and retention">
+                <div className="fc-block-head">
+                  <div>
+                    <h2>Activation &amp; return</h2>
+                    <p>{growth.duos.activated} of 20 first mutual Duos ({growth.goals.activatedDuosProgress}%)</p>
+                  </div>
+                </div>
+
+                <div className="fc-bar-track" aria-hidden="true">
+                  <i style={{ width: `${growth.goals.activatedDuosProgress}%` }} />
+                </div>
+
+                {growth.product && (
+                  <>
+                    <div className="fc-stat-row">
+                      <div>
+                        <span>Signed up</span>
+                        <strong>{growth.product.activation.signups}</strong>
+                      </div>
+                      <div>
+                        <span>Joined a Duo</span>
+                        <strong>{growth.product.activation.usersWithFirstDuo}</strong>
+                      </div>
+                      <div>
+                        <span>Mutual check-in</span>
+                        <strong>{growth.product.activation.usersWithFirstMutual}</strong>
+                      </div>
+                    </div>
+
+                    <div className="fc-stat-row is-ruled">
+                      <div>
+                        <span>Next-day return</span>
+                        <strong>{growth.product.retention.day1.rate === null ? '--' : `${growth.product.retention.day1.rate}%`}</strong>
+                        <small>{growth.product.retention.day1.returned}/{growth.product.retention.day1.eligible}</small>
+                      </div>
+                      <div>
+                        <span>Day-7 return</span>
+                        <strong>{growth.product.retention.day7.rate === null ? '--' : `${growth.product.retention.day7.rate}%`}</strong>
+                        <small>{growth.product.retention.day7.returned}/{growth.product.retention.day7.eligible}</small>
+                      </div>
+                      <div>
+                        <span>Active 7d</span>
+                        <strong>{growth.product.retention.active7d}</strong>
+                        <small>{pulse?.pushUsers ?? 0} on push ({pulse?.pushDevices ?? 0} devices)</small>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </section>
+
+              <section className="fc-block" aria-label="Card style adoption">
+                <div className="fc-block-head">
+                  <div>
+                    <h2>Card styles</h2>
+                    <p>{pulse?.totalEditionsUnlocked ?? 0} Aura unlocks across {editions.length} editions</p>
+                  </div>
+                </div>
+
+                <div className="fc-editions">
+                  {editions.map((item) => {
+                    const pct = Math.round((item.unlocked / maxEditionCount) * 100);
+                    return (
+                      <div className="fc-edition-item" key={item.id}>
+                        <div className="fc-edition-top">
+                          <span className="fc-edition-name">
+                            <i style={{ background: EDITION_ACCENTS[item.id] || 'var(--accent)' }} aria-hidden="true" />
+                            <strong>{item.name}</strong>
+                          </span>
+                          <span className="fc-edition-nums">
+                            <b>{item.unlocked}</b> unlocked · {item.saved} saved
+                          </span>
+                        </div>
+                        <div className="fc-edition-bar" aria-hidden="true">
+                          <i style={{ width: `${item.unlocked ? Math.max(6, pct) : 0}%`, background: EDITION_ACCENTS[item.id] || 'var(--accent)' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             </div>
           </div>
-          <p className="founder-section-note">
-            Refill or set any Aura balance for your official founder account. This endpoint strictly rejects any other account ID.
-          </p>
+        )}
 
-          <div className="founder-treasury-grid">
+        {tab === 'moderation' && (
+          <div className="fc-stage" role="tabpanel">
+            <div className="fc-page-intro is-split">
+              <div>
+                <h1>Moderation &amp; notices</h1>
+                <p>Public handles only. Emails, messages, and private activity stay hidden.</p>
+              </div>
+              <button
+                type="button"
+                className="fc-btn"
+                onClick={() => setBroadcastOpen((v) => !v)}
+                aria-expanded={broadcastOpen}
+              >
+                {broadcastOpen ? <><X size={14} aria-hidden="true" /> Close announcement</> : <><Megaphone size={14} aria-hidden="true" /> Announcement</>}
+              </button>
+            </div>
+
+            {broadcastOpen && (
+              <form className="fc-broadcast" onSubmit={handleBroadcast}>
+                <div className="fc-broadcast-fields">
+                  <label>
+                    <span>Title</span>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={broadcastTitle}
+                      onChange={(event) => setBroadcastTitle(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    <span>Message to active accounts</span>
+                    <textarea
+                      rows={3}
+                      maxLength={400}
+                      value={broadcastBody}
+                      onChange={(event) => setBroadcastBody(event.target.value)}
+                      placeholder="Write a short note from @hakoware…"
+                      required
+                    />
+                  </label>
+                </div>
+                <div className="fc-broadcast-foot">
+                  <small>{broadcastBody.length}/400</small>
+                  <Button variant="aura" size="sm" type="submit" loading={busy === 'broadcast'} disabled={broadcastBody.trim().length < 4}>
+                    Send announcement
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <CommunityReports
+              refreshKey={refreshTick}
+              showToast={showToast}
+              onCountChange={setOpenReportsCount}
+              onModerationChanged={() => void loadUsers(query)}
+            />
+
+            <section className="fc-block" aria-label="Members">
+              <div className="fc-block-head">
+                <div>
+                  <h2>Members</h2>
+                  <p>Search by handle or display name to send a direct notice or reinstate a suspended account.</p>
+                </div>
+                <form className="fc-search" onSubmit={handleSearchSubmit}>
+                  <Search size={15} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setQuery(next);
+                      if (next === '' && query !== '') void loadUsers('');
+                    }}
+                    placeholder="Search @username…"
+                    aria-label="Search members by username or display name"
+                  />
+                  <button type="submit" className="fc-btn" disabled={usersLoading}>
+                    {usersLoading ? '…' : 'Find'}
+                  </button>
+                </form>
+              </div>
+
+              {users.length === 0 && !usersLoading ? (
+                <p className="fc-empty">No matching handles found.</p>
+              ) : (
+                <div className="fc-list">
+                  {users.map((row) => {
+                    const isSuspended = Boolean(row.suspendedAt);
+                    const handleLabel = row.username ? `@${row.username}` : 'no handle';
+                    return (
+                      <article className={`fc-list-item ${isSuspended ? 'is-muted' : ''}`} key={row._id}>
+                        <div className="fc-row">
+                          <div className="fc-row-copy">
+                            <div className="fc-row-title">
+                              <strong>{handleLabel}</strong>
+                              {row.displayName && row.displayName !== row.username && <span>{row.displayName}</span>}
+                              {row.isFounder && <span className="fc-tag">Founder</span>}
+                              {isSuspended && <span className="fc-tag is-danger">Suspended</span>}
+                            </div>
+                            <small>
+                              Joined {formatShortDate(row.createdAt)}
+                              {isSuspended && row.suspendedReason ? ` · ${row.suspendedReason}` : ''}
+                            </small>
+                          </div>
+
+                          {!row.isFounder && (
+                            <div className="fc-row-actions">
+                              <button
+                                type="button"
+                                className="fc-btn is-ghost"
+                                onClick={() => {
+                                  setNoticeTarget(noticeTarget?._id === row._id ? null : row);
+                                  setNoticeTitle('Message from @hakoware');
+                                  setNoticeBody('');
+                                }}
+                              >
+                                <Send size={13} aria-hidden="true" /> Notice
+                              </button>
+                              {isSuspended && (
+                                <button
+                                  type="button"
+                                  className="fc-btn"
+                                  disabled={busy === `reinstate-${row._id}`}
+                                  onClick={() => void handleReinstate(row)}
+                                >
+                                  Reinstate
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {noticeTarget?._id === row._id && (
+                          <form className="fc-drawer" onSubmit={handleSendDirectNotice}>
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={noticeTitle}
+                              onChange={(event) => setNoticeTitle(event.target.value)}
+                              aria-label="Notice title"
+                            />
+                            <input
+                              type="text"
+                              maxLength={400}
+                              value={noticeBody}
+                              onChange={(event) => setNoticeBody(event.target.value)}
+                              placeholder={`Write a direct message to ${handleLabel}…`}
+                              aria-label="Notice message"
+                              required
+                            />
+                            <div className="fc-drawer-foot">
+                              <button type="button" className="fc-btn is-ghost" onClick={() => setNoticeTarget(null)}>Cancel</button>
+                              <Button variant="aura" size="sm" type="submit" loading={busy === `notice-${row._id}`}>Send notice</Button>
+                            </div>
+                          </form>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {tab === 'treasury' && (
+          <div className="fc-stage fc-stage-narrow" role="tabpanel">
+            <div className="fc-page-intro">
+              <h1>@{me.username || 'hakoware'} treasury</h1>
+              <p>Self-only Aura refill and studio unlocks. Strictly bound to your official founder account.</p>
+            </div>
+
+            <div className="fc-balance-hero">
+              <span>Current balance</span>
+              <strong>
+                <Zap size={24} aria-hidden="true" />
+                {me.auraBalance.toLocaleString()}
+                <small>Aura</small>
+              </strong>
+            </div>
+
             <form
-              className="founder-refill-form"
+              className="fc-refill-block"
               onSubmit={(event) => {
                 event.preventDefault();
                 void handleAuraRefill(auraAmount, auraMode);
               }}
             >
-              <div className="founder-quick-refills" role="group" aria-label="Quick Aura refill">
+              <div className="fc-presets" role="group" aria-label="Quick Aura top-up">
                 {QUICK_REFILLS.map((preset) => (
                   <button
                     key={preset}
                     type="button"
-                    className="founder-chip-btn is-accent"
+                    className="fc-btn"
                     disabled={busy === 'aura'}
                     onClick={() => void handleAuraRefill(preset, 'add')}
                   >
-                    <Zap size={13} aria-hidden="true" />+{preset.toLocaleString()}
+                    +{preset.toLocaleString()} Aura
                   </button>
                 ))}
               </div>
 
-              <div className="founder-refill-custom">
-                <div className="founder-mode-toggle" role="group" aria-label="Refill mode">
-                  <button
-                    type="button"
-                    aria-pressed={auraMode === 'add'}
-                    onClick={() => setAuraMode('add')}
-                  >
-                    Add
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={auraMode === 'set'}
-                    onClick={() => setAuraMode('set')}
-                  >
-                    Set exact
-                  </button>
+              <div className="fc-custom-row">
+                <div className="fc-segment" role="group" aria-label="Refill mode">
+                  <button type="button" aria-pressed={auraMode === 'add'} onClick={() => setAuraMode('add')}>Add</button>
+                  <button type="button" aria-pressed={auraMode === 'set'} onClick={() => setAuraMode('set')}>Set exact</button>
                 </div>
+                <label className="fc-sr-only" htmlFor="fc-aura-input">Custom Aura amount</label>
                 <input
+                  id="fc-aura-input"
                   type="number"
                   min={auraMode === 'add' ? 1 : 0}
                   max={auraMode === 'add' ? 1000000 : 10000000}
                   step="1"
-                  aria-label="Custom Aura amount"
                   value={auraAmount}
                   onChange={(event) => setAuraAmount(event.target.value)}
                   required
                 />
-                <Button variant="aura" size="sm" type="submit" loading={busy === 'aura'}>
-                  {auraMode === 'set' ? 'Set balance' : 'Refill Aura'}
+                <Button variant="aura" size="md" type="submit" loading={busy === 'aura'}>
+                  {auraMode === 'set' ? 'Set balance' : 'Refill'}
                 </Button>
               </div>
             </form>
 
-            <div className="founder-perks-col">
-              <div className="founder-perk-row">
-                <div>
-                  <strong>Full card style catalog</strong>
-                  <small>{me.ownedEditionCount}/{me.totalEditionCount} editions unlocked on @{me.username || 'hakoware'}</small>
-                </div>
-                <button
-                  type="button"
-                  className={`founder-action-btn ${allStylesOwned ? 'is-done' : ''}`}
-                  disabled={busy === 'styles' || allStylesOwned}
-                  onClick={() => void handleUnlockAllStyles()}
-                >
-                  {allStylesOwned ? <><Check size={14} aria-hidden="true" /> All unlocked</> : <><Palette size={14} aria-hidden="true" /> Unlock all</>}
-                </button>
-              </div>
-              {me.staleTestAccounts > 0 && (
-                <div className="founder-perk-row">
-                  <div>
-                    <strong>Legacy test accounts</strong>
-                    <small>{me.staleTestAccounts} leftover test account(s) from the old Test Lab</small>
+            <section className="fc-block" aria-label="Official account perks">
+              <div className="fc-list">
+                <div className="fc-list-item">
+                  <div className="fc-row">
+                    <div className="fc-row-copy">
+                      <strong>Card style catalog</strong>
+                      <small>{me.ownedEditionCount} of {me.totalEditionCount} editions unlocked on @{me.username || 'hakoware'}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className={`fc-btn ${allStylesOwned ? 'is-done' : ''}`}
+                      disabled={busy === 'styles' || allStylesOwned}
+                      onClick={() => void handleUnlockAllStyles()}
+                    >
+                      {allStylesOwned ? <><Check size={14} aria-hidden="true" /> Unlocked</> : <><Palette size={14} aria-hidden="true" /> Unlock all</>}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="founder-action-btn is-danger"
-                    disabled={busy === 'cleanup'}
-                    onClick={() => void handleCleanupTests()}
-                  >
-                    <Trash2 size={14} aria-hidden="true" /> Clean up
-                  </button>
                 </div>
-              )}
-            </div>
-          </div>
-        </section>
 
-        <CommunityReports
-          refreshKey={refreshTick}
-          showToast={showToast}
-          onModerationChanged={() => void loadUsers(query)}
-        />
-
-        <section className="founder-section" aria-label="Member lookup">
-          <div className="founder-section-head">
-            <div className="founder-section-title">
-              <h2>Members</h2>
-              <span className="founder-muted-inline">{users.length} shown</span>
-            </div>
-            <form className="founder-search-form" onSubmit={handleSearchSubmit}>
-              <Search size={15} aria-hidden="true" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search by @username or name"
-                aria-label="Search members"
-              />
-              <button type="submit" className="founder-chip-btn" disabled={usersLoading}>
-                {usersLoading ? 'Searching…' : 'Search'}
-              </button>
-            </form>
-          </div>
-          <p className="founder-section-note">
-            Public handles only. Emails, messages, and private activity are hidden. Suspensions are only available through open reports above.
-          </p>
-
-          {users.length === 0 && !usersLoading ? (
-            <p className="founder-quiet-empty">No matching accounts found.</p>
-          ) : (
-            <div className="founder-user-list">
-              {users.map((row) => {
-                const isSuspended = Boolean(row.suspendedAt);
-                const handleLabel = row.username ? `@${row.username}` : 'no handle';
-                return (
-                  <article className={`founder-user-row ${isSuspended ? 'is-suspended' : ''}`} key={row._id}>
-                    <div className="founder-user-main">
-                      <div className="founder-user-copy">
-                        <div className="founder-user-name">
-                          <strong>{handleLabel}</strong>
-                          {row.displayName && row.displayName !== row.username && <span>{row.displayName}</span>}
-                          {row.isFounder && <em className="founder-role-badge">Founder</em>}
-                          {isSuspended && <em className="founder-role-badge is-suspended">Suspended</em>}
-                        </div>
-                        <small>Joined {formatShortDate(row.createdAt)}</small>
-                        {isSuspended && row.suspendedReason && (
-                          <p className="founder-suspend-note">Reason: {row.suspendedReason}</p>
-                        )}
+                {me.staleTestAccounts > 0 && (
+                  <div className="fc-list-item">
+                    <div className="fc-row">
+                      <div className="fc-row-copy">
+                        <strong>Legacy test accounts</strong>
+                        <small>{me.staleTestAccounts} leftover test account(s) from the retired Test Lab</small>
                       </div>
-
-                      {!row.isFounder && (
-                        <div className="founder-user-actions">
-                          <button
-                            type="button"
-                            className="founder-chip-btn"
-                            onClick={() => {
-                              setNoticeTarget(noticeTarget?._id === row._id ? null : row);
-                              setNoticeTitle('Message from @hakoware');
-                              setNoticeBody('');
-                            }}
-                          >
-                            <Send size={13} aria-hidden="true" /> Notice
-                          </button>
-                          {isSuspended && (
-                            <button
-                              type="button"
-                              className="founder-chip-btn is-accent"
-                              disabled={busy === `reinstate-${row._id}`}
-                              onClick={() => void handleReinstate(row)}
-                            >
-                              Reinstate
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {noticeTarget?._id === row._id && (
-                      <form className="founder-inline-drawer" onSubmit={handleSendDirectNotice}>
-                        <input
-                          type="text"
-                          maxLength={80}
-                          value={noticeTitle}
-                          onChange={(event) => setNoticeTitle(event.target.value)}
-                          placeholder="Title"
-                          aria-label="Notice title"
-                        />
-                        <input
-                          type="text"
-                          maxLength={400}
-                          value={noticeBody}
-                          onChange={(event) => setNoticeBody(event.target.value)}
-                          placeholder={`Official message to ${handleLabel}…`}
-                          aria-label="Notice message"
-                          required
-                        />
-                        <div className="founder-drawer-actions">
-                          <button type="button" className="founder-chip-btn" onClick={() => setNoticeTarget(null)}>Cancel</button>
-                          <Button variant="aura" size="sm" type="submit" loading={busy === `notice-${row._id}`}>Send notice</Button>
-                        </div>
-                      </form>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className="founder-section" aria-label="Official announcement">
-          <div className="founder-section-head">
-            <div className="founder-section-title">
-              <h2>Official announcement</h2>
-            </div>
-            <p className="founder-section-note">Send a quiet in-app notice from @{me.username || 'hakoware'} to all active accounts.</p>
-          </div>
-          <form className="founder-broadcast-form" onSubmit={handleBroadcast}>
-            <input
-              type="text"
-              maxLength={80}
-              value={broadcastTitle}
-              onChange={(event) => setBroadcastTitle(event.target.value)}
-              placeholder="Announcement title"
-              aria-label="Announcement title"
-              required
-            />
-            <textarea
-              rows={2}
-              maxLength={400}
-              value={broadcastBody}
-              onChange={(event) => setBroadcastBody(event.target.value)}
-              placeholder="Write a short note for Hakoware players…"
-              aria-label="Announcement message"
-              required
-            />
-            <div className="founder-broadcast-foot">
-              <small>{broadcastBody.length}/400</small>
-              <Button variant="secondary" size="sm" icon={Megaphone} type="submit" loading={busy === 'broadcast'} disabled={broadcastBody.trim().length < 4}>
-                Send to active users
-              </Button>
-            </div>
-          </form>
-        </section>
-
-        {growth && (
-          <>
-            <section className="founder-section" aria-label="Activation and retention">
-              <div className="founder-section-head">
-                <div className="founder-section-title">
-                  <h2>Activation &amp; retention</h2>
-                  <span className="founder-goal-stat">
-                    <Target size={14} aria-hidden="true" />
-                    <strong>{growth.duos.activated}/20</strong> first mutual Duos ({growth.goals.activatedDuosProgress}%)
-                  </span>
-                </div>
-              </div>
-
-              <div className="founder-progress-track" aria-label={`${growth.goals.activatedDuosProgress}% of first 20 mutual Duos goal`}>
-                <i style={{ width: `${growth.goals.activatedDuosProgress}%` }} />
-              </div>
-
-              {growth.product && (
-                <div className="founder-split-metrics">
-                  <div className="founder-metric-block">
-                    <h3>Signup to mutual Duo</h3>
-                    <div className="founder-funnel-row">
-                      <span><small>Real accounts</small><strong>{growth.product.activation.signups}</strong></span>
-                      <span><small>Accepted a Duo</small><strong>{growth.product.activation.usersWithFirstDuo}</strong></span>
-                      <span><small>Both checked in</small><strong>{growth.product.activation.usersWithFirstMutual}</strong></span>
+                      <button
+                        type="button"
+                        className="fc-btn is-danger"
+                        disabled={busy === 'cleanup'}
+                        onClick={() => void handleCleanupTests()}
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Clean up
+                      </button>
                     </div>
                   </div>
-                  <div className="founder-metric-block">
-                    <h3>28-day return</h3>
-                    <div className="founder-funnel-row">
-                      <span>
-                        <small>Next-day return</small>
-                        <strong>{growth.product.retention.day1.rate === null ? 'Collecting' : `${growth.product.retention.day1.rate}%`}</strong>
-                        <em>{growth.product.retention.day1.returned}/{growth.product.retention.day1.eligible}</em>
-                      </span>
-                      <span>
-                        <small>Day-7 return</small>
-                        <strong>{growth.product.retention.day7.rate === null ? 'Collecting' : `${growth.product.retention.day7.rate}%`}</strong>
-                        <em>{growth.product.retention.day7.returned}/{growth.product.retention.day7.eligible}</em>
-                      </span>
-                      <span>
-                        <small>Active this week</small>
-                        <strong>{growth.product.retention.active7d}</strong>
-                        <em>{growth.duos.pendingExternalInvites} invites pending</em>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </section>
-
-            {editions.length > 0 && (
-              <section className="founder-section" aria-label="Card style adoption">
-                <div className="founder-section-head">
-                  <div className="founder-section-title">
-                    <h2>Card style adoption</h2>
-                  </div>
-                  <p className="founder-section-note">Aura unlocks and wishlists across all {editions.length} editions.</p>
-                </div>
-                <div className="founder-edition-table">
-                  <div className="founder-edition-row is-head">
-                    <span>Edition</span>
-                    <span>Cost</span>
-                    <span>Unlocked</span>
-                    <span>Saved</span>
-                  </div>
-                  {editions.map((item) => (
-                    <div className="founder-edition-row" key={item.id}>
-                      <strong>{item.name}</strong>
-                      <span>{item.auraCost} Aura</span>
-                      <b>{item.unlocked}</b>
-                      <span>{item.saved}</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-          </>
+          </div>
         )}
       </main>
     </div>

@@ -739,10 +739,37 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       /* Clipboard may be unavailable in restricted contexts. */
     }
   };
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return undefined;
+    const handleNativeTouchMove = (event) => {
+      const state = swipeTouchRef.current;
+      if (!state || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const dx = touch.clientX - state.x;
+      const dy = touch.clientY - state.y;
+      if (!state.locked) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          state.locked = 'v';
+          return;
+        }
+        if (dx > 10 && dx > Math.abs(dy) * 1.35) {
+          state.locked = 'h';
+        }
+      }
+      if (state.locked === 'h' && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    el.addEventListener('touchmove', handleNativeTouchMove, { passive: false });
+    return () => el.removeEventListener('touchmove', handleNativeTouchMove);
+  }, [panel]);
+
   const onBubbleTouchStart = (event, item) => {
     if (item.deleted || event.touches.length !== 1) return;
     const touch = event.touches[0];
-    swipeTouchRef.current = { id: item.id, x: touch.clientX, y: touch.clientY, locked: null };
+    if (touch.clientX < 28) return;
+    swipeTouchRef.current = { id: item.id, x: touch.clientX, y: touch.clientY, locked: null, dx: 0 };
   };
   const onBubbleTouchMove = (event, item) => {
     const state = swipeTouchRef.current;
@@ -755,21 +782,22 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         state.locked = 'v';
         return;
       }
-      if (dx > 12 && dx > Math.abs(dy) * 1.4) {
+      if (dx > 10 && dx > Math.abs(dy) * 1.35) {
         state.locked = 'h';
       } else {
         return;
       }
     }
     if (state.locked === 'h') {
-      const clamped = Math.max(0, Math.min(54, dx));
+      const clamped = Math.max(0, Math.min(54, Math.round(dx * 0.72)));
+      state.dx = clamped;
       setSwipeState({ id: item.id, dx: clamped });
     }
   };
   const onBubbleTouchEnd = (item) => {
     const state = swipeTouchRef.current;
     swipeTouchRef.current = null;
-    if (state && state.id === item.id && state.locked === 'h' && swipeState.id === item.id && swipeState.dx >= 42) {
+    if (state && state.id === item.id && state.locked === 'h' && state.dx >= 38) {
       try { navigator.vibrate?.(12); } catch { /* Optional haptics. */ }
       startReply(item);
     }
@@ -1058,6 +1086,15 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     const activeSwipeDx = swipeState.id === item.id ? swipeState.dx : 0;
     return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event ${conversation ? 'conversation' : 'shared-event'} ${routine ? 'is-routine' : ''} ${item.mine ? 'mine' : 'theirs'} ${groupedBefore ? 'is-grouped-before' : ''} ${groupedAfter ? 'is-grouped-after' : ''} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
       {conversation ? <>
+        {activeSwipeDx > 8 && (
+          <span
+            className={`friend-swipe-reply-hint ${activeSwipeDx >= 38 ? 'is-armed' : ''}`}
+            style={{ opacity: Math.min(1, activeSwipeDx / 32) }}
+            aria-hidden="true"
+          >
+            <Reply size={15} />
+          </span>
+        )}
         <div
           className={`friend-bubble-row ${activeSwipeDx > 0 ? 'is-swiping' : ''}`}
           style={activeSwipeDx > 0 ? { transform: `translateX(${activeSwipeDx}px)` } : undefined}
@@ -1066,11 +1103,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           onTouchEnd={() => onBubbleTouchEnd(item)}
           onTouchCancel={() => { swipeTouchRef.current = null; if (swipeState.id) setSwipeState({ id: null, dx: 0 }); }}
         >
-          {activeSwipeDx > 10 && (
-            <span className={`friend-swipe-reply-hint ${activeSwipeDx >= 42 ? 'is-armed' : ''}`} aria-hidden="true">
-              <Reply size={15} />
-            </span>
-          )}
           {!item.mine && (
             <span className={`friend-msg-avatar ${showPartnerAvatar ? '' : 'is-spacer'}`} aria-hidden="true">
               {showPartnerAvatar && <UserAvatar person={partner} size="sm" decorative />}
@@ -1119,7 +1151,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {item.moment && <div className="friend-moment-reveal"><p>{item.moment.prompt}</p>{item.moment.answers.map((answer, index) => <span key={index}><strong>{answer.name}</strong>{answer.value}</span>)}</div>}
         <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
         {item.type === 'CAPSULE_SEALED' && <div className="friend-event-actions"><button type="button" className="friend-capsule-link" onClick={() => openPanel('story')}>{t('Open shelf')}</button></div>}
-        {!item.mine && ['CHECKIN', 'VOICE_CHECKIN'].includes(item.type) && socialState?.latestPartnerCheckin?.eventId === item.id && <div className="friend-event-actions"><button onClick={() => composerRef.current?.focus({ preventScroll: true })}>{t('Reply')} <MessageCircle size={13} /></button><button onClick={() => openContract(true)}>{t('React')} </button></div>}
       </div>}
     </article>;
   };
