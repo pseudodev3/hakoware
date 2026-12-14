@@ -38,10 +38,12 @@ import { useLanguage } from './i18n/LanguageContext';
 const isJoinLink = () => new URLSearchParams(window.location.search).get('join') === '1';
 const loadArena = () => import('./features/arena/components/Arena').then(module => ({ default: module.Arena }));
 const loadYouView = () => import('./features/profile/YouView').then(module => ({ default: module.YouView }));
+const loadSettingsView = () => import('./features/profile/SettingsView').then(module => ({ default: module.SettingsView }));
 const loadCircleSpace = () => import('./features/people/CircleSpace').then(module => ({ default: module.CircleSpace }));
-registerTabPreloaders([loadArena, loadYouView, loadCircleSpace]);
+registerTabPreloaders([loadArena, loadYouView, loadSettingsView, loadCircleSpace]);
 const Arena = lazy(loadArena);
 const YouView = lazy(loadYouView);
+const SettingsView = lazy(loadSettingsView);
 const CircleSpace = lazy(loadCircleSpace);
 const FounderLabPage = lazy(() => import('./features/testlab/FounderLabPage').then(module => ({ default: module.FounderLabPage })));
 
@@ -74,7 +76,7 @@ function MainApp({ showToast }) {
   const params = new URLSearchParams(location.search);
   const legacyDiscover = params.get('view') === 'contracts' && params.get('section') === 'discover';
   const requestedTab = legacyDiscover ? 'arena' : params.get('view') || 'home';
-  const activeTab = ['home', 'contracts', 'arena', 'you'].includes(requestedTab) ? requestedTab : 'home';
+  const activeTab = ['home', 'contracts', 'arena', 'you', 'settings'].includes(requestedTab) ? requestedTab : 'home';
   const friendKey = location.pathname.startsWith('/circle/') ? location.pathname.split('/')[2] : null;
   const returnFocusRef = useRef(null);
   const [friendships, setFriendships] = useState(bootstrapData?.contracts?.active || []);
@@ -444,6 +446,7 @@ function MainApp({ showToast }) {
 
         {!friendKey && activeTab === 'arena' && <Arena friendships={friendships} showToast={showToast} onNavigate={navigateTo} onRefresh={loadData} focusTradeId={params.get('trade')} focusDuelId={params.get('duel')} initialView={legacyDiscover ? 'stranger' : ['stranger','cards','duels'].includes(params.get('section')) ? params.get('section') : 'stranger'} />}
         {!friendKey && activeTab === 'you' && <YouView friendships={friendships} showToast={showToast} onNavigate={navigateTo} />}
+        {!friendKey && activeTab === 'settings' && <SettingsView showToast={showToast} onNavigate={navigateTo} />}
         </DeferredView>
       </motion.div>
 

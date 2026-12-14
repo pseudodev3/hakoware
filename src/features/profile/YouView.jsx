@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, LogOut, Zap } from 'lucide-react';
+import { Camera, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
 import { getYouSnapshot, peekYouSnapshot } from '../../services/prefetchService';
@@ -8,16 +8,11 @@ import { UserAvatar } from '../../shared/components/UserAvatar';
 import { DuoIdentity } from '../../shared/components/DuoIdentity';
 import { PageHeading } from '../../shared/components/PageHeading';
 import { ProfileShowcase } from './ProfileShowcase';
-import { GameSoundSettings } from './GameSoundSettings';
-import { ChatSizeSettings } from './ChatSizeSettings';
-import { MessageNotificationSettings } from '../notifications/components/MessageNotificationSettings';
-import { BlockedPeople } from '../people/BlockedPeople';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { LanguageToggle } from '../../i18n/LanguageToggle';
 import './YouView.css';
 
 export const YouView = ({ friendships, showToast, onNavigate }) => {
-  const { user, refreshUser, refreshBootstrap, logout } = useAuth();
+  const { user, refreshUser, refreshBootstrap } = useAuth();
   const { lang, isZh, t } = useLanguage();
   const cachedYou = peekYouSnapshot();
   const [aura, setAura] = useState(cachedYou?.aura || {
@@ -190,34 +185,6 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
             </div>
           </section>
         )}
-      </section>
-
-      <section className="you-section you-secondary-section you-privacy-area" aria-label={t('Privacy & safety')}>
-        <div className="you-section-heading"><div><h2>{t('Privacy & safety')}</h2></div></div>
-        {user.publicMask && (
-          <div className="quiet-identity-card" aria-label={t('Your quiet veil')}>
-            <UserAvatar person={user.publicMask} size="md" decorative />
-            <div className="quiet-identity-copy">
-              <span className="quiet-identity-label">{t('Your quiet veil')}</span>
-              <strong>{user.publicMask.displayName}</strong>
-              <small>{t('Strangers at the Stranger Table or Card Table see only this veil. Your real name and photo unlock only when you both save a seat.')}</small>
-            </div>
-          </div>
-        )}
-        <BlockedPeople variant="settings" />
-      </section>
-
-      <section className="you-section you-secondary-section account-section" aria-label={t('Settings')}>
-        <div className="you-section-heading"><div><h2>{t('Settings')}</h2></div></div>
-        <LanguageToggle variant="card" />
-        <ChatSizeSettings />
-        <MessageNotificationSettings userId={String(userId)} showToast={showToast} />
-        <GameSoundSettings userId={String(userId)} />
-        <button className="account-logout-row" type="button" onClick={logout}>
-          <span className="account-logout-icon"><LogOut size={18} strokeWidth={1.6} /></span>
-          <span className="account-logout-copy"><strong>{t('Sign out')}</strong><small>{t('End this session on this device.')}</small></span>
-          <span className="account-logout-label">{t('Sign out')}</span>
-        </button>
       </section>
     </div>
   );
