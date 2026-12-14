@@ -93,17 +93,33 @@
 
 /* Four in a Row: Matte Lacquer Tabletop Rack */
 .c4-unit { display:flex; flex-direction:column; gap:4px; width:264px; flex:0 0 auto; }
-.c4-hover-track { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:0 9px; height:16px; align-items:center; }
-.c4-ghost { width:14px; height:14px; margin:0 auto; border-radius:50%; background:var(--accent); opacity:0; transform:translateY(-3px); transition:opacity 120ms var(--ease-out), transform 120ms var(--ease-out); }
-.c4-ghost.is-visible { opacity:.85; transform:translateY(0); }
-.c4-rack { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:9px; border-radius:12px; background:var(--c4-frame); border-bottom:4px solid var(--c4-lip); }
-.c4-well { position:relative; aspect-ratio:1; padding:0; border-radius:50%; background:var(--c4-hole); display:grid; place-items:center; transition:transform var(--duration-micro) var(--ease-out); }
+.c4-hover-track { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:0 9px; height:18px; align-items:center; }
+.c4-slot-cue { position:relative; height:18px; display:grid; place-items:center; color:var(--text-muted); opacity:0; transition:opacity 140ms var(--ease-out); }
+.c4-slot-cue.is-open { opacity:.52; }
+.c4-slot-cue.is-hovered { opacity:1; }
+.c4-arrow { transition:opacity 120ms var(--ease-out), transform 120ms var(--ease-out); }
+.c4-slot-cue.is-hovered .c4-arrow { opacity:0; transform:translateY(2px); }
+.c4-ghost { position:absolute; width:14px; height:14px; border-radius:50%; background:var(--accent); opacity:0; transform:translateY(-3px); transition:opacity 120ms var(--ease-out), transform 120ms var(--ease-out); }
+.c4-slot-cue.is-hovered .c4-ghost { opacity:.9; transform:translateY(0); }
+.c4-rack { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:9px; border-radius:12px; background:var(--c4-frame); border-bottom:4px solid var(--c4-lip); overflow:hidden; }
+.c4-well { position:relative; aspect-ratio:1; padding:0; border-radius:50%; background:var(--c4-hole); display:grid; place-items:center; transition:transform var(--duration-micro) var(--ease-out), box-shadow 120ms var(--ease-out); }
+.c4-well.is-landing { box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 68%,transparent); }
 .c4-well:not(:disabled):active { transform:scale(.94); }
 .c4-token { width:100%; height:100%; border-radius:50%; background:transparent; position:relative; }
 .c4-well.is-mine .c4-token { background:var(--accent); box-shadow:inset 0 -2px 0 rgba(0,0,0,.22); }
 .c4-well.is-partner .c4-token { background:var(--aura-green); box-shadow:inset 0 -2px 0 rgba(0,0,0,.22); }
+.c4-well.is-last { z-index:2; }
+.c4-well.is-last .c4-token { animation:c4-drop 260ms cubic-bezier(.32,0,.67,0) both; }
 .c4-well.is-last .c4-token::after { content:''; position:absolute; inset:4px; border-radius:50%; border:1.5px solid rgba(255,255,255,.55); }
 .c4-well.is-win .c4-token::after { content:''; position:absolute; inset:9px; border-radius:50%; background:#fff8ee; border:0; }
+@keyframes c4-drop {
+  0% { transform:translateY(calc(var(--drop-rows, 1) * -118%)); }
+  86% { transform:translateY(3%); }
+  100% { transform:translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .c4-well.is-last .c4-token { animation:none; }
+}
 
 /* Tic-Tac-Toe: Classic Intersecting Hairline Grid + SVG Strike */
 .ttt-stage { position:relative; width:192px; height:192px; flex:0 0 auto; }
