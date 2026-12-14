@@ -852,60 +852,65 @@
   inset: -7px;
 }
 
-/* Cozy Cafe Note Tray Composer */
+/* Detached Floating Pill Composer (separate circular buttons + glass text pill) */
 .friend-composer-dock {
   position: relative;
   flex: 0 0 auto;
-  padding: 12px 20px 14px;
-  background: var(--surface-glass);
+  padding: 10px 18px 14px;
+  background: color-mix(in srgb, var(--bg-dark) 86%, transparent);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
 }
 .friend-composer {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding: 5px 6px;
-  border: 1px solid var(--border-active);
-  border-radius: 24px;
-  background: var(--surface-card);
-  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.friend-composer:focus-within {
-  border-color: var(--accent-text);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-.friend-compose-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 40px;
-  flex: 0 0 auto;
-}
-.friend-compose-tool,
-.friend-compose-emoji {
-  width: 38px;
-  height: 40px;
-  flex: 0 0 auto;
+.friend-compose-circle {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   display: grid;
   place-items: center;
-  border-radius: 13px;
-  color: var(--text-secondary);
-  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
+  color: var(--text-primary);
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
-.friend-compose-tool:active,
-.friend-compose-emoji:active {
+.friend-compose-circle:active {
   transform: scale(.93);
 }
-.friend-compose-tool.tool-postcard { color: var(--accent-text); }
-.friend-compose-tool.tool-spark.is-open {
-  background: var(--play-violet-soft);
-  color: var(--play-violet);
+.friend-compose-circle.tool-plus svg {
+  transition: transform 180ms var(--ease-out);
 }
-.friend-compose-emoji.is-open {
-  background: var(--aura-gold-soft);
-  color: var(--aura-gold);
+.friend-compose-circle.tool-plus.is-open {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--border-subtle));
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.friend-compose-circle.tool-plus.is-open svg {
+  transform: rotate(45deg);
+}
+.friend-compose-pill {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+.friend-compose-pill:focus-within {
+  border-color: color-mix(in srgb, var(--text-primary) 28%, var(--border-active));
 }
 .friend-compose-field {
   --composer-max-height: 120px;
@@ -919,10 +924,10 @@
   box-sizing: border-box;
   grid-area: 1 / 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: 42px;
   max-height: var(--composer-max-height);
   margin: 0;
-  padding: 9px 6px;
+  padding: 10px 0;
   border: 0;
   font: inherit;
   font-size: .9375rem;
@@ -945,22 +950,14 @@
 .friend-composer textarea::placeholder { color: var(--text-muted); }
 
 .friend-compose-send {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border-radius: 18px;
+  border-color: transparent;
   background: var(--accent);
   color: var(--accent-ink);
-  transition: background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
 .friend-compose-send svg { transform: translate(-1px, 1px); }
-.friend-compose-send:active:not(:disabled) {
-  transform: scale(.94);
-}
 .friend-compose-send:disabled {
-  background: var(--surface-soft);
+  border-color: color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
   color: var(--text-muted);
 }
 
@@ -1223,10 +1220,11 @@
     color: var(--text-primary);
     background: var(--surface-soft);
   }
-  .friend-compose-tool.tool-voice:hover { background: var(--aura-green-glow); color: var(--aura-green); }
-  .friend-compose-tool.tool-postcard:hover { background: var(--accent-soft); color: var(--accent-text); }
-  .friend-compose-tool.tool-spark:hover { background: var(--play-violet-soft); color: var(--play-violet); }
-  .friend-compose-emoji:hover { background: var(--aura-gold-soft); color: var(--aura-gold); }
+  .friend-compose-circle:not(.friend-compose-send):hover {
+    border-color: color-mix(in srgb, var(--text-primary) 24%, var(--border-active));
+    background: var(--bg-card-hover);
+  }
+  .friend-compose-send:hover:not(:disabled) { background: var(--accent-hover); }
   .friend-emoji-tray button:hover { background: var(--accent-soft); }
   .friend-sparks-head button:hover { background: var(--surface-soft-strong); color: var(--text-primary); }
   .friend-sparks-grid > button:hover { border-color: var(--play-violet); background: var(--surface-card); color: var(--text-primary); }
@@ -1285,14 +1283,12 @@
   .friend-voice-message { min-width: 170px; gap: 9px; }
   .friend-voice-message > button { width: 36px; height: 36px; flex: 0 0 36px; }
   .friend-typing-bubble { padding: 7px 11px; border-radius: 14px 14px 14px 5px; }
-  .friend-composer-dock { padding: 8px 10px max(8px, var(--safe-area-bottom)); }
-  .friend-composer { gap: 4px; padding: 4px 5px; border-radius: 24px; }
-  .friend-compose-tools { gap: 1px; height: 40px; }
-  .friend-compose-tool,
-  .friend-compose-emoji { width: 36px; height: 40px; border-radius: 12px; }
-  .friend-compose-send { width: 40px; height: 40px; border-radius: 18px; }
+  .friend-composer-dock { padding: 8px 10px max(10px, var(--safe-area-bottom)); }
+  .friend-composer { gap: 8px; padding: 0; border-radius: 0; }
+  .friend-compose-circle { width: 44px; height: 44px; flex-basis: 44px; border-radius: 50%; }
+  .friend-compose-pill { min-height: 44px; padding: 0 15px; border-radius: 22px; }
   .friend-compose-field::after,
-  .friend-composer textarea { min-height: 40px; padding: 9px 6px; font-size: 16px; line-height: 22px; }
+  .friend-composer textarea { min-height: 42px; padding: 10px 0; font-size: 16px; line-height: 22px; }
   .friend-space-contract { padding: 20px 16px; }
   .friend-sparks-grid { grid-template-columns: 1fr; }
 }

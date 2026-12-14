@@ -1097,12 +1097,49 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           </div>
         )}
         {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { const activeReplyId = replyTo?.id; await send(activeReplyId ? { ...payload, replyToId: activeReplyId } : payload); if (aliveRef.current) { setVoiceOpen(false); setReplyTo(null); } }} /> : <form className={`friend-composer ${draft.trim() ? 'has-draft' : ''}`} onSubmit={sendText}>
-          <div className="friend-compose-tools">
-            <button type="button" className={`friend-compose-tool ${plusMenuOpen ? 'is-open' : ''}`} onClick={() => setPlusMenuOpen((v) => !v)} aria-label={t('More options')} aria-expanded={plusMenuOpen} title={t('More')}><Plus size={18} /></button>
-            <button type="button" className="friend-compose-tool tool-voice" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }} aria-label={t('Record a voice message')} title={t('Voice message')}><Mic size={18} /></button>
+          <button
+            type="button"
+            className={`friend-compose-circle tool-plus ${plusMenuOpen ? 'is-open' : ''}`}
+            onClick={() => setPlusMenuOpen((v) => !v)}
+            aria-label={t('More options')}
+            aria-expanded={plusMenuOpen}
+            title={t('More')}
+          >
+            <Plus size={20} strokeWidth={1.9} />
+          </button>
+          <div className="friend-compose-pill">
+            <div className="friend-compose-field" data-draft={draft}>
+              <textarea
+                ref={composerRef}
+                aria-label={t('Write to {name}…', { name: partner?.displayName || t('Your friend') })}
+                placeholder={t('Write to {name}…', { name: partnerFirst })}
+                value={draft}
+                maxLength={1000}
+                rows={1}
+                onChange={(event) => { const nextVal = event.target.value; setDraft(nextVal); signalTyping(nextVal); }}
+                onBlur={stopTypingNow}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') { setPlusMenuOpen(false); setReplyTo(null); }
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229 && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); sendText(); }
+                }}
+              />
+            </div>
           </div>
-          <div className="friend-compose-field" data-draft={draft}><textarea ref={composerRef} aria-label={t('Write to {name}…', { name: partner?.displayName || t('Your friend') })} placeholder={t('Write to {name}…', { name: partnerFirst })} value={draft} maxLength={1000} rows={1} onChange={(event) => { const nextVal = event.target.value; setDraft(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={(event) => { if (event.key === 'Escape') { setPlusMenuOpen(false); setReplyTo(null); } if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229 && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); sendText(); } }} /></div>
-          <button className="friend-compose-send" type="submit" disabled={!draft.trim()} aria-label={t('Send message')}><Send size={17} /></button>
+          {draft.trim() ? (
+            <button className="friend-compose-circle friend-compose-send" type="submit" aria-label={t('Send message')} title={t('Send message')}>
+              <Send size={18} strokeWidth={2} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="friend-compose-circle friend-compose-voice"
+              onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }}
+              aria-label={t('Record a voice message')}
+              title={t('Voice message')}
+            >
+              <Mic size={20} strokeWidth={1.9} />
+            </button>
+          )}
         </form>}
         {draft.length >= 850 && <div className="friend-composer-context"><small className="friend-message-count">{draft.length}/1000</small></div>}
       </>}

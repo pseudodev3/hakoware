@@ -38,19 +38,19 @@ button:is(.btn,.duel-primary,.people-primary,.next-move-action,.lp-action,.lp-de
 .btn-spinner-icon { animation:button-spin .9s linear infinite; }
 @keyframes button-spin { to { transform:rotate(360deg); } }
 button:is(.friend-compose-send,.connection-compose-send) {
-  flex:0 0 40px; width:40px; height:40px; min-height:40px; padding:0; display:grid; place-items:center;
-  border:0; border-radius:16px;
+  flex:0 0 44px; width:44px; height:44px; min-height:44px; padding:0; display:grid; place-items:center;
+  border-radius:50%;
   background:var(--accent); color:var(--accent-ink);
   box-shadow:none;
-  transition:background-color 140ms var(--ease-out),transform var(--duration-micro) var(--ease-out);
+  transition:background-color 140ms var(--ease-out),border-color 140ms var(--ease-out),color 140ms var(--ease-out),transform var(--duration-micro) var(--ease-out);
 }
-button:is(.friend-compose-send,.connection-compose-send):disabled { background:var(--surface-soft); color:var(--text-muted); border-color:transparent; box-shadow:none; opacity:.55; }
-button:is(.friend-compose-send,.connection-compose-send):active:not(:disabled) { transform:scale(.95); }
-.friend-composer button:is(.friend-compose-voice,.friend-compose-emoji) { border-radius:12px; transition:color 140ms var(--ease-out),background-color 140ms var(--ease-out),transform var(--duration-micro) var(--ease-out); }
-.friend-composer button:is(.friend-compose-voice,.friend-compose-emoji):active:not(:disabled) { transform:scale(.96); }
-.friend-composer.friend-composer { border-radius:var(--radius-lg); }
-.connection-composer.connection-composer { padding:6px 6px 6px 16px; gap:10px; border-radius:var(--radius-lg); }
-.connection-composer:focus-within { border-color:var(--accent-text); }
+button:is(.friend-compose-send,.connection-compose-send):disabled {
+  border-color:color-mix(in srgb,var(--text-primary) 13%,var(--border-subtle));
+  background:color-mix(in srgb,var(--surface-card) 94%,transparent);
+  color:var(--text-muted);
+  box-shadow:none;
+}
+button:is(.friend-compose-send,.connection-compose-send):active:not(:disabled) { transform:scale(.93); }
 .connection-composer textarea:focus-visible { outline:none; }
 @media(hover:hover) and (pointer:fine) {
   button:is(.btn-aura,.duel-primary,.people-primary,.lp-action-primary,.lp-demo-play,.card-primary-action):hover:not(:disabled),.next-move.is-first button.next-move-action:hover:not(:disabled) {

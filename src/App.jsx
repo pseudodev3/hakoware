@@ -27,6 +27,7 @@ import { LandingPage } from './features/landing/LandingPage';
 import { HomeView } from './features/home/HomeView';
 import { DeferredView } from './shared/components/DeferredView';
 import { LegalPage } from './features/legal/LegalPage';
+import { GuidePage } from './features/seo/GuidePage';
 import { returnToFounderSession } from './services/testLabService';
 import { prefetchCheckinState, prefetchWarmTabs, registerTabPreloaders } from './services/prefetchService';
 import Toast from './components/Toast';
@@ -510,6 +511,9 @@ function App() {
         <Route path="/reset-password" element={<ResetPassword showToast={showToast} />} />
         <Route path="/reset-password/:token" element={<ResetPassword showToast={showToast} />} />
         <Route path="/founder" element={<FounderRoute showToast={showToast} />} />
+        <Route path="/close-friends" element={<GuidePage slug="close-friends" />} />
+        <Route path="/long-distance" element={<GuidePage slug="long-distance" />} />
+        <Route path="/tabletop-games" element={<GuidePage slug="tabletop-games" />} />
         <Route path="/privacy" element={<LegalPage type="privacy" />} />
         <Route path="/terms" element={<LegalPage type="terms" />} />
         <Route path="/community" element={<LegalPage type="community" />} />

@@ -216,32 +216,40 @@
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
 }
 .stranger-composer input {
   flex: 1;
-  min-height: 42px;
-  padding: 0 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-active);
-  background: var(--surface-input);
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
   color: var(--text-primary);
   font-size: .9375rem;
   outline: none;
+  transition: border-color 160ms var(--ease-out);
 }
-.stranger-composer input:focus { border-color: var(--accent-text); }
+.stranger-composer input:focus { border-color: color-mix(in srgb, var(--text-primary) 28%, var(--border-active)); }
 .stranger-composer button {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 50%;
+  border: 1px solid transparent;
   background: var(--accent);
   color: var(--accent-ink);
   display: grid;
   place-items: center;
-  transition: transform var(--duration-micro) var(--ease-out);
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
-.stranger-composer button:active:not(:disabled) { transform: scale(.95); }
-.stranger-composer button:disabled { opacity: .45; }
+.stranger-composer button svg { transform: translate(-1px, 1px); }
+.stranger-composer button:active:not(:disabled) { transform: scale(.93); }
+.stranger-composer button:disabled {
+  border-color: color-mix(in srgb, var(--text-primary) 13%, var(--border-subtle));
+  background: color-mix(in srgb, var(--surface-card) 94%, transparent);
+  color: var(--text-muted);
+}
 .stranger-error {
   padding: 8px 14px;
   font-size: .8rem;

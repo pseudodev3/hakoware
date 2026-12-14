@@ -464,8 +464,10 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         </div>
       )}
       <form className="connection-composer" onSubmit={event => { event.preventDefault(); enqueueMessage(); }}>
-        <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
-        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim()}><Send size={17} /></button>
+        <div className="connection-compose-pill">
+          <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
+        </div>
+        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim()}><Send size={18} strokeWidth={2} /></button>
       </form>
       <p className="people-note connection-note">{t('A Duo adds a shared rhythm only when you both accept it.')}</p>
     </>}

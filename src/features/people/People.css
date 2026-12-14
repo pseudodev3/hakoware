@@ -108,12 +108,13 @@
 .connection-presence-status.is-online { color:var(--aura-green); }
 .connection-presence-status.is-typing { color:var(--accent-text); font-weight:620; }
 .connection-presence-status > i { width:6px; height:6px; border-radius:50%; background:currentColor; flex:0 0 6px; }
-.connection-composer { display:flex; align-items:center; gap:8px; padding:5px 6px 5px 14px; border:1px solid var(--border-active); border-radius:24px; margin-top:8px; background:var(--surface-input); transition:border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
-.connection-composer:focus-within { border-color:var(--accent-text); box-shadow:0 0 0 2px var(--accent-soft); }
-.connection-composer textarea { background:none; border:0; outline:none; color:var(--text-primary); margin:0; padding:9px 0; min-height:40px; width:100%; min-width:0; font:inherit; font-size:.9375rem; line-height:22px; resize:none; }
-.connection-compose-send { width:40px; height:40px; flex:0 0 40px; display:grid; place-items:center; border-radius:18px; background:var(--accent); color:var(--accent-ink); }
+.connection-composer { display:flex; align-items:flex-end; gap:8px; padding:0; border:0; border-radius:0; margin-top:10px; background:transparent; }
+.connection-compose-pill { flex:1; min-width:0; min-height:44px; display:flex; align-items:center; padding:0 16px; border:1px solid color-mix(in srgb,var(--text-primary) 13%,var(--border-subtle)); border-radius:22px; background:color-mix(in srgb,var(--surface-card) 94%,transparent); transition:border-color 160ms var(--ease-out); }
+.connection-compose-pill:focus-within { border-color:color-mix(in srgb,var(--text-primary) 28%,var(--border-active)); }
+.connection-composer textarea { background:none; border:0; outline:none; color:var(--text-primary); margin:0; padding:10px 0; min-height:42px; width:100%; min-width:0; font:inherit; font-size:.9375rem; line-height:22px; resize:none; }
+.connection-compose-send { width:44px; height:44px; flex:0 0 44px; display:grid; place-items:center; border-radius:50%; border:1px solid transparent; background:var(--accent); color:var(--accent-ink); transition:background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .connection-compose-send svg { transform:translate(-1px, 1px); }
-.connection-compose-send:disabled { background:var(--surface-soft); color:var(--text-muted); }
+.connection-compose-send:disabled { border-color:color-mix(in srgb,var(--text-primary) 13%,var(--border-subtle)); background:color-mix(in srgb,var(--surface-card) 94%,transparent); color:var(--text-muted); }
 .connection-note { font-size:.75rem; margin:10px 0; }
 
 /* Quiet identity badge + mutual unmask reveal */
@@ -167,8 +168,9 @@
   .connection-reply-quote { padding:4px 7px; margin-bottom:4px; border-radius:8px; min-width:92px; }
   .connection-reply-quote strong { font-size:.625rem; }
   .connection-reply-quote span { font-size:.6875rem; }
-  .connection-composer { padding:4px 5px 4px 14px; gap:6px; border-radius:24px; }
-  .connection-composer textarea { font-size:16px; line-height:22px; padding:9px 0; min-height:40px; }
+  .connection-composer { padding:0; gap:8px; }
+  .connection-compose-pill { padding:0 15px; }
+  .connection-composer textarea { font-size:16px; line-height:22px; padding:10px 0; min-height:42px; }
 }
 @media(prefers-reduced-motion:reduce) {
   .unmask-reveal-card,
