@@ -8,6 +8,7 @@ const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const AuraTransaction = require('../models/AuraTransaction');
 const Notification = require('../models/Notification');
+const CommunityReport = require('../models/CommunityReport');
 const cosmeticCatalog = require('../config/cosmetics.json');
 const { closeUserStreams, publishToUser } = require('../services/realtimeHub');
 const { sendPushToUser } = require('../services/webPush');
@@ -37,7 +38,7 @@ const cleanText = (value, max) => String(value || '').replace(/[\u0000-\u001f\u0
 
 const founderSummary = async (founderId) => {
   const [account, staleTestAccounts] = await Promise.all([
-    User.findById(founderId).select('displayName username email auraBalance +cosmeticUnlocks').lean(),
+    User.findById(founderId).select('displayName username auraBalance +cosmeticUnlocks').lean(),
     User.countDocuments({ isTestAccount: true })
   ]);
   if (!account) return null;
@@ -140,7 +141,7 @@ router.post('/unlock-all-styles', adminWriteLimiter, async (req, res) => {
   }
 });
 
-// User directory & search (real accounts only).
+// Privacy-minimized member lookup: username and display name only (no email or private activity).
 router.get('/users', async (req, res) => {
   try {
     const q = cleanText(req.query.q, 64);
@@ -148,42 +149,21 @@ router.get('/users', async (req, res) => {
     const filter = { isTestAccount: { $ne: true } };
     if (q) {
       const rx = new RegExp(escapeRegex(q.replace(/^@+/, '')), 'i');
-      filter.$or = [{ username: rx }, { displayName: rx }, { email: rx }];
+      filter.$or = [{ username: rx }, { displayName: rx }];
     }
 
     const users = await User.find(filter)
-      .select('_id displayName username email auraBalance createdAt +productActivity +pushSubscriptions +suspendedAt +suspendedReason')
+      .select('_id displayName username email createdAt +suspendedAt +suspendedReason')
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean();
-
-    const userIds = users.map((u) => u._id);
-    const duoCounts = new Map();
-    if (userIds.length) {
-      const duos = await Friendship.find({
-        status: 'ACTIVE',
-        isTestData: { $ne: true },
-        $or: [{ user1: { $in: userIds } }, { user2: { $in: userIds } }]
-      }).select('user1 user2').lean();
-      for (const duo of duos) {
-        const a = String(duo.user1);
-        const b = String(duo.user2);
-        duoCounts.set(a, (duoCounts.get(a) || 0) + 1);
-        duoCounts.set(b, (duoCounts.get(b) || 0) + 1);
-      }
-    }
 
     return res.json({
       users: users.map((u) => ({
         _id: u._id,
         displayName: u.displayName,
         username: u.username || null,
-        email: u.email,
-        auraBalance: Number(u.auraBalance) || 0,
         createdAt: u.createdAt,
-        lastActiveAt: u.productActivity?.lastSeenAt || null,
-        pushDevices: Array.isArray(u.pushSubscriptions) ? u.pushSubscriptions.length : 0,
-        duoCount: duoCounts.get(String(u._id)) || 0,
         suspendedAt: u.suspendedAt || null,
         suspendedReason: u.suspendedReason || '',
         isFounder: founder.isFounderEmail(u.email)
@@ -191,15 +171,16 @@ router.get('/users', async (req, res) => {
     });
   } catch (err) {
     console.error('Founder user list failed:', err.message);
-    return res.status(500).json({ msg: 'Could not load users.' });
+    return res.status(500).json({ msg: 'Could not load members.' });
   }
 });
 
+// Suspension is strictly gated to accounts that have an open community report.
 router.post('/users/:id/suspend', adminWriteLimiter, async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ msg: 'User not found' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ msg: 'Account not found' });
     const target = await User.findById(req.params.id).select('_id email username authVersion +suspendedAt +suspendedReason');
-    if (!target) return res.status(404).json({ msg: 'User not found' });
+    if (!target) return res.status(404).json({ msg: 'Account not found' });
     if (founder.isFounderEmail(target.email) || String(target._id) === String(req.founder._id)) {
       return res.status(403).json({ msg: 'Founder accounts cannot be suspended.' });
     }
@@ -207,11 +188,23 @@ router.post('/users/:id/suspend', adminWriteLimiter, async (req, res) => {
     const suspended = Boolean(req.body?.suspended);
     const reason = cleanText(req.body?.reason, 200);
     if (suspended) {
+      const hasOpenReport = await CommunityReport.exists({
+        targetId: target._id,
+        status: 'OPEN',
+        isTestReport: { $ne: true }
+      });
+      if (!hasOpenReport) {
+        return res.status(403).json({ msg: 'Suspension is only available when an account has an open community report.' });
+      }
       target.suspendedAt = new Date();
       target.suspendedReason = reason;
       target.authVersion = (Number(target.authVersion) || 0) + 1;
       await target.save();
       closeUserStreams(target._id);
+      await CommunityReport.updateMany(
+        { targetId: target._id, status: 'OPEN', isTestReport: { $ne: true } },
+        { $set: { status: 'REVIEWED' } }
+      );
     } else {
       target.suspendedAt = null;
       target.suspendedReason = '';
@@ -229,35 +222,15 @@ router.post('/users/:id/suspend', adminWriteLimiter, async (req, res) => {
   }
 });
 
-router.post('/users/:id/revoke-sessions', adminWriteLimiter, async (req, res) => {
-  try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ msg: 'User not found' });
-    const target = await User.findById(req.params.id).select('_id email authVersion');
-    if (!target) return res.status(404).json({ msg: 'User not found' });
-    if (String(target._id) === String(req.founder._id)) {
-      return res.status(400).json({ msg: 'Use Settings -> Change password to rotate your own sessions.' });
-    }
-
-    target.authVersion = (Number(target.authVersion) || 0) + 1;
-    await target.save();
-    closeUserStreams(target._id);
-
-    return res.json({ success: true });
-  } catch (err) {
-    console.error('Founder revoke sessions failed:', err.message);
-    return res.status(500).json({ msg: 'Could not sign out user sessions.' });
-  }
-});
-
 router.post('/users/:id/notice', adminWriteLimiter, async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ msg: 'User not found' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ msg: 'Account not found' });
     const title = cleanText(req.body?.title, 80) || 'Message from @hakoware';
     const message = cleanText(req.body?.message, 400);
     if (message.length < 2) return res.status(400).json({ msg: 'Enter a message to send.' });
 
     const target = await User.findById(req.params.id).select('_id isTestAccount');
-    if (!target || target.isTestAccount) return res.status(404).json({ msg: 'User not found' });
+    if (!target || target.isTestAccount) return res.status(404).json({ msg: 'Account not found' });
 
     await Notification.create({
       toUserId: target._id,

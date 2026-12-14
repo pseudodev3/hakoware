@@ -2,11 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
-  Ban,
   Bell,
   Check,
   Gamepad2,
-  LogOut,
   Megaphone,
   MessageSquare,
   Moon,
@@ -32,7 +30,6 @@ import {
   getFounderMe,
   listFounderUsers,
   refillFounderAura,
-  revokeFounderUserSessions,
   sendFounderBroadcast,
   sendFounderUserNotice,
   setFounderUserSuspension,
@@ -44,10 +41,10 @@ import './FounderLabPage.css';
 const QUICK_REFILLS = [500, 2500, 10000];
 
 const formatShortDate = (value) => {
-  if (!value) return 'Never';
+  if (!value) return '';
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return 'Never';
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
 export const FounderLabPage = ({ showToast }) => {
@@ -69,12 +66,10 @@ export const FounderLabPage = ({ showToast }) => {
   const [auraMode, setAuraMode] = useState('add');
   const [auraAmount, setAuraAmount] = useState('1000');
 
-  // Direct notice & suspension inline drawers
+  // Direct official notice drawer
   const [noticeTarget, setNoticeTarget] = useState(null);
   const [noticeTitle, setNoticeTitle] = useState('Message from @hakoware');
   const [noticeBody, setNoticeBody] = useState('');
-  const [suspendTarget, setSuspendTarget] = useState(null);
-  const [suspendReason, setSuspendReason] = useState('');
 
   // Broadcast state
   const [broadcastTitle, setBroadcastTitle] = useState('Update from @hakoware');
@@ -88,7 +83,7 @@ export const FounderLabPage = ({ showToast }) => {
       const res = await listFounderUsers(search, 30);
       setUsers(res?.users || []);
     } catch (error) {
-      console.warn('Could not load founder users:', error.message);
+      console.warn('Could not load founder members:', error.message);
     } finally {
       setUsersLoading(false);
     }
@@ -199,34 +194,14 @@ export const FounderLabPage = ({ showToast }) => {
     void loadUsers(query);
   };
 
-  const handleToggleSuspend = async (userRow, nextSuspended, reason = '') => {
-    setBusy(`suspend-${userRow._id}`);
+  const handleReinstate = async (userRow) => {
+    setBusy(`reinstate-${userRow._id}`);
     try {
-      await setFounderUserSuspension(userRow._id, nextSuspended, reason);
-      setSuspendTarget(null);
-      setSuspendReason('');
-      showToast?.(
-        nextSuspended
-          ? `@${userRow.username || userRow.displayName} suspended and signed out.`
-          : `@${userRow.username || userRow.displayName} reinstated.`,
-        'SUCCESS'
-      );
+      await setFounderUserSuspension(userRow._id, false);
+      showToast?.(`@${userRow.username || userRow.displayName} reinstated.`, 'SUCCESS');
       await loadUsers(query);
     } catch (error) {
-      showToast?.(error.message || 'Could not update account status.', 'ERROR');
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const handleRevokeSessions = async (userRow) => {
-    if (!window.confirm(`Sign out @${userRow.username || userRow.displayName} from all devices?`)) return;
-    setBusy(`revoke-${userRow._id}`);
-    try {
-      await revokeFounderUserSessions(userRow._id);
-      showToast?.(`Signed out @${userRow.username || userRow.displayName} everywhere.`, 'SUCCESS');
-    } catch (error) {
-      showToast?.(error.message || 'Could not sign out user.', 'ERROR');
+      showToast?.(error.message || 'Could not reinstate account.', 'ERROR');
     } finally {
       setBusy('');
     }
@@ -251,7 +226,7 @@ export const FounderLabPage = ({ showToast }) => {
   const handleBroadcast = async (event) => {
     event.preventDefault();
     if (!broadcastBody.trim()) return;
-    if (!window.confirm(`Send this official @hakoware announcement to all active users?`)) return;
+    if (!window.confirm('Send this official @hakoware announcement to all active users?')) return;
     setBusy('broadcast');
     try {
       const res = await sendFounderBroadcast(broadcastTitle, broadcastBody);
@@ -357,7 +332,7 @@ export const FounderLabPage = ({ showToast }) => {
                 )}
               </div>
               <p className="founder-section-note">
-                Real accounts only. Updated {new Date(growth.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+                Aggregate real-account counts only. Updated {new Date(growth.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
               </p>
             </div>
 
@@ -505,10 +480,16 @@ export const FounderLabPage = ({ showToast }) => {
           </div>
         </section>
 
-        <section className="founder-section" aria-label="User directory and moderation">
+        <CommunityReports
+          refreshKey={refreshTick}
+          showToast={showToast}
+          onModerationChanged={() => void loadUsers(query)}
+        />
+
+        <section className="founder-section" aria-label="Member lookup">
           <div className="founder-section-head">
             <div className="founder-section-title">
-              <h2>Users &amp; moderation</h2>
+              <h2>Members</h2>
               <span className="founder-muted-inline">{users.length} shown</span>
             </div>
             <form className="founder-search-form" onSubmit={handleSearchSubmit}>
@@ -517,14 +498,17 @@ export const FounderLabPage = ({ showToast }) => {
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search @username, name, or email"
-                aria-label="Search users"
+                placeholder="Search by @username or name"
+                aria-label="Search members"
               />
               <button type="submit" className="founder-chip-btn" disabled={usersLoading}>
                 {usersLoading ? 'Searching…' : 'Search'}
               </button>
             </form>
           </div>
+          <p className="founder-section-note">
+            Public handles only. Emails, messages, and private activity are hidden. Suspensions are only available through open reports above.
+          </p>
 
           {users.length === 0 && !usersLoading ? (
             <p className="founder-quiet-empty">No matching accounts found.</p>
@@ -538,14 +522,12 @@ export const FounderLabPage = ({ showToast }) => {
                     <div className="founder-user-main">
                       <div className="founder-user-copy">
                         <div className="founder-user-name">
-                          <strong>{row.displayName}</strong>
-                          <span>{handleLabel}</span>
+                          <strong>{handleLabel}</strong>
+                          {row.displayName && row.displayName !== row.username && <span>{row.displayName}</span>}
                           {row.isFounder && <em className="founder-role-badge">Founder</em>}
                           {isSuspended && <em className="founder-role-badge is-suspended">Suspended</em>}
                         </div>
-                        <small>
-                          {row.email} · {row.duoCount} Duos · {row.auraBalance.toLocaleString()} Aura · {row.pushDevices} push · active {formatShortDate(row.lastActiveAt || row.createdAt)}
-                        </small>
+                        <small>Joined {formatShortDate(row.createdAt)}</small>
                         {isSuspended && row.suspendedReason && (
                           <p className="founder-suspend-note">Reason: {row.suspendedReason}</p>
                         )}
@@ -557,7 +539,6 @@ export const FounderLabPage = ({ showToast }) => {
                             type="button"
                             className="founder-chip-btn"
                             onClick={() => {
-                              setSuspendTarget(null);
                               setNoticeTarget(noticeTarget?._id === row._id ? null : row);
                               setNoticeTitle('Message from @hakoware');
                               setNoticeBody('');
@@ -565,34 +546,14 @@ export const FounderLabPage = ({ showToast }) => {
                           >
                             <Send size={13} aria-hidden="true" /> Notice
                           </button>
-                          <button
-                            type="button"
-                            className="founder-chip-btn"
-                            disabled={busy === `revoke-${row._id}`}
-                            onClick={() => void handleRevokeSessions(row)}
-                          >
-                            <LogOut size={13} aria-hidden="true" /> Sign out
-                          </button>
-                          {isSuspended ? (
+                          {isSuspended && (
                             <button
                               type="button"
                               className="founder-chip-btn is-accent"
-                              disabled={busy === `suspend-${row._id}`}
-                              onClick={() => void handleToggleSuspend(row, false)}
+                              disabled={busy === `reinstate-${row._id}`}
+                              onClick={() => void handleReinstate(row)}
                             >
                               Reinstate
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="founder-chip-btn is-danger"
-                              onClick={() => {
-                                setNoticeTarget(null);
-                                setSuspendTarget(suspendTarget?._id === row._id ? null : row);
-                                setSuspendReason('');
-                              }}
-                            >
-                              <Ban size={13} aria-hidden="true" /> Suspend
                             </button>
                           )}
                         </div>
@@ -621,31 +582,6 @@ export const FounderLabPage = ({ showToast }) => {
                         <div className="founder-drawer-actions">
                           <button type="button" className="founder-chip-btn" onClick={() => setNoticeTarget(null)}>Cancel</button>
                           <Button variant="aura" size="sm" type="submit" loading={busy === `notice-${row._id}`}>Send notice</Button>
-                        </div>
-                      </form>
-                    )}
-
-                    {suspendTarget?._id === row._id && (
-                      <form
-                        className="founder-inline-drawer"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          void handleToggleSuspend(row, true, suspendReason);
-                        }}
-                      >
-                        <input
-                          type="text"
-                          maxLength={200}
-                          value={suspendReason}
-                          onChange={(event) => setSuspendReason(event.target.value)}
-                          placeholder="Optional suspension reason shown on login"
-                          aria-label="Suspension reason"
-                        />
-                        <div className="founder-drawer-actions">
-                          <button type="button" className="founder-chip-btn" onClick={() => setSuspendTarget(null)}>Cancel</button>
-                          <button type="submit" className="founder-action-btn is-danger" disabled={busy === `suspend-${row._id}`}>
-                            <Ban size={14} aria-hidden="true" /> Confirm suspend
-                          </button>
                         </div>
                       </form>
                     )}
@@ -770,8 +706,6 @@ export const FounderLabPage = ({ showToast }) => {
             )}
           </>
         )}
-
-        <CommunityReports refreshKey={refreshTick} />
       </main>
     </div>
   );
