@@ -52,17 +52,34 @@
 .connection-chat-header p { font-size:.75rem; color:var(--text-muted); margin:0; display:flex; align-items:center; gap:6px; }
 .connection-chat-tools { display:flex; gap:24px; justify-content:flex-end; padding:4px 0; }
 .connection-messages { height:clamp(240px,52dvh,650px); overflow:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:10px; padding:14px 3px; }
+.connection-message-wrap { display:flex; flex-direction:column; gap:3px; width:100%; }
+.connection-message-wrap:has(.connection-action-tray) { position:relative; z-index:40; }
+.connection-message-wrap.from-me { align-items:flex-end; }
 .connection-message-row { display:flex; align-items:flex-end; gap:6px; width:100%; }
 .connection-message-row.from-me { flex-direction:row-reverse; }
-.connection-message { flex-shrink:0; background:var(--surface-card); border:1px solid var(--border-subtle); max-width:min(78%, 500px); border-radius:18px 18px 18px 5px; padding:9px 14px 7px; transition:box-shadow 180ms var(--ease-out); }
+.connection-bubble-stage { position:relative; display:flex; flex-direction:column; min-width:0; max-width:min(78%, 500px); }
+.connection-message-row.from-me .connection-bubble-stage { align-items:flex-end; }
+.connection-message { flex-shrink:0; background:var(--surface-card); border:1px solid color-mix(in srgb,var(--border-subtle) 58%,transparent); max-width:100%; width:fit-content; border-radius:18px 18px 18px 5px; padding:9px 13px 8px; transition:box-shadow 180ms var(--ease-out); }
 .connection-message.from-me { background:color-mix(in srgb,var(--accent) 16%,var(--surface-card)); border-color:transparent; border-radius:18px 18px 5px 18px; }
+.connection-message.is-deleted,
+.connection-message.from-me.is-deleted { background:transparent; border:1px dashed color-mix(in srgb,var(--border-active) 70%,transparent); color:var(--text-muted); padding:7px 12px; }
 .connection-message.is-pending { opacity:.82; }
 .connection-message.is-failed time { color:var(--aura-red); }
 .connection-retry-btn { margin-top:4px; color:var(--accent-text); font-size:.75rem; font-weight:640; }
 .connection-message.is-jump-highlight { box-shadow:0 0 0 2px var(--accent-text); }
-.connection-message p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.9375rem; line-height:1.48; }
-.connection-message time { display:block; text-align:right; font-size:.6875rem; color:var(--text-muted); margin-top:4px; font-variant-numeric:tabular-nums; }
-.connection-reply-btn { position:relative; width:26px; height:26px; flex:0 0 26px; margin-bottom:4px; display:grid; place-items:center; border-radius:50%; color:var(--text-muted); opacity:.38; transition:opacity 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.connection-message-body { display:flex; flex-wrap:wrap; align-items:flex-end; column-gap:10px; row-gap:3px; min-width:0; }
+.connection-message-body > p,
+.connection-message > p { margin:0; margin-right:auto; min-width:0; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.9375rem; line-height:1.46; }
+.connection-message-deleted-copy { font-style:italic; font-size:.84375rem !important; color:var(--text-muted); }
+.connection-message-body > .chat-link-preview { flex:1 0 100%; width:100%; margin-top:5px; }
+.connection-message time { margin-left:auto; flex:0 0 auto; display:inline-block; text-align:right; font-size:.6875rem; line-height:15px; color:var(--text-muted); font-variant-numeric:tabular-nums; white-space:nowrap; padding-bottom:1px; }
+.connection-reactions-row { display:flex; flex-wrap:wrap; gap:5px; }
+.connection-message-wrap.from-me .connection-reactions-row { justify-content:flex-end; }
+.connection-action-tray { position:absolute; bottom:calc(100% + 6px); left:0; z-index:35; display:flex; flex-direction:column-reverse; align-items:flex-start; gap:6px; max-width:calc(100vw - 24px); animation:friend-tray-in 140ms var(--ease-out) both; }
+.connection-message-row.from-me .connection-action-tray { left:auto; right:0; align-items:flex-end; }
+.connection-action-tray.is-below { bottom:auto; top:calc(100% + 6px); flex-direction:column; }
+.connection-reply-btn { position:relative; width:24px; height:24px; flex:0 0 24px; margin-bottom:5px; display:grid; place-items:center; border-radius:50%; color:var(--text-muted); opacity:.2; transition:opacity 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.connection-reply-btn.is-open { opacity:1; background:var(--surface-soft-strong); color:var(--text-primary); }
 .connection-reply-btn::after { content:''; position:absolute; inset:-9px; }
 .connection-reply-btn:active { transform:scale(.9); }
 .connection-reply-quote { position:relative; overflow:hidden; display:flex; flex-direction:column; gap:1px; width:100%; min-width:110px; text-align:left; padding:4px 8px 4px 10px; margin-bottom:5px; border-radius:8px; background:var(--surface-inset); cursor:pointer; }
@@ -140,10 +157,13 @@
   .connection-chat-header { padding:6px 0 12px; gap:10px; }
   .connection-chat-header h1 { font-size:1.125rem; }
   .connection-messages { height:48dvh; min-height:220px; gap:7px; padding:10px 2px; }
-  .connection-message { max-width:min(76%, 296px); padding:7px 11px 6px; border-radius:16px 16px 16px 5px; }
+  .connection-bubble-stage { max-width:min(80%, 312px); }
+  .connection-message { padding:8px 12px 7px; border-radius:16px 16px 16px 5px; }
   .connection-message.from-me { border-radius:16px 16px 5px 16px; }
-  .connection-message p { font-size:.875rem; line-height:1.42; }
-  .connection-message time { font-size:.625rem; margin-top:3px; }
+  .connection-message-body { column-gap:9px; row-gap:3px; }
+  .connection-message-body > p,
+  .connection-message > p { font-size:.875rem; line-height:1.42; }
+  .connection-message time { font-size:.625rem; line-height:14px; }
   .connection-reply-quote { padding:4px 7px; margin-bottom:4px; border-radius:8px; min-width:92px; }
   .connection-reply-quote strong { font-size:.625rem; }
   .connection-reply-quote span { font-size:.6875rem; }

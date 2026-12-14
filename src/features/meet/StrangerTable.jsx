@@ -5,6 +5,7 @@ import {
   getStrangerTable,
   keepStrangerAtTable,
   leaveStrangerTable,
+  peekStrangerTable,
   sendStrangerMessage
 } from '../../services/strangerTableService';
 import { UserAvatar } from '../../shared/components/UserAvatar';
@@ -13,7 +14,7 @@ import './StrangerTable.css';
 
 export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
   const { isZh, t } = useLanguage();
-  const [state, setState] = useState(null);
+  const [state, setState] = useState(() => peekStrangerTable() || null);
   const [draft, setDraft] = useState('');
   const [pendingMessages, setPendingMessages] = useState([]);
   const [busy, setBusy] = useState('');

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bookmark, Clock3, Heart, Lock, LockOpen, Mail, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { getDuoStory, openDuoCapsule, removeDuoKeepsake, saveDuoKeepsake, sealDuoCapsule } from '../../../services/friendshipService';
+import { getDuoStory, openDuoCapsule, peekDuoStory, removeDuoKeepsake, saveDuoKeepsake, sealDuoCapsule } from '../../../services/friendshipService';
 import { formatShortDate, useLanguage } from '../../../i18n/LanguageContext';
 import './DuoCare.css';
 
@@ -25,8 +25,9 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
   };
   const formatDate = (value) => formatShortDate(value, lang, { month: 'short', day: 'numeric', year: 'numeric' });
   const id = friendship._id || friendship.id;
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cachedStory = peekDuoStory(id);
+  const [data, setData] = useState(() => cachedStory || null);
+  const [loading, setLoading] = useState(() => !cachedStory);
   const [error, setError] = useState('');
   const [showCapsuleForm, setShowCapsuleForm] = useState(false);
   const [capsuleTitle, setCapsuleTitle] = useState('');
@@ -36,10 +37,10 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
   const [noteText, setNoteText] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ force = false } = {}) => {
+    if (!peekDuoStory(id)) setLoading(true);
     try {
-      const result = await getDuoStory(id);
+      const result = await getDuoStory(id, { force });
       setData(result);
       setError('');
     } catch (err) {

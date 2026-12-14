@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, Palette, Plus, Reply, ScrollText, Send, Sparkles, Swords, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, Palette, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
-import { getContractTimeline, leaveCoffeeOnTable, markContractTimelineRead, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
+import { deleteContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
+import { QUICK_REACTION_EMOJIS } from '../../../lib/customEmoji';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { ChatMessageText } from '../../../shared/components/ChatMessageText';
+import { CustomEmojiPicker } from '../../../shared/components/CustomEmojiPicker';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
 import { ContractDetails } from './ContractDetails';
 import { DuoStoryDrawer } from './DuoStoryDrawer';
@@ -37,8 +39,8 @@ const messagesTogether = (first, second) => {
   const gap = later - earlier;
   return gap >= 0 && gap < 5 * 60 * 1000 && earlier.toDateString() === later.toDateString();
 };
-const EMOJIS = ['❤️', '😂', '🤝', '👀', '✨', '🥹'];
-const WARM_REACTIONS = ['❤️', '🥹', '😂', '☕'];
+const EMPTY_ROOM = { items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, miniGame: null, plans: null };
+const WARM_REACTIONS = QUICK_REACTION_EMOJIS;
 const MOOD_COASTERS = [
   { id: 'COZY', label: 'Cozy', emoji: '☕', tone: 'tangerine' },
   { id: 'HEADS_DOWN', label: 'Heads down', emoji: '🎧', tone: 'sky' },
@@ -77,15 +79,19 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [coffeeSent, setCoffeeSent] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [keepingId, setKeepingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [actionMenu, setActionMenu] = useState(null);
+  const [customEmojiOpen, setCustomEmojiOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
   const [jumpHighlightId, setJumpHighlightId] = useState(null);
-  const [presence, setPresence] = useState(null);
+  const initialCachedRoom = peekContractTimeline(id);
+  const [presence, setPresence] = useState(() => initialCachedRoom?.presence || null);
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [moodBusy, setMoodBusy] = useState(false);
   const [miniGameOpen, setMiniGameOpen] = useState(false);
-  const [room, setRoom] = useState({ items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, miniGame: null, plans: null });
-  const [loading, setLoading] = useState(true);
+  const [room, setRoom] = useState(() => initialCachedRoom || EMPTY_ROOM);
+  const [loading, setLoading] = useState(() => !initialCachedRoom);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState('');
   const [unavailable, setUnavailable] = useState(false);
@@ -124,14 +130,19 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   useEffect(() => () => {
     if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current);
   }, []);
+  const closeActionMenu = useCallback(() => {
+    setActionMenu(null);
+    setCustomEmojiOpen(false);
+    setConfirmDeleteId(null);
+  }, []);
   useEffect(() => {
     if (!actionMenu) return undefined;
     const onPointerDown = (event) => {
       if (event.target.closest('[data-action-menu], [data-action-trigger]')) return;
-      setActionMenu(null);
+      closeActionMenu();
     };
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') setActionMenu(null);
+      if (event.key === 'Escape') closeActionMenu();
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -139,7 +150,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [actionMenu]);
+  }, [actionMenu, closeActionMenu]);
   useEffect(() => {
     if (loading) return;
     const previous = milestoneHistory.current;
@@ -214,9 +225,17 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   }, [focusEventId, initialContract]);
   useEffect(() => {
     aliveRef.current = true; backRef.current?.focus({ preventScroll: true });
+    const cached = peekContractTimeline(id);
+    if (cached) {
+      setRoom(cached);
+      if (cached.presence) setPresence(cached.presence);
+      setLoading(false);
+      scrollRef.current = { initial: true };
+    }
     setReplyTo(null);
-    setActionMenu(null);
+    closeActionMenu();
     void load();
+    void getDuoStory(id).catch(() => {});
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
     const onIncoming = (event) => {
       if (event.detail?.contractKey && event.detail.contractKey === friendship.contractKey) void load();
@@ -225,7 +244,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('hakoware-incoming-message', onIncoming);
     return () => { aliveRef.current = false; requestRef.current += 1; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('hakoware-incoming-message', onIncoming); };
-  }, [load, miniGameOpen, overlayOpen, friendship.contractKey]);
+  }, [id, load, miniGameOpen, overlayOpen, friendship.contractKey, closeActionMenu]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!aliveRef.current || unavailable) return;
     void pingDuoPresence(id, isTyping).then((res) => {
@@ -446,26 +465,87 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     }
   };
   const handleReact = async (item, emoji) => {
-    if (!item?.id) return;
-    setActionMenu(null);
+    if (!item?.id || item.deleted) return;
+    closeActionMenu();
     try {
       const result = await reactToContractMessage(id, item.id, emoji);
       if (!aliveRef.current) return;
-      setRoom((previous) => ({
-        ...previous,
-        items: previous.items.map((entry) => (entry.id === item.id ? { ...entry, reactions: result.reactions } : entry))
-      }));
+      setRoom((previous) => {
+        const next = {
+          ...previous,
+          items: previous.items.map((entry) => (entry.id === item.id ? { ...entry, reactions: result.reactions } : entry))
+        };
+        seedContractTimeline(id, next);
+        return next;
+      });
     } catch (err) {
       if (aliveRef.current) setError(err.message || 'Could not update reaction.');
     }
   };
+  const handleDeleteMessage = async (item) => {
+    if (!item?.id || !item.mine || item.deleted || deletingId) return;
+    closeActionMenu();
+    setDeletingId(item.id);
+    const snapshot = roomRef.current.items;
+    if (replyTo?.id === item.id) setReplyTo(null);
+    setRoom((previous) => {
+      const next = {
+        ...previous,
+        items: previous.items.map((entry) => (
+          entry.id === item.id
+            ? {
+                ...entry,
+                type: entry.type === 'CARE_POSTCARD' ? 'MESSAGE' : entry.type,
+                deleted: true,
+                text: '',
+                reactions: [],
+                voice: null,
+                voiceUnavailable: false,
+                replyTo: null,
+                postcard: null,
+                kept: false
+              }
+            : entry.replyTo?.id === item.id
+              ? { ...entry, replyTo: { ...entry.replyTo, text: t('Message deleted'), deleted: true } }
+              : entry
+        ))
+      };
+      seedContractTimeline(id, next);
+      return next;
+    });
+    try {
+      const result = await deleteContractMessage(id, item.id);
+      if (!aliveRef.current) return;
+      if (result?.item) {
+        setRoom((previous) => {
+          const next = {
+            ...previous,
+            items: previous.items.map((entry) => (entry.id === item.id ? result.item : entry))
+          };
+          seedContractTimeline(id, next);
+          return next;
+        });
+      }
+      void callbacks.current.onRefresh?.();
+    } catch (err) {
+      if (aliveRef.current) {
+        setRoom((previous) => ({ ...previous, items: snapshot }));
+        setError(err.message || t('Could not delete this message.'));
+      }
+    } finally {
+      if (aliveRef.current) setDeletingId(null);
+    }
+  };
   const toggleActionMenu = (itemId, targetEl) => {
+    setCustomEmojiOpen(false);
+    setConfirmDeleteId(null);
     setActionMenu((current) => {
       if (current?.id === itemId) return null;
       const rect = targetEl?.getBoundingClientRect?.();
       const listRect = listRef.current?.getBoundingClientRect?.();
-      const spaceAbove = rect && listRect ? rect.top - listRect.top : 200;
-      return { id: itemId, below: spaceAbove < 68 };
+      const spaceAbove = rect && listRect ? rect.top - listRect.top : 240;
+      const spaceBelow = rect && listRect ? listRect.bottom - rect.bottom : 240;
+      return { id: itemId, below: spaceAbove < 92 && spaceBelow > spaceAbove, spaceAbove, spaceBelow };
     });
   };
   const handleBubbleTap = (event, itemId) => {
@@ -548,8 +628,9 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     );
   };
   const renderActionTray = (item, canKeep) => {
-    if (actionMenu?.id !== item.id) return null;
+    if (actionMenu?.id !== item.id || item.deleted) return null;
     const myEmojis = new Set((item.reactions || []).filter((r) => r.mine).map((r) => r.emoji));
+    const confirmingDelete = confirmDeleteId === item.id;
     return (
       <div
         className={`friend-action-tray ${actionMenu.below ? 'is-below' : ''}`}
@@ -557,39 +638,89 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         role="toolbar"
         aria-label={t('Message actions')}
       >
-        {WARM_REACTIONS.map((emoji) => (
+        <div className="friend-action-tray-bar">
+          {WARM_REACTIONS.map((emoji) => (
+            <button
+              type="button"
+              key={emoji}
+              className={`friend-action-tray-emoji ${myEmojis.has(emoji) ? 'is-active' : ''}`}
+              aria-label={`${t('React')} ${emoji}`}
+              aria-pressed={myEmojis.has(emoji)}
+              onClick={() => void handleReact(item, emoji)}
+            >
+              {emoji}
+            </button>
+          ))}
           <button
             type="button"
-            key={emoji}
-            className={`friend-action-tray-emoji ${myEmojis.has(emoji) ? 'is-active' : ''}`}
-            aria-label={`${t('React')} ${emoji}`}
-            aria-pressed={myEmojis.has(emoji)}
-            onClick={() => void handleReact(item, emoji)}
+            className={`friend-action-tray-btn ${customEmojiOpen ? 'is-open-picker' : ''}`}
+            aria-label={t('More reactions')}
+            aria-expanded={customEmojiOpen}
+            title={t('More reactions')}
+            onClick={() => {
+              setConfirmDeleteId(null);
+              setCustomEmojiOpen((open) => {
+                const next = !open;
+                if (next && actionMenu && !actionMenu.below && actionMenu.spaceAbove < 280 && actionMenu.spaceBelow > actionMenu.spaceAbove) {
+                  setActionMenu((curr) => (curr ? { ...curr, below: true } : curr));
+                }
+                return next;
+              });
+            }}
           >
-            {emoji}
+            <SmilePlus size={15} />
           </button>
-        ))}
-        <span className="friend-action-tray-sep" aria-hidden="true" />
-        <button
-          type="button"
-          className="friend-action-tray-btn"
-          aria-label={t('Reply to message')}
-          title={t('Reply')}
-          onClick={() => startReply(item)}
-        >
-          <Reply size={15} />
-        </button>
-        {canKeep && (
+          <span className="friend-action-tray-sep" aria-hidden="true" />
           <button
             type="button"
-            className={`friend-action-tray-btn is-save ${item.kept ? 'is-kept' : ''}`}
-            disabled={item.kept || keepingId === item.id}
-            aria-label={item.kept ? t('Saved to keepsake shelf') : t('Save to keepsake shelf')}
-            title={item.kept ? t('Saved to keepsake shelf') : t('Save to keepsake shelf')}
-            onClick={() => void handleKeep(item)}
+            className="friend-action-tray-btn"
+            aria-label={t('Reply to message')}
+            title={t('Reply')}
+            onClick={() => startReply(item)}
           >
-            <Bookmark size={14} fill={item.kept ? 'currentColor' : 'none'} />
+            <Reply size={15} />
           </button>
+          {canKeep && (
+            <button
+              type="button"
+              className={`friend-action-tray-btn is-save ${item.kept ? 'is-kept' : ''}`}
+              disabled={item.kept || keepingId === item.id}
+              aria-label={item.kept ? t('Saved to keepsake shelf') : t('Save to keepsake shelf')}
+              title={item.kept ? t('Saved to keepsake shelf') : t('Save to keepsake shelf')}
+              onClick={() => void handleKeep(item)}
+            >
+              <Bookmark size={14} fill={item.kept ? 'currentColor' : 'none'} />
+            </button>
+          )}
+          {item.mine && (
+            confirmingDelete ? (
+              <button
+                type="button"
+                className="friend-action-tray-confirm-del"
+                disabled={deletingId === item.id}
+                aria-label={t('Confirm delete')}
+                onClick={() => void handleDeleteMessage(item)}
+              >
+                {t('Delete?')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="friend-action-tray-btn is-danger"
+                aria-label={t('Delete message')}
+                title={t('Delete')}
+                onClick={() => { setCustomEmojiOpen(false); setConfirmDeleteId(item.id); }}
+              >
+                <Trash2 size={14} />
+              </button>
+            )
+          )}
+        </div>
+        {customEmojiOpen && (
+          <CustomEmojiPicker
+            activeEmojis={myEmojis}
+            onPick={(emoji) => void handleReact(item, emoji)}
+          />
         )}
       </div>
     );
@@ -666,7 +797,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />{t('Checked in, +{xp} Duo XP', { xp: item.checkin.xp })}</span>}
       </article>;
     }
-    const canKeepMessage = Boolean(item.text) && !item.voice;
+    const canKeepMessage = !item.deleted && Boolean(item.text) && !item.voice;
+    const timeFormatted = new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' });
     return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event ${conversation ? 'conversation' : 'shared-event'} ${routine ? 'is-routine' : ''} ${item.mine ? 'mine' : 'theirs'} ${groupedBefore ? 'is-grouped-before' : ''} ${groupedAfter ? 'is-grouped-after' : ''} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
       {conversation ? <>
         <div className="friend-bubble-row">
@@ -677,22 +809,35 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           )}
           <div className="friend-bubble-stage">
             {renderActionTray(item, canKeepMessage)}
-            <div className={`friend-message-bubble ${item.voice || item.voiceUnavailable ? 'has-voice' : ''}`} onClick={(event) => handleBubbleTap(event, item.id)}>
+            <div className={`friend-message-bubble ${item.voice || item.voiceUnavailable ? 'has-voice' : ''} ${item.deleted ? 'is-deleted' : ''}`} onClick={(event) => { if (!item.deleted) handleBubbleTap(event, item.id); }}>
               {!item.mine && <span className="friend-message-author friend-space-sr-only">{item.actorName}</span>}
-              {renderReplyQuote(item.replyTo)}
-              {item.voice ? <VoiceMessage voice={item.voice} /> : <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} />}
-              {item.voiceUnavailable && <small>{t('Audio is no longer available.')}</small>}
-              <span className="friend-message-meta">
-                {item.kept && <span className="friend-message-kept-mark" title={t('Saved to keepsake shelf')} aria-label={t('Saved to keepsake shelf')}><Bookmark size={11} fill="currentColor" /></span>}
-                <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
-                {item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')} title={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')}>{item.receipt.status === 'READ' ? <CheckCheck size={15} /> : <Check size={15} />}</span>}
-              </span>
-              {item.mine && item.checkin?.status === 'NEEDS_ACTION' && <span className="friend-message-checkin-note">{item.checkin.reason}</span>}
+              {item.deleted ? (
+                <div className="friend-message-body">
+                  <p className="friend-message-deleted-copy">{t('Message deleted')}</p>
+                  <span className="friend-message-meta">
+                    <time dateTime={item.createdAt}>{timeFormatted}</time>
+                  </span>
+                </div>
+              ) : (
+                <>
+                  {renderReplyQuote(item.replyTo)}
+                  <div className={`friend-message-body ${item.voice || item.voiceUnavailable ? 'is-voice' : ''}`}>
+                    {item.voice ? <VoiceMessage voice={item.voice} /> : <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} />}
+                    {item.voiceUnavailable && <small>{t('Audio is no longer available.')}</small>}
+                    <span className="friend-message-meta">
+                      {item.kept && <span className="friend-message-kept-mark" title={t('Saved to keepsake shelf')} aria-label={t('Saved to keepsake shelf')}><Bookmark size={11} fill="currentColor" /></span>}
+                      <time dateTime={item.createdAt}>{timeFormatted}</time>
+                      {item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')} title={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')}>{item.receipt.status === 'READ' ? <CheckCheck size={15} /> : <Check size={15} />}</span>}
+                    </span>
+                  </div>
+                  {item.mine && item.checkin?.status === 'NEEDS_ACTION' && <span className="friend-message-checkin-note">{item.checkin.reason}</span>}
+                </>
+              )}
             </div>
           </div>
-          {renderActionTrigger(item)}
+          {!item.deleted && renderActionTrigger(item)}
         </div>
-        {renderReactions(item)}
+        {!item.deleted && renderReactions(item)}
         {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />{t('Checked in, +{xp} Duo XP', { xp: item.checkin.xp })}</span>}
       </> : <div className="friend-shared-event"><span className="friend-event-label">{item.text}{item.xp > 0 && <small>+{item.xp} {t('Duo XP')}</small>}</span>
         {item.milestone && <button type="button" className="friend-milestone-replay" onClick={() => showGameMoment({ userId: currentUserId, contractId: id, eventId: item.id, type: item.type, milestone: item.milestone })}>{item.type === 'SEASON_COMPLETED' ? t('Relive the season') : t('A shared win. Take a look.')}</button>}
@@ -896,12 +1041,14 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                   <div className="friend-bubble-stage">
                     <div className="friend-message-bubble">
                       {renderReplyQuote(pending.replyTo)}
-                      <p>{pending.text}</p>
-                      <span className="friend-message-meta" role="status">
-                        {pending.status === 'SENDING'
-                          ? <><LoaderCircle size={13} className="friend-sending-icon" />{t('Sending')}</>
-                          : <><AlertCircle size={13} />{t('Delivery unconfirmed')}</>}
-                      </span>
+                      <div className="friend-message-body">
+                        <p>{pending.text}</p>
+                        <span className="friend-message-meta" role="status">
+                          {pending.status === 'SENDING'
+                            ? <><LoaderCircle size={13} className="friend-sending-icon" />{t('Sending')}</>
+                            : <><AlertCircle size={13} />{t('Delivery unconfirmed')}</>}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>

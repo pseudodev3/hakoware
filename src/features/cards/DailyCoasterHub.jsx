@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Coffee, Sparkles, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { equipCollectibleCharm, flipDailyCoaster, getPlayHub } from '../../services/cardService';
+import { equipCollectibleCharm, flipDailyCoaster, getPlayHub, peekPlayHub } from '../../services/cardService';
 import { CardArtwork } from './CardArtwork';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './CozyGames.css';
@@ -9,7 +9,7 @@ import './CozyGames.css';
 export const DailyCoasterHub = ({ compact = false, showCharms = true, onReward, showToast }) => {
   const { refreshUser } = useAuth();
   const { isZh, t } = useLanguage();
-  const [hub, setHub] = useState(null);
+  const [hub, setHub] = useState(() => peekPlayHub() || null);
   const [flippingSlot, setFlippingSlot] = useState(null);
   const [reward, setReward] = useState(null);
   const [charmBusy, setCharmBusy] = useState(false);

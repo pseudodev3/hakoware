@@ -8,6 +8,8 @@ import {
   equipCollectibleCharm,
   getCardCollection,
   getPlayHub,
+  peekCardCollection,
+  peekPlayHub,
   respondToCardOffer,
 } from '../../services/cardService';
 import { CardArtwork } from './CardArtwork';
@@ -24,10 +26,11 @@ export const CardCollection = ({
 }) => {
   const { user, refreshUser } = useAuth();
   const { isZh, t } = useLanguage();
-  const [data, setData] = useState(null);
-  const [hub, setHub] = useState(null);
+  const initialCards = peekCardCollection();
+  const [data, setData] = useState(() => initialCards || null);
+  const [hub, setHub] = useState(() => peekPlayHub() || null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCards);
   const [tab, setTab] = useState(focusTradeId ? 'offers' : 'collection');
   const [filter, setFilter] = useState('all');
   const [sheet, setSheet] = useState(null);

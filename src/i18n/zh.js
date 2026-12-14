@@ -1066,6 +1066,18 @@ export const ZH_STRINGS = {
 
   // Legal Page chrome
   'Back to Hakoware': '返回 Hakoware',
+  'Message deleted': '消息已删除',
+  'Delete?': '确认删除？',
+  'Delete message': '删除消息',
+  'Confirm delete': '确认删除',
+  'Could not delete this message.': '暂时无法删除这条消息。',
+  'More reactions': '更多表情',
+  'Custom reaction emoji': '自定义表情回应',
+  'Pick any emoji…': '输入或选择任意表情…',
+  'Type or paste any emoji': '输入或粘贴任意表情',
+  'Use': '使用',
+  'Recent': '最近使用',
+  'Message reactions': '消息表情回应',
   'Privacy Policy': '隐私政策',
   'Terms of Use': '使用条款',
   'Community Guidelines': '社区准则',

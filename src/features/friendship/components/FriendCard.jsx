@@ -7,6 +7,7 @@ import './DuoCare.css';
 import { duoStyle } from '../../../lib/duoIdentity';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
 import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
+import { prefetchContractTimeline } from '../../../services/friendshipService';
 
 export const FriendCard = ({ friendship, currentUserId, socialState, socialStatus = 'ready', onOpen, onAction }) => {
   const { lang, t } = useLanguage();
@@ -43,6 +44,8 @@ export const FriendCard = ({ friendship, currentUserId, socialState, socialStatu
         className="friend-card-open"
         aria-label={`Open conversation with ${name}`}
         aria-describedby={`friend-preview-${id}${unread ? ` friend-updates-${id}` : ''}`}
+        onPointerEnter={() => void prefetchContractTimeline(id).catch(() => {})}
+        onFocus={() => void prefetchContractTimeline(id).catch(() => {})}
         onClick={() => onOpen(friendship)}
       >
         <UserAvatar person={partner} size="lg" decorative />

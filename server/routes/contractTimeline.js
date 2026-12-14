@@ -7,7 +7,7 @@ const ContractEvent = require('../models/ContractEvent');
 const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage, updateDuoPresence } = require('../services/contractTimeline');
-const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
+const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, deleteContractMessage, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
 const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout, addSpecialDate, removeSpecialDate } = require('../services/duoPlans');
 const { sendRouteError } = require('../services/httpError');
@@ -76,6 +76,10 @@ router.post('/:id/postcards', auth, messageLimiter, activeParticipant, async (re
 router.post('/:id/messages/:eventId/react', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await toggleMessageReaction(req.friendship, req.user.id, req.params.eventId, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not update reaction'); }
+});
+router.delete('/:id/messages/:eventId', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await deleteContractMessage(req.friendship, req.user.id, req.params.eventId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not delete this message'); }
 });
 router.post('/:id/mood', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await setDuoMood(req.friendship, req.user.id, req.body)); }

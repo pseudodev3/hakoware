@@ -1,13 +1,29 @@
 import { api } from '../lib/api';
-import { invalidateResource } from '../lib/resourceCache';
+import { fetchResource, invalidateResource, peekResource, seedResource } from '../lib/resourceCache';
 import { RESOURCE_KEYS } from './bootstrapService';
 
-export const getDuels = () => api.get('/duels');
-export const getDuel = id => api.get(`/duels/${encodeURIComponent(id)}`);
+const DUELS_KEY = 'duels-list';
+const duelKey = (id) => `duel:${id}`;
+
+export const peekDuels = () => peekResource(DUELS_KEY);
+export const prefetchDuels = () => fetchResource(DUELS_KEY, () => api.get('/duels'), { ttl: 15000 });
+export const peekDuel = (id) => (id ? peekResource(duelKey(id)) : null);
+
+export const getDuels = async () => {
+  const data = await api.get('/duels');
+  seedResource(DUELS_KEY, data);
+  return data;
+};
+export const getDuel = async id => {
+  const data = await api.get(`/duels/${encodeURIComponent(id)}`);
+  seedResource(duelKey(id), data);
+  return data;
+};
 export const getOpenTable = ticketId => api.get(`/duels/open-table${ticketId ? `?ticket=${encodeURIComponent(ticketId)}` : ''}`);
 export const enterOpenTable = clientId => api.post('/duels/open-table/enter', { clientId });
 export const leaveOpenTable = ticketId => api.post('/duels/open-table/leave', { ticketId });
 const refreshActivity = () => {
+  invalidateResource(DUELS_KEY);
   invalidateResource(RESOURCE_KEYS.notifications);
   invalidateResource(RESOURCE_KEYS.aura);
   invalidateResource(RESOURCE_KEYS.you);

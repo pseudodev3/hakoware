@@ -3,6 +3,20 @@ const { createHash } = require('node:crypto');
 const DAY_MS = 86400000;
 
 const REACTION_EMOJIS = Object.freeze(['❤️', '🥹', '😂', '☕']);
+const graphemeSegmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
+const EMOJI_GRAPHEME_RE = /\p{Extended_Pictographic}|^[\u{1F1E6}-\u{1F1FF}]{2}$|^[#*0-9]\uFE0F?\u20E3$/u;
+const DISALLOWED_EMOJI_CHARS_RE = /[\s\p{Cc}]/u;
+
+const normalizeReactionEmoji = (raw) => {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 24 || DISALLOWED_EMOJI_CHARS_RE.test(trimmed)) return null;
+  const segments = Array.from(graphemeSegmenter.segment(trimmed), (part) => part.segment);
+  if (segments.length !== 1) return null;
+  const grapheme = segments[0];
+  if (!EMOJI_GRAPHEME_RE.test(grapheme)) return null;
+  return grapheme;
+};
 
 const MOOD_OPTIONS = Object.freeze([
   { id: 'COZY', label: 'Cozy', emoji: '☕', tone: 'tangerine' },
@@ -55,13 +69,22 @@ const serializeReactions = (raw, viewerId) => {
   const counts = new Map();
   const viewerKey = id(viewerId);
   for (const [userId, emoji] of Object.entries(raw)) {
-    if (!REACTION_EMOJIS.includes(emoji)) continue;
-    const entry = counts.get(emoji) || { emoji, count: 0, mine: false };
+    const valid = normalizeReactionEmoji(emoji);
+    if (!valid) continue;
+    const entry = counts.get(valid) || { emoji: valid, count: 0, mine: false };
     entry.count += 1;
     if (String(userId) === viewerKey) entry.mine = true;
-    counts.set(emoji, entry);
+    counts.set(valid, entry);
   }
-  return REACTION_EMOJIS.map((emoji) => counts.get(emoji)).filter(Boolean);
+  const ordered = [];
+  for (const emoji of REACTION_EMOJIS) {
+    if (counts.has(emoji)) {
+      ordered.push(counts.get(emoji));
+      counts.delete(emoji);
+    }
+  }
+  const custom = [...counts.values()].sort((a, b) => b.count - a.count);
+  return [...ordered, ...custom];
 };
 
 const activeMoodSlot = (slot, now = new Date()) => {
@@ -106,6 +129,7 @@ const serializeWeeklyReflection = (friendship, viewerId, now = new Date()) => {
 
 module.exports = {
   REACTION_EMOJIS,
+  normalizeReactionEmoji,
   MOOD_OPTIONS,
   DUO_GIFTS,
   WEEKLY_PROMPTS,

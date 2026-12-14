@@ -128,6 +128,29 @@ async function main() {
     assert.deepEqual(r3.data.reactions, [{ emoji: '❤️', count: 1, mine: false }]);
     assert.equal((await req(outsider, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '❤️' })).status, 404);
 
+    // 6b. Custom emoji reactions (ZWJ, skin-tone, arbitrary single emoji) + invalid input rejection.
+    const rCustom = await req(maya, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '🫶' });
+    assert.equal(rCustom.status, 200);
+    assert.ok(rCustom.data.reactions.some((entry) => entry.emoji === '🫶' && entry.mine === true));
+    const rZwj = await req(maya, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '❤️‍🔥' });
+    assert.equal(rZwj.status, 200);
+    assert.ok(rZwj.data.reactions.some((entry) => entry.emoji === '❤️‍🔥' && entry.mine === true));
+    assert.equal((await req(maya, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: 'abc' })).status, 400);
+    assert.equal((await req(maya, `/friendships/${duo._id}/messages/${sent.data.item.id}/react`, { emoji: '🔥🔥' })).status, 400);
+
+    // 6c. Message deletion: partner cannot delete sender's message; sender wipes text & reactions cleanly.
+    const msgToDelete = await req(ari, `/friendships/${duo._id}/messages`, { clientId: randomUUID(), text: 'Oops typo message' });
+    assert.equal(msgToDelete.status, 200);
+    const delId = msgToDelete.data.item.id;
+    assert.equal((await req(maya, `/friendships/${duo._id}/messages/${delId}`, null, 'DELETE')).status, 403);
+    assert.equal((await req(outsider, `/friendships/${duo._id}/messages/${delId}`, null, 'DELETE')).status, 404);
+    const deleted = await req(ari, `/friendships/${duo._id}/messages/${delId}`, null, 'DELETE');
+    assert.equal(deleted.status, 200);
+    assert.equal(deleted.data.item.deleted, true);
+    assert.equal(deleted.data.item.text, '');
+    assert.deepEqual(deleted.data.item.reactions, []);
+    assert.equal((await req(maya, `/friendships/${duo._id}/messages/${delId}/react`, { emoji: '🔥' })).status, 409);
+
     // 7. Shared Mood Coaster (set, partner sees it, clear).
     const m1 = await req(ari, `/friendships/${duo._id}/mood`, { mood: 'COZY' });
     assert.equal(m1.status, 200);

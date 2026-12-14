@@ -3,6 +3,8 @@ const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
+const VoiceNote = require('../models/VoiceNote');
+const { deleteObject } = require('./bucketStorage');
 const { checkinState, enrichEvents } = require('./contractTimeline');
 const { performContractCheckin } = require('./contractCheckin');
 const { sendWarmRitualEmail } = require('./emailService');
@@ -10,6 +12,7 @@ const { publicKey } = require('./clientViews');
 const { sendPushToUser } = require('./webPush');
 const {
   REACTION_EMOJIS,
+  normalizeReactionEmoji,
   MOOD_OPTIONS,
   DUO_GIFTS,
   isoWeekKey,
@@ -161,6 +164,7 @@ const saveKeepsake = async (friendship, viewerId, body = {}) => {
       type: { $in: ['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPLY'] }
     }).lean();
     if (!event) fail(404, 'That moment is no longer available.');
+    if (event.metadata?.deletedAt) fail(409, 'This message was deleted.');
     eventId = event._id;
     const isVoice = event.type === 'MESSAGE' && event.metadata?.kind === 'VOICE';
     kind = event.type === 'CARE_POSTCARD' ? 'POSTCARD' : isVoice ? 'VOICE' : 'MESSAGE';
@@ -373,8 +377,8 @@ const REACTABLE_TYPES = Object.freeze(['MESSAGE', 'CARE_POSTCARD', 'CHECKIN_REPL
 
 const toggleMessageReaction = async (friendship, viewerId, eventId, body = {}) => {
   if (!mongoose.isValidObjectId(eventId)) fail(400, 'Choose a valid message to react to.');
-  const emoji = typeof body.emoji === 'string' ? body.emoji.trim() : '';
-  if (!REACTION_EMOJIS.includes(emoji)) fail(400, 'Choose one of the warm reactions.');
+  const emoji = normalizeReactionEmoji(body.emoji);
+  if (!emoji) fail(400, 'Choose a single emoji reaction.');
 
   const event = await ContractEvent.findOne({
     _id: eventId,
@@ -382,6 +386,7 @@ const toggleMessageReaction = async (friendship, viewerId, eventId, body = {}) =
     type: { $in: REACTABLE_TYPES }
   });
   if (!event) fail(404, 'Message not found in this conversation.');
+  if (event.metadata?.deletedAt) fail(409, 'This message was deleted.');
 
   const viewerKey = id(viewerId);
   const current = event.metadata?.reactions?.[viewerKey] || null;
@@ -397,6 +402,66 @@ const toggleMessageReaction = async (friendship, viewerId, eventId, body = {}) =
     success: true,
     eventId: id(event._id),
     reactions: serializeReactions(updated?.metadata?.reactions, viewerId)
+  };
+};
+
+const deleteContractMessage = async (friendship, viewerId, eventId) => {
+  if (!mongoose.isValidObjectId(eventId)) fail(400, 'Choose a valid message to delete.');
+
+  const event = await ContractEvent.findOne({
+    _id: eventId,
+    friendshipId: friendship._id,
+    type: { $in: REACTABLE_TYPES }
+  });
+  if (!event) fail(404, 'Message not found in this conversation.');
+  if (id(event.userId) !== id(viewerId)) fail(403, 'You can only delete your own messages.');
+
+  if (!event.metadata?.deletedAt) {
+    const voiceId = event.metadata?.voiceNoteId;
+    if (voiceId && mongoose.isValidObjectId(voiceId)) {
+      const voice = await VoiceNote.findOne({ _id: voiceId, friendshipId: friendship._id }).select('storageKey').lean();
+      if (voice?.storageKey) {
+        await deleteObject(voice.storageKey).catch(() => {});
+      }
+      await VoiceNote.deleteOne({ _id: voiceId, friendshipId: friendship._id }).catch(() => {});
+    }
+
+    const now = new Date();
+    await ContractEvent.updateOne(
+      { _id: event._id },
+      {
+        $set: {
+          'metadata.deletedAt': now,
+          'metadata.text': '',
+          'metadata.reactions': {},
+          'metadata.voiceNoteId': null
+        },
+        $unset: { 'metadata.replyTo': '' }
+      }
+    );
+
+    await Promise.all([
+      ContractEvent.updateMany(
+        { friendshipId: friendship._id, 'metadata.replyTo.id': id(event._id) },
+        { $set: { 'metadata.replyTo.text': 'Message deleted', 'metadata.replyTo.deleted': true } }
+      ).catch(() => {}),
+      Friendship.updateOne(
+        { _id: friendship._id },
+        { $pull: { keepsakes: { eventId: event._id } } }
+      ).catch(() => {}),
+      Notification.updateMany(
+        { friendshipId: friendship._id, contractEventId: event._id },
+        { $set: { message: 'Message deleted' } }
+      ).catch(() => {})
+    ]);
+  }
+
+  const fresh = await ContractEvent.findById(event._id).lean();
+  const items = fresh ? await enrichEvents([fresh], friendship, viewerId) : [];
+  return {
+    success: true,
+    eventId: id(event._id),
+    item: items[0] || null
   };
 };
 
@@ -667,6 +732,7 @@ module.exports = {
   openCapsule,
   sendPostcard,
   toggleMessageReaction,
+  deleteContractMessage,
   setDuoMood,
   answerWeeklyReflection,
   pinWeeklyReflection,
