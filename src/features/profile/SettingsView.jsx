@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, KeyRound, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
+import { ChevronRight, KeyRound, LogOut, Moon, ShieldCheck, Sun, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -177,6 +177,17 @@ export const SettingsView = ({ showToast, onNavigate }) => {
         <div className="settings-section-head">
           <h2>{t('Account')}</h2>
         </div>
+
+        {user?.isFounder && (
+          <Link className="account-logout-row" to="/founder">
+            <span className="account-logout-icon"><ShieldCheck size={18} strokeWidth={1.6} /></span>
+            <span className="account-logout-copy">
+              <strong>{t('Founder console')}</strong>
+              <small>{t('Live metrics, Aura refill & admin tools.')}</small>
+            </span>
+            <span className="account-logout-label">{t('Open')}</span>
+          </Link>
+        )}
 
         <button
           className="account-logout-row"

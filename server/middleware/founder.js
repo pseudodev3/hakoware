@@ -7,10 +7,12 @@ const founderEmails = () => new Set(
     .filter(Boolean)
 );
 
-module.exports = async function founder(req, res, next) {
+const isFounderEmail = (email) => Boolean(email && founderEmails().has(String(email).trim().toLowerCase()));
+
+async function founder(req, res, next) {
   try {
-    const user = await User.findById(req.user.id).select('email isTestAccount');
-    if (!user || user.isTestAccount || !founderEmails().has(String(user.email).toLowerCase())) {
+    const user = await User.findById(req.user.id).select('email username usernameNormalized isTestAccount');
+    if (!user || user.isTestAccount || !isFounderEmail(user.email)) {
       return res.status(403).json({ msg: 'Founder access only' });
     }
     req.founder = user;
@@ -19,4 +21,8 @@ module.exports = async function founder(req, res, next) {
     console.error('Founder access check failed:', error.message);
     return res.status(500).json({ msg: 'Could not verify founder access' });
   }
-};
+}
+
+founder.isFounderEmail = isFounderEmail;
+
+module.exports = founder;

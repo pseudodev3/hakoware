@@ -1189,5 +1189,8 @@ export const ZH_STRINGS = {
   'Botanical': '植物标本',
   'Lacquer': '朱漆金印',
   'Blueprint': '建筑蓝图',
-  'Hearth': '暖炉常客'
+  'Hearth': '暖炉常客',
+  'Founder console': '创始人控制台',
+  'Live metrics, Aura refill & admin tools.': '实时数据、光环值充值与管理工具。',
+  'Could not reach Hakoware right now. Check your connection and try again.': '暂时无法连接 Hakoware，请检查网络后重试。'
 };

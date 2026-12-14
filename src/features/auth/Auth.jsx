@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, AtSign, Eye, EyeOff, Lock, Mail, MessageCircle, Moon, Sun, UsersRound } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, AtSign, Eye, EyeOff, Lock, Mail, MessageCircle, Moon, Sun, UsersRound } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LanguageToggle } from '../../i18n/LanguageToggle';
@@ -141,21 +141,21 @@ export const Login = ({ onToggle, onBack, showToast, inviteToken = '' }) => {
         <AuthBrand eyebrow={t('Pick up where you left off')} title={t('Your people are here.')} description={t('Sign in to your conversations, shared moments and Duos.')} />
         <InviteWelcomeBanner token={inviteToken} />
         <form className="auth-form" onSubmit={handleSubmit}>
-          {error && <div className="auth-error-banner" role="alert">{error}</div>}
+          {error && <p className="auth-error-banner" role="alert"><AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" /><span>{error}</span></p>}
           <Input
             label={t('Username or email')}
             type="text"
             placeholder={t('@username or you@example.com')}
             icon={AtSign}
             value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
+            onChange={(e) => { setIdentifier(e.target.value); if (error) setError(''); }}
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
             required
           />
           <div className="input-with-action-label">
-            <PasswordInput placeholder={t('Your password')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <PasswordInput placeholder={t('Your password')} autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); if (error) setError(''); }} required />
             <button type="button" className="forgot-link" onClick={() => setShowForgot(true)}>{t('Forgot password')}</button>
           </div>
           <Button variant="aura" className="w-full" size="lg" loading={loading} type="submit">{t('Log in')}</Button>
@@ -198,14 +198,14 @@ export const Signup = ({ onToggle, onBack, inviteToken = '' }) => {
         <AuthBrand eyebrow={t('Start something together')} title={t('Your Duo starts here.')} description={t('Claim a username. Then bring the person you want to stay close to.')} />
         <InviteWelcomeBanner token={inviteToken} />
         <form className="auth-form" onSubmit={handleSubmit}>
-          {error && <div className="auth-error-banner" role="alert">{error}</div>}
+          {error && <p className="auth-error-banner" role="alert"><AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" /><span>{error}</span></p>}
           <Input
             label={t('Username')}
             type="text"
             placeholder="ghostt"
             icon={AtSign}
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => { setUsername(e.target.value); if (error) setError(''); }}
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
@@ -220,12 +220,12 @@ export const Signup = ({ onToggle, onBack, inviteToken = '' }) => {
             placeholder="you@example.com"
             icon={Mail}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }}
             autoComplete="email"
             required
           />
           <p className="auth-field-note">{t('Used for recovery and important account notifications.')}</p>
-          <PasswordInput placeholder={t('At least 8 characters')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} required />
+          <PasswordInput placeholder={t('At least 8 characters')} value={password} onChange={(e) => { setPassword(e.target.value); if (error) setError(''); }} autoComplete="new-password" minLength={8} required />
           <Button variant="aura" className="w-full" size="lg" loading={loading} type="submit">{t('Create account')}</Button>
         </form>
         <p className="auth-legal">{t('Your email stays private. Read our')} <Link to="/terms">{t('Terms')}</Link> {t('and')} <Link to="/privacy">{t('Privacy policy')}</Link>.</p>
@@ -261,14 +261,14 @@ export const ClaimUsername = () => {
           description={t('This becomes your public @username. Your email stays private and continues handling recovery and important account messages.')}
         />
         <form className="auth-form" onSubmit={handleSubmit}>
-          {error && <div className="auth-error-banner" role="alert">{error}</div>}
+          {error && <p className="auth-error-banner" role="alert"><AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" /><span>{error}</span></p>}
           <Input
             label={t('Username')}
             type="text"
             placeholder="ghostt"
             icon={AtSign}
             value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            onChange={(event) => { setUsername(event.target.value); if (error) setError(''); }}
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}

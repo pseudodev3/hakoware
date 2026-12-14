@@ -93,6 +93,7 @@ app.use('/api/presentation', require('./routes/presentation'));
 app.use('/api/cosmetics', require('./routes/cosmetics'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/growth', require('./routes/growth'));
+app.use('/api/founder', require('./routes/founderAdmin'));
 app.use('/api/test-lab', require('./routes/testLab'));
 
 app.get('/health', (req, res) => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { Input } from '../../shared/components/Input';
 import { Button } from '../../shared/components/Button';
 import { api } from '../../lib/api';
@@ -88,7 +88,7 @@ export const ResetPassword = ({ showToast }) => {
 
         {!success ? (
           <form className="auth-form" onSubmit={handleSubmit}>
-            {error && <div className="auth-error-banner" role="alert">{error}</div>}
+            {error && <p className="auth-error-banner" role="alert"><AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" /><span>{error}</span></p>}
 
             <Input
               label={t('New password')}
@@ -96,7 +96,7 @@ export const ResetPassword = ({ showToast }) => {
               placeholder="••••••••"
               icon={Lock}
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => { setPassword(event.target.value); if (error) setError(''); }}
               required
             />
 
@@ -106,7 +106,7 @@ export const ResetPassword = ({ showToast }) => {
               placeholder="••••••••"
               icon={Lock}
               value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
+              onChange={(event) => { setConfirmPassword(event.target.value); if (error) setError(''); }}
               required
             />
 
