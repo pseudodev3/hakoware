@@ -156,9 +156,15 @@ router.post('/login', loginLimiter, loginAccountLimiter, async (req, res) => {
       ? { email: normalizeEmail(identifier) }
       : { usernameNormalized: normalizeUsername(identifier) };
 
-    const user = identifier ? await User.findOne(query).select('+password') : null;
+    const user = identifier ? await User.findOne(query).select('+password +suspendedAt +suspendedReason') : null;
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(400).json({ msg: 'Invalid username/email or password' });
+    }
+    if (user.suspendedAt) {
+      const reason = String(user.suspendedReason || '').trim();
+      return res.status(403).json({
+        msg: reason ? `This account has been suspended: ${reason}` : 'This account has been suspended.'
+      });
     }
     return res.json({ token: signToken(user), user: currentUserView(user) });
   } catch (err) {

@@ -123,6 +123,11 @@
   gap: 6px 18px;
   padding: 12px 4px 0;
 }
+a.account-logout-row {
+  text-decoration: none;
+  color: inherit;
+}
+
 .account-logout-row.is-danger-row .account-logout-icon,
 .account-logout-row.is-danger-row .account-logout-copy strong,
 .account-logout-row.is-danger-row .account-logout-label {

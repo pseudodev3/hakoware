@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { partnerEscrowAmount, wantedStateFor } = require('./wantedBounty');
 const { maskFor } = require('./quietIdentity');
+const { isFounderEmail } = require('../middleware/founder');
 
 const toPlain = (value) => {
   if (!value) return {};
@@ -31,6 +32,7 @@ const currentUserView = (value) => {
     auraBalance: Number(data.auraBalance) || 0,
     plusInterestAt: data.plusInterestAt || null,
     isTestAccount: Boolean(data.isTestAccount),
+    ...(data.email && !data.isTestAccount && isFounderEmail(data.email) ? { isFounder: true } : {}),
     publicMask: data._id ? maskFor(data._id) : null,
     privacySettings: {
       optOutPublicBankruptcy: Boolean(data.privacySettings?.optOutPublicBankruptcy)

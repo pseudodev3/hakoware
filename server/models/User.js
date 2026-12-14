@@ -84,7 +84,9 @@ const UserSchema = new mongoose.Schema({
   },
   resetPasswordToken: { type: String, select: false },
   resetPasswordExpire: { type: Date, select: false },
-  inviteToken: { type: String, select: false, unique: true, sparse: true, default: undefined }
+  inviteToken: { type: String, select: false, unique: true, sparse: true, default: undefined },
+  suspendedAt: { type: Date, default: null, select: false },
+  suspendedReason: { type: String, default: '', maxlength: 240, select: false }
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', UserSchema);

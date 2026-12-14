@@ -14,8 +14,11 @@ module.exports = async function auth(req, res, next) {
     const userId = decoded?.user?.id;
     if (!userId) return res.status(401).json({ msg: 'Token is not valid' });
 
-    const user = await User.findById(userId).select('_id authVersion');
+    const user = await User.findById(userId).select('_id authVersion +suspendedAt');
     if (!user) return res.status(401).json({ msg: 'Token is not valid' });
+    if (user.suspendedAt) {
+      return res.status(403).json({ msg: 'This account has been suspended.' });
+    }
 
     const tokenVersion = Number(decoded.user.v) || 0;
     const currentVersion = Number(user.authVersion) || 0;

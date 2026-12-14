@@ -34,9 +34,26 @@ const getHeaders = (token) => {
   };
 };
 
+const NETWORK_ERROR_RE = /^(?:load failed|failed to fetch|networkerror|network request failed|the internet connection appears to be offline)/i;
+const friendlyNetworkError = (error) => {
+  const msg = String(error?.message || '').trim();
+  if (error?.name === 'TypeError' || NETWORK_ERROR_RE.test(msg)) {
+    return Object.assign(new Error('Could not reach Hakoware right now. Check your connection and try again.'), { code: 'NETWORK_ERROR' });
+  }
+  return error;
+};
+
+const safeFetch = async (url, options) => {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    throw friendlyNetworkError(error);
+  }
+};
+
 const requestWithJson = async (method, endpoint, data) => {
   const token = localStorage.getItem('token');
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await safeFetch(`${API_URL}${endpoint}`, {
     method,
     headers: getHeaders(token),
     body: JSON.stringify(data)
@@ -47,7 +64,7 @@ const requestWithJson = async (method, endpoint, data) => {
 export const api = {
   get: async (endpoint) => {
     const token = localStorage.getItem('token');
-    const response = await fetch(`${API_URL}${endpoint}`, { headers: getHeaders(token) });
+    const response = await safeFetch(`${API_URL}${endpoint}`, { headers: getHeaders(token) });
     return handleResponse(response, token);
   },
 
@@ -59,7 +76,7 @@ export const api = {
 
   delete: async (endpoint) => {
     const token = localStorage.getItem('token');
-    const response = await fetch(`${API_URL}${endpoint}`, {
+    const response = await safeFetch(`${API_URL}${endpoint}`, {
       method: 'DELETE',
       headers: getHeaders(token)
     });
@@ -68,7 +85,7 @@ export const api = {
 
   upload: async (endpoint, formData) => {
     const token = localStorage.getItem('token');
-    const response = await fetch(`${API_URL}${endpoint}`, {
+    const response = await safeFetch(`${API_URL}${endpoint}`, {
       method: 'POST',
       headers: {
         ...(token ? { 'x-auth-token': token } : {})

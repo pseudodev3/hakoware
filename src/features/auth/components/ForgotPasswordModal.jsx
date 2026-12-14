@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Mail, ShieldCheck } from 'lucide-react';
 import { Modal } from '../../../shared/components/Modal';
 import { Input } from '../../../shared/components/Input';
 import { Button } from '../../../shared/components/Button';
@@ -36,20 +36,9 @@ export const ForgotPasswordModal = ({ isOpen, onClose, showToast }) => {
       <div className="recovery-content" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         {!submitted ? (
           <>
-            <div className="association-notice glass" style={{
-              padding: '16px',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--surface-soft)',
-              border: '1px solid var(--border-subtle)',
-              display: 'flex',
-              gap: '12px',
-              alignItems: 'flex-start'
-            }}>
-              <AlertCircle size={20} color="var(--aura-gold)" style={{ flexShrink: 0, marginTop: '2px' }} />
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: '1.55' }}>
-                {t('Enter the email address connected to your Hakoware account and we will send you a password reset link.')}
-              </p>
-            </div>
+            <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: '1.55' }}>
+              {t('Enter the email address connected to your Hakoware account and we will send you a password reset link.')}
+            </p>
 
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <Input

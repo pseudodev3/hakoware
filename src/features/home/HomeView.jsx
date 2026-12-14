@@ -241,7 +241,6 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       })()}
       <HomeReunion friendship={sorted[0]} userId={userId} socialState={socialContracts[sorted[0]._id || sorted[0].id]} onOpenFriend={onOpenFriend} onAction={onAction} />
 
-      <NextMove friendships={sorted} userId={userId} socialContracts={socialContracts} onOpenFriend={onOpenFriend} onAction={onAction} firstOnly />
       <DuelReturn userId={userId} onNavigate={onNavigate} />
 
       {pendingInvitations.length > 0 && (() => {

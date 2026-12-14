@@ -1,6 +1,6 @@
 import React, { lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from './contexts/AuthContext';
 import {
   claimPersonalInvite,
@@ -604,7 +604,9 @@ function App() {
         <Route path="/contact" element={<LegalPage type="contact" />} />
         <Route path="/*" element={<MainApp showToast={showToast} />} />
       </Routes>
-      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      <AnimatePresence>
+        {toast && <Toast key={toast.id} message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      </AnimatePresence>
     </BrowserRouter>
   );
 }
