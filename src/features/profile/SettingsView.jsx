@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, LogOut, Moon, Sun } from 'lucide-react';
+import { ChevronRight, KeyRound, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LanguageToggle } from '../../i18n/LanguageToggle';
+import { api } from '../../lib/api';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
 import { PageHeading } from '../../shared/components/PageHeading';
 import { UserAvatar } from '../../shared/components/UserAvatar';
@@ -18,6 +19,16 @@ export const SettingsView = ({ showToast, onNavigate }) => {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const [theme, setTheme] = useState(getInitialTheme);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const userId = user?.uid || user?.id || user?._id || '';
 
   useEffect(() => {
@@ -33,6 +44,49 @@ export const SettingsView = ({ showToast, onNavigate }) => {
     if (next === theme) return;
     setTheme(next);
     applyTheme(next);
+  };
+
+  const handleChangePassword = async (event) => {
+    event.preventDefault();
+    if (passwordBusy) return;
+    setPasswordError('');
+    if (newPassword.length < 8) {
+      setPasswordError(t('Password must be at least 8 characters'));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(t('New passwords do not match.'));
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      const res = await api.post('/users/change-password', { currentPassword, newPassword });
+      if (res?.token) localStorage.setItem('token', res.token);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordOpen(false);
+      showToast?.(t('Password updated. Other sessions were signed out.'), 'SUCCESS');
+    } catch (error) {
+      setPasswordError(error.message || t('Could not change password right now.'));
+    } finally {
+      setPasswordBusy(false);
+    }
+  };
+
+  const handleDeleteAccount = async (event) => {
+    event.preventDefault();
+    if (deleteBusy || !deletePassword) return;
+    setDeleteBusy(true);
+    setDeleteError('');
+    try {
+      await api.post('/users/delete-account', { password: deletePassword });
+      showToast?.(t('Your account has been deleted.'), 'SUCCESS');
+      logout();
+    } catch (error) {
+      setDeleteError(error.message || t('Could not delete account right now.'));
+      setDeleteBusy(false);
+    }
   };
 
   return (
@@ -123,6 +177,66 @@ export const SettingsView = ({ showToast, onNavigate }) => {
         <div className="settings-section-head">
           <h2>{t('Account')}</h2>
         </div>
+
+        <button
+          className="account-logout-row"
+          type="button"
+          aria-expanded={passwordOpen}
+          onClick={() => { setDeleteOpen(false); setPasswordError(''); setPasswordOpen((v) => !v); }}
+        >
+          <span className="account-logout-icon"><KeyRound size={18} strokeWidth={1.6} /></span>
+          <span className="account-logout-copy">
+            <strong>{t('Change password')}</strong>
+            <small>{t('Update your password and sign out other devices.')}</small>
+          </span>
+          <span className="account-logout-label">{passwordOpen ? t('Close') : t('Update')}</span>
+        </button>
+
+        {passwordOpen && (
+          <form className="settings-inline-form" onSubmit={handleChangePassword}>
+            <label>
+              <span>{t('Current password')}</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              <span>{t('New password')}</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                placeholder={t('At least 8 characters')}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              <span>{t('Confirm new password')}</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
+            </label>
+            {passwordError && <p className="settings-inline-error" role="alert">{passwordError}</p>}
+            <div className="settings-inline-actions">
+              <button type="button" className="settings-btn-ghost" onClick={() => setPasswordOpen(false)} disabled={passwordBusy}>{t('Cancel')}</button>
+              <button type="submit" className="settings-btn-primary" disabled={passwordBusy || !currentPassword || !newPassword || !confirmPassword}>
+                {passwordBusy ? t('Saving…') : t('Update password')}
+              </button>
+            </div>
+          </form>
+        )}
+
         <button className="account-logout-row" type="button" onClick={logout}>
           <span className="account-logout-icon"><LogOut size={18} strokeWidth={1.6} /></span>
           <span className="account-logout-copy">
@@ -131,6 +245,43 @@ export const SettingsView = ({ showToast, onNavigate }) => {
           </span>
           <span className="account-logout-label">{t('Sign out')}</span>
         </button>
+
+        <button
+          className="account-logout-row is-danger-row"
+          type="button"
+          aria-expanded={deleteOpen}
+          onClick={() => { setPasswordOpen(false); setDeleteError(''); setDeletePassword(''); setDeleteOpen((v) => !v); }}
+        >
+          <span className="account-logout-icon"><Trash2 size={18} strokeWidth={1.6} /></span>
+          <span className="account-logout-copy">
+            <strong>{t('Delete account')}</strong>
+            <small>{t('Permanently remove your account, Duos, messages, and photos.')}</small>
+          </span>
+          <span className="account-logout-label">{deleteOpen ? t('Close') : t('Delete')}</span>
+        </button>
+
+        {deleteOpen && (
+          <form className="settings-inline-form is-danger" onSubmit={handleDeleteAccount}>
+            <p className="settings-danger-copy">{t('This cannot be undone. Enter your password to permanently delete your Hakoware account.')}</p>
+            <label>
+              <span>{t('Password')}</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                required
+              />
+            </label>
+            {deleteError && <p className="settings-inline-error" role="alert">{deleteError}</p>}
+            <div className="settings-inline-actions">
+              <button type="button" className="settings-btn-ghost" onClick={() => setDeleteOpen(false)} disabled={deleteBusy}>{t('Cancel')}</button>
+              <button type="submit" className="settings-btn-danger" disabled={deleteBusy || !deletePassword}>
+                {deleteBusy ? t('Deleting…') : t('Delete my account')}
+              </button>
+            </div>
+          </form>
+        )}
 
         <nav className="settings-legal-links" aria-label={t('Legal')}>
           <Link to="/privacy">{t('Privacy Policy')}</Link>

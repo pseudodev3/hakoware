@@ -41,7 +41,7 @@ try {
   process.exit(1);
 }
 
-if (!process.env.COSMETIC_PAYMENT_PROVIDER || process.env.COSMETIC_PAYMENT_PROVIDER === 'nowpayments') {
+if (process.env.COSMETIC_SALES_ENABLED === 'true' && (!process.env.COSMETIC_PAYMENT_PROVIDER || process.env.COSMETIC_PAYMENT_PROVIDER === 'nowpayments')) {
   const issues = require('./services/nowpaymentsCheckout').configurationIssues();
   if (issues.length) console.warn('Cosmetic checkout configuration incomplete:', issues.join('; '));
 }
@@ -76,6 +76,7 @@ app.use('/api/voice-notes', require('./routes/voiceNotes'));
 app.use('/api/chat-images', require('./routes/chatImages'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/push', require('./routes/push'));
+app.use('/api/stream', require('./routes/stream'));
 app.use('/api/aura', require('./routes/aura'));
 app.use('/api/aura/bank', require('./routes/auraBank'));
 app.use('/api/cards', require('./routes/cards'));
@@ -154,6 +155,7 @@ async function shutdown(signal) {
   console.log(`${signal} received, shutting down gracefully`);
   const forceExit = setTimeout(() => process.exit(1), 10000);
   forceExit.unref();
+  require('./services/realtimeHub').closeAllStreams();
   await Promise.all([stopDebtWorker(), stopChaosWorker(), stopVoiceCleanupWorker(), stopMomentWorker(), stopTradeWorker(), stopPurchaseWorker()]);
   if (server) await new Promise((resolve) => server.close(resolve));
   await mongoose.connection.close();

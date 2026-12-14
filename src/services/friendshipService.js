@@ -124,10 +124,21 @@ export const sendContractMessage = async (friendshipId, payload) => {
   invalidateResource(timelineCacheKey(friendshipId));
   return result;
 };
+export const editContractMessage = async (friendshipId, eventId, text) => {
+  const result = await api.patch(`/friendships/${friendshipId}/messages/${eventId}`, { text });
+  invalidateResource(timelineCacheKey(friendshipId));
+  return result;
+};
 export const deleteContractMessage = async (friendshipId, eventId) => {
   const result = await api.delete(`/friendships/${friendshipId}/messages/${eventId}`);
   invalidateResource(timelineCacheKey(friendshipId));
   invalidateResource(storyCacheKey(friendshipId));
+  return result;
+};
+export const claimPersonalInvite = async (username) => {
+  const result = await api.post('/friendships/claim-invite', { username });
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  invalidateResource(RESOURCE_KEYS.friendships);
   return result;
 };
 

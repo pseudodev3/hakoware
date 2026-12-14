@@ -5,6 +5,7 @@ const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
 const { publicKey } = require('./clientViews');
 const { sendPushToUser } = require('./webPush');
+const { publishToUsers } = require('./realtimeHub');
 
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -486,6 +487,7 @@ const submitDuoMiniGame = async (friendship, viewerId, body = {}) => {
 
   fresh.markModified('miniGame');
   await fresh.save();
+  publishToUsers([fresh.user1, fresh.user2], 'duo:game', { friendshipId: id(fresh._id) });
   return {
     success: true,
     miniGame: serializeMiniGame(fresh, viewerId),

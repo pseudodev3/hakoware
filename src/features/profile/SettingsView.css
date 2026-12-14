@@ -123,6 +123,87 @@
   gap: 6px 18px;
   padding: 12px 4px 0;
 }
+.account-logout-row.is-danger-row .account-logout-icon,
+.account-logout-row.is-danger-row .account-logout-copy strong,
+.account-logout-row.is-danger-row .account-logout-label {
+  color: var(--aura-red);
+}
+.settings-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 4px 18px 42px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.settings-inline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.settings-inline-form input {
+  width: 100%;
+  max-width: 360px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border-active);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: .9rem;
+  outline: none;
+}
+.settings-inline-form input:focus {
+  border-color: var(--accent-text);
+}
+.settings-danger-copy {
+  font-size: .8125rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  max-width: 48ch;
+}
+.settings-inline-error {
+  font-size: .8125rem;
+  font-weight: 580;
+  color: var(--aura-red);
+}
+.settings-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.settings-btn-ghost,
+.settings-btn-primary,
+.settings-btn-danger {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: .8125rem;
+  font-weight: 640;
+  transition: opacity 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+}
+.settings-btn-ghost:active,
+.settings-btn-primary:active,
+.settings-btn-danger:active { transform: scale(.97); }
+.settings-btn-ghost {
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+}
+.settings-btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.settings-btn-danger {
+  background: var(--aura-red);
+  color: #fff;
+}
+.settings-btn-primary:disabled,
+.settings-btn-danger:disabled { opacity: .5; }
 .settings-legal-links a {
   display: inline-flex;
   align-items: center;
@@ -160,5 +241,8 @@
   }
   .settings-theme-segment {
     margin-left: 42px;
+  }
+  .settings-inline-form {
+    padding-left: 4px;
   }
 }

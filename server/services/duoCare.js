@@ -11,6 +11,7 @@ const { performContractCheckin } = require('./contractCheckin');
 const { sendWarmRitualEmail } = require('./emailService');
 const { publicKey } = require('./clientViews');
 const { sendPushToUser } = require('./webPush');
+const { publishToUsers } = require('./realtimeHub');
 const {
   REACTION_EMOJIS,
   normalizeReactionEmoji,
@@ -378,6 +379,7 @@ const sendPostcard = async (friendship, viewerId, body = {}) => {
   });
 
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
+  publishToUsers([friendship.user1, friendship.user2], 'duo:message', { friendshipId: id(friendship._id), eventId: id(event._id) });
   return { success: true, duplicate: false, item: items[0] };
 };
 
@@ -406,6 +408,7 @@ const toggleMessageReaction = async (friendship, viewerId, eventId, body = {}) =
   }
 
   const updated = await ContractEvent.findById(event._id).select('metadata.reactions').lean();
+  publishToUsers([friendship.user1, friendship.user2], 'duo:react', { friendshipId: id(friendship._id), eventId: id(event._id) });
   return {
     success: true,
     eventId: id(event._id),
@@ -476,6 +479,7 @@ const deleteContractMessage = async (friendship, viewerId, eventId) => {
 
   const fresh = await ContractEvent.findById(event._id).lean();
   const items = fresh ? await enrichEvents([fresh], friendship, viewerId) : [];
+  publishToUsers([friendship.user1, friendship.user2], 'duo:delete', { friendshipId: id(friendship._id), eventId: id(event._id) });
   return {
     success: true,
     eventId: id(event._id),
@@ -690,6 +694,7 @@ const sendDuoGift = async (friendship, viewerId, body = {}) => {
   });
 
   const items = await enrichEvents([event.toObject()], fresh, viewerId);
+  publishToUsers([fresh.user1, fresh.user2], 'duo:message', { friendshipId: id(fresh._id), eventId: id(event._id) });
   return {
     success: true,
     item: items[0],
@@ -748,6 +753,7 @@ const leaveCoffee = async (friendship, viewerId) => {
   });
 
   const items = await enrichEvents([event.toObject()], fresh, viewerId);
+  publishToUsers([fresh.user1, fresh.user2], 'duo:message', { friendshipId: id(fresh._id), eventId: id(event._id) });
   return { success: true, item: items[0] };
 };
 

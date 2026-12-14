@@ -13,6 +13,8 @@ const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quiet
 const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
 const { normalizeReactionEmoji, serializeReactions } = require('./duoRituals');
 const { sendPushToUser } = require('./webPush');
+const { publishToUser, publishToUsers } = require('./realtimeHub');
+const MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 const connRoomKey = (key) => `conn:${String(key || '')}`;
 const FIELDS = 'displayName username usernameNormalized avatar avatarFrame isTestAccount testOwnerId';
 const id = value => String(value?._id || value || '');
@@ -246,6 +248,7 @@ const mutate = async (userId, key, action, body) => {
   }
   if (action === 'MESSAGE') {
     clearRoomTyping(connRoomKey(key), userId);
+    publishToUsers([userId, id(other)], 'conn:message', { connectionId: key });
     void sendPushToUser(id(other), {
       title: actor.displayName || 'Hakoware',
       body: imageId ? (text ? `Sent a photo: ${text.slice(0, 140)}` : 'Sent a photo') : text.slice(0, 160),
@@ -299,6 +302,7 @@ const getChat = async (userId, key, before) => {
         sequence: value.sequence,
         fromMe: value.senderId === userId,
         deleted,
+        editedAt: !deleted && value.editedAt ? value.editedAt : null,
         text: deleted ? '' : (value.text || ''),
         image: !deleted && value.imageId ? {
           id: id(value.imageId),
@@ -339,7 +343,32 @@ const reactToChatMessage = async (userId, key, messageId, body = {}) => {
     await Message.updateOne({ _id: message._id }, { $set: { [fieldPath]: emoji } });
   }
   const updated = await Message.findById(message._id).select('reactions').lean();
+  publishToUsers(connection.participants, 'conn:update', { connectionId: key, messageId: id(message._id) });
   return { success: true, messageId: id(message._id), reactions: serializeReactions(updated?.reactions, userId) };
+};
+const editChatMessage = async (userId, key, messageId, body = {}) => {
+  if (!mongoose.isValidObjectId(messageId)) fail(400, 'Choose a valid message to edit.');
+  const nextText = typeof body?.text === 'string' ? body.text.trim() : '';
+  if (!nextText) fail(400, 'Message cannot be empty.');
+  if (nextText.length > 1000) fail(400, 'Keep messages under 1000 characters.');
+  const { connection } = await visibleRelation(userId, key);
+  if (connection.status !== 'CONNECTED') fail(403, 'Chat opens after you both accept a connection.');
+  await flush(connection);
+  const message = await Message.findOne({ _id: messageId, connectionId: key }).select('_id senderId deletedAt createdAt').lean();
+  if (!message) fail(404, 'Message not found in this conversation.');
+  if (String(message.senderId) !== String(userId)) fail(403, 'You can only edit your own messages.');
+  if (message.deletedAt) fail(409, 'This message was deleted.');
+  if (Date.now() - new Date(message.createdAt).getTime() > MESSAGE_EDIT_WINDOW_MS) {
+    fail(409, 'Messages can only be edited within 15 minutes of sending.');
+  }
+  const now = new Date();
+  await Message.updateOne({ _id: message._id }, { $set: { text: nextText, editedAt: now } });
+  await Message.updateMany(
+    { connectionId: key, 'replyTo.id': id(message._id) },
+    { $set: { 'replyTo.text': nextText.replace(/\s+/g, ' ').slice(0, 140) } }
+  ).catch(() => {});
+  publishToUsers(connection.participants, 'conn:update', { connectionId: key, messageId: id(message._id) });
+  return { success: true, messageId: id(message._id), text: nextText, editedAt: now };
 };
 const deleteChatMessage = async (userId, key, messageId) => {
   if (!mongoose.isValidObjectId(messageId)) fail(400, 'Choose a valid message to delete.');
@@ -364,13 +393,22 @@ const deleteChatMessage = async (userId, key, messageId) => {
       { $set: { 'replyTo.text': 'Message deleted' } }
     ).catch(() => {});
   }
+  publishToUsers(connection.participants, 'conn:update', { connectionId: key, messageId: id(message._id) });
   return { success: true, messageId: id(message._id), deleted: true };
 };
 const updateChatPresence = async (userId, key, body = {}) => {
   const { connection, other } = await visibleRelation(userId, key);
   if (connection.status !== 'CONNECTED') fail(403, 'Chat opens after you both accept a connection.');
   const roomKey = connRoomKey(key);
-  setRoomTyping(roomKey, userId, Boolean(body?.typing));
+  const prevViewerPresence = getRoomPresence(roomKey, userId);
+  const nextTyping = Boolean(body?.typing);
+  setRoomTyping(roomKey, userId, nextTyping);
+  if (prevViewerPresence.typing !== nextTyping || !prevViewerPresence.online) {
+    publishToUser(id(other), 'conn:presence', {
+      connectionId: key,
+      presence: getRoomPresence(roomKey, userId)
+    });
+  }
   return { presence: getRoomPresence(roomKey, id(other)) };
 };
 const seen = async (userId, key, revision) => {
@@ -420,4 +458,4 @@ const listBlocked = async userId => {
     return view(value, other || { displayName: 'Unavailable account' }, userId, other ? known.has(id(other)) : true);
   }) };
 };
-module.exports = { ensure, getPerson, getConnection, getTablePeer, prepareDuel, listConnections, listBlocked, mutate, requestConnection, requestByConnection, requestTablePeer, getChat, reactToChatMessage, deleteChatMessage, updateChatPresence, seen, blockPerson, blockTablePeer, reportPerson, reportByConnection, reportTablePeer, visibleRelation, blocked, pairId, publicPerson, sameScope };
+module.exports = { ensure, getPerson, getConnection, getTablePeer, prepareDuel, listConnections, listBlocked, mutate, requestConnection, requestByConnection, requestTablePeer, getChat, reactToChatMessage, editChatMessage, deleteChatMessage, updateChatPresence, seen, blockPerson, blockTablePeer, reportPerson, reportByConnection, reportTablePeer, visibleRelation, blocked, pairId, publicPerson, sameScope };

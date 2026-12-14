@@ -310,7 +310,7 @@ const sendTestPush = async (userId, { endpoint } = {}) => {
     {
       title: 'Hakoware',
       body: 'Push notifications are working on this device.',
-      url: '/?view=you',
+      url: '/?view=settings',
       tag: `hakoware-test-${Date.now()}`
     },
     { targetEndpoint }

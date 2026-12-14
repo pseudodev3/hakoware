@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
 import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
+import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import { useAuth } from '../../../contexts/AuthContext';
-import { deleteContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
+import { deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
 import { QUICK_REACTION_EMOJIS } from '../../../lib/customEmoji';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
@@ -43,6 +44,15 @@ const messagesTogether = (first, second) => {
   return gap >= 0 && gap < 5 * 60 * 1000 && earlier.toDateString() === later.toDateString();
 };
 const EMPTY_ROOM = { items: [], nextCursor: null, hasMore: false, focusItem: null, checkin: null, moods: { mine: null, partner: null }, miniGame: null, plans: null };
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const canEditItem = (item) => Boolean(
+  item?.mine
+  && !item.deleted
+  && item.type === 'MESSAGE'
+  && item.text
+  && !item.voice
+  && Date.now() - new Date(item.createdAt).getTime() <= EDIT_WINDOW_MS
+);
 const WARM_REACTIONS = QUICK_REACTION_EMOJIS;
 const MOOD_COASTERS = [
   { id: 'COZY', label: 'Cozy', emoji: '☕', tone: 'tangerine' },
@@ -88,6 +98,11 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [customEmojiOpen, setCustomEmojiOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
+  const [editingItem, setEditingItem] = useState(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
+  const [swipeState, setSwipeState] = useState({ id: null, dx: 0 });
+  const swipeTouchRef = useRef(null);
   const [jumpHighlightId, setJumpHighlightId] = useState(null);
   const initialCachedRoom = peekContractTimeline(id);
   const [presence, setPresence] = useState(() => initialCachedRoom?.presence || null);
@@ -256,6 +271,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       scrollRef.current = { initial: true };
     }
     setReplyTo(null);
+    setEditingItem(null);
     closeActionMenu();
     void load();
     void getDuoStory(id).catch(() => {});
@@ -263,10 +279,36 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     const onIncoming = (event) => {
       if (event.detail?.contractKey && event.detail.contractKey === friendship.contractKey) void load();
     };
-    const timer = setInterval(refresh, miniGameOpen && !overlayOpen ? 4000 : 5000);
+    const unsubscribeStream = subscribeRealtime(({ type, data }) => {
+      if (!aliveRef.current || String(data?.friendshipId || '') !== String(id)) return;
+      if (type === 'duo:presence' && data?.presence) {
+        const wasTyping = prevPartnerTypingRef.current;
+        prevPartnerTypingRef.current = Boolean(data.presence.typing);
+        setPresence(data.presence);
+        if (wasTyping && !data.presence.typing) void load();
+        return;
+      }
+      if (type === 'duo:read' && Array.isArray(data?.eventIds)) {
+        const readSet = new Set(data.eventIds.map(String));
+        setRoom((previous) => ({
+          ...previous,
+          items: previous.items.map((entry) => (
+            entry.mine && readSet.has(String(entry.id))
+              ? { ...entry, receipt: { status: 'READ', readAt: new Date().toISOString() } }
+              : entry
+          ))
+        }));
+        return;
+      }
+      if (['duo:message', 'duo:edit', 'duo:delete', 'duo:react', 'duo:game', 'duo:mood'].includes(type)) {
+        void load();
+      }
+    });
+    const pollMs = isRealtimeConnected() ? 18000 : (miniGameOpen && !overlayOpen ? 4000 : 5000);
+    const timer = setInterval(refresh, pollMs);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('hakoware-incoming-message', onIncoming);
-    return () => { aliveRef.current = false; requestRef.current += 1; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('hakoware-incoming-message', onIncoming); };
+    return () => { aliveRef.current = false; requestRef.current += 1; unsubscribeStream(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('hakoware-incoming-message', onIncoming); };
   }, [id, load, miniGameOpen, overlayOpen, friendship.contractKey, closeActionMenu]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!aliveRef.current || unavailable) return;
@@ -466,8 +508,45 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       if (aliveRef.current) setPhotoBusy(false);
     }
   };
+  const saveEditedMessage = async () => {
+    if (!editingItem || editBusy) return;
+    const nextText = draft.trim();
+    if (!nextText) return;
+    if (nextText === String(editingItem.text || '').trim()) {
+      setEditingItem(null);
+      setDraft('');
+      return;
+    }
+    setEditBusy(true);
+    setError('');
+    try {
+      const result = await editContractMessage(id, editingItem.id, nextText);
+      if (!aliveRef.current) return;
+      if (result?.item) {
+        setRoom((previous) => {
+          const next = {
+            ...previous,
+            items: previous.items.map((entry) => (entry.id === editingItem.id ? result.item : entry))
+          };
+          seedContractTimeline(id, next);
+          return next;
+        });
+      }
+      setEditingItem(null);
+      setDraft('');
+      requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not edit this message.'));
+    } finally {
+      if (aliveRef.current) setEditBusy(false);
+    }
+  };
   const sendText = (event) => {
     event?.preventDefault();
+    if (editingItem) {
+      void saveEditedMessage();
+      return;
+    }
     const text = draft.trim();
     const photo = attachedPhoto;
     if (!text && !photo) return;
@@ -636,8 +715,69 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     if (event.target.closest('a, button, audio, input')) return;
     toggleActionMenu(itemId, event.currentTarget);
   };
+  const startEdit = (item) => {
+    closeActionMenu();
+    setReplyTo(null);
+    clearAttachedPhoto();
+    setPlusMenuOpen(false);
+    setEditingItem({ id: item.id, text: item.text });
+    setDraft(item.text || '');
+    requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+  };
+  const cancelEdit = () => {
+    setEditingItem(null);
+    setDraft('');
+  };
+  const copyMessageText = async (item) => {
+    if (!item?.text) return;
+    closeActionMenu();
+    try {
+      await navigator.clipboard.writeText(item.text);
+      setCopiedId(item.id);
+      setTimeout(() => setCopiedId((curr) => (curr === item.id ? null : curr)), 1500);
+    } catch {
+      /* Clipboard may be unavailable in restricted contexts. */
+    }
+  };
+  const onBubbleTouchStart = (event, item) => {
+    if (item.deleted || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    swipeTouchRef.current = { id: item.id, x: touch.clientX, y: touch.clientY, locked: null };
+  };
+  const onBubbleTouchMove = (event, item) => {
+    const state = swipeTouchRef.current;
+    if (!state || state.id !== item.id || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - state.x;
+    const dy = touch.clientY - state.y;
+    if (!state.locked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        state.locked = 'v';
+        return;
+      }
+      if (dx > 12 && dx > Math.abs(dy) * 1.4) {
+        state.locked = 'h';
+      } else {
+        return;
+      }
+    }
+    if (state.locked === 'h') {
+      const clamped = Math.max(0, Math.min(54, dx));
+      setSwipeState({ id: item.id, dx: clamped });
+    }
+  };
+  const onBubbleTouchEnd = (item) => {
+    const state = swipeTouchRef.current;
+    swipeTouchRef.current = null;
+    if (state && state.id === item.id && state.locked === 'h' && swipeState.id === item.id && swipeState.dx >= 42) {
+      try { navigator.vibrate?.(12); } catch { /* Optional haptics. */ }
+      startReply(item);
+    }
+    if (swipeState.id) setSwipeState({ id: null, dx: 0 });
+  };
   const startReply = (item) => {
     setActionMenu(null);
+    setEditingItem(null);
     setPlusMenuOpen(false);
     setReplyTo({
       id: item.id,
@@ -765,6 +905,28 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           >
             <Reply size={15} />
           </button>
+          {item.text && (
+            <button
+              type="button"
+              className="friend-action-tray-btn"
+              aria-label={t('Copy text')}
+              title={copiedId === item.id ? t('Copied') : t('Copy text')}
+              onClick={() => void copyMessageText(item)}
+            >
+              {copiedId === item.id ? <Check size={14} /> : <Copy size={14} />}
+            </button>
+          )}
+          {canEditItem(item) && (
+            <button
+              type="button"
+              className="friend-action-tray-btn"
+              aria-label={t('Edit message')}
+              title={t('Edit')}
+              onClick={() => startEdit(item)}
+            >
+              <Pencil size={14} />
+            </button>
+          )}
           {canKeep && (
             <button
               type="button"
@@ -886,15 +1048,29 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     const timeFormatted = new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' });
     const messageMeta = (
       <span className="friend-message-meta">
+        {item.editedAt && <span className="friend-message-edited">{t('edited')}</span>}
         {item.kept && <span className="friend-message-kept-mark" title={t('Saved to keepsake shelf')} aria-label={t('Saved to keepsake shelf')}><Bookmark size={11} fill="currentColor" /></span>}
         <time dateTime={item.createdAt}>{timeFormatted}</time>
         {item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')} title={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')}>{item.receipt.status === 'READ' ? <CheckCheck size={15} /> : <Check size={15} />}</span>}
       </span>
     );
     const hasInlineTextFlow = Boolean(item.text) && !item.voice && !item.voiceUnavailable && !item.imageUnavailable;
+    const activeSwipeDx = swipeState.id === item.id ? swipeState.dx : 0;
     return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event ${conversation ? 'conversation' : 'shared-event'} ${routine ? 'is-routine' : ''} ${item.mine ? 'mine' : 'theirs'} ${groupedBefore ? 'is-grouped-before' : ''} ${groupedAfter ? 'is-grouped-after' : ''} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
       {conversation ? <>
-        <div className="friend-bubble-row">
+        <div
+          className={`friend-bubble-row ${activeSwipeDx > 0 ? 'is-swiping' : ''}`}
+          style={activeSwipeDx > 0 ? { transform: `translateX(${activeSwipeDx}px)` } : undefined}
+          onTouchStart={(event) => onBubbleTouchStart(event, item)}
+          onTouchMove={(event) => onBubbleTouchMove(event, item)}
+          onTouchEnd={() => onBubbleTouchEnd(item)}
+          onTouchCancel={() => { swipeTouchRef.current = null; if (swipeState.id) setSwipeState({ id: null, dx: 0 }); }}
+        >
+          {activeSwipeDx > 10 && (
+            <span className={`friend-swipe-reply-hint ${activeSwipeDx >= 42 ? 'is-armed' : ''}`} aria-hidden="true">
+              <Reply size={15} />
+            </span>
+          )}
           {!item.mine && (
             <span className={`friend-msg-avatar ${showPartnerAvatar ? '' : 'is-spacer'}`} aria-hidden="true">
               {showPartnerAvatar && <UserAvatar person={partner} size="sm" decorative />}
@@ -1344,7 +1520,18 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             </button>
           </div>
         )}
-        {replyTo && (
+        {editingItem && (
+          <div className="friend-reply-banner is-editing" role="region" aria-label={t('Editing message')}>
+            <div className="friend-reply-banner-copy">
+              <strong>{t('Editing message')}</strong>
+              <span>{editingItem.text}</span>
+            </div>
+            <button type="button" className="friend-reply-banner-close" aria-label={t('Cancel edit')} onClick={cancelEdit}>
+              <X size={15} />
+            </button>
+          </div>
+        )}
+        {replyTo && !editingItem && (
           <div className="friend-reply-banner" role="region" aria-label={t('Replying to {name}', { name: replyTo.actorName })}>
             <div className="friend-reply-banner-copy">
               <strong>{t('Replying to {name}', { name: replyTo.actorName })}</strong>
@@ -1379,7 +1566,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 onBlur={stopTypingNow}
                 onKeyDown={(event) => {
                   if (applyComposerFormatShortcut(event, draft, (nextVal) => { setDraft(nextVal); signalTyping(nextVal); })) return;
-                  if (event.key === 'Escape') { setPlusMenuOpen(false); setHeaderMenuOpen(false); setReplyTo(null); }
+                  if (event.key === 'Escape') { setPlusMenuOpen(false); setHeaderMenuOpen(false); setReplyTo(null); if (editingItem) cancelEdit(); }
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229 && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); sendText(); }
                 }}
               />
@@ -1396,8 +1583,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             </button>
           </div>
           {(draft.trim() || attachedPhoto) ? (
-            <button className="friend-compose-circle friend-compose-send" type="submit" aria-label={t('Send message')} title={t('Send message')}>
-              <Send size={18} strokeWidth={2} />
+            <button className="friend-compose-circle friend-compose-send" type="submit" disabled={editBusy} aria-label={editingItem ? t('Save edit') : t('Send message')} title={editingItem ? t('Save edit') : t('Send message')}>
+              {editingItem ? <Check size={19} strokeWidth={2.2} /> : <Send size={18} strokeWidth={2} />}
             </button>
           ) : (
             <button

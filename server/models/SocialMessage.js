@@ -13,6 +13,7 @@ const schema = new mongoose.Schema({
     text: { type: String, maxlength: 160 }
   },
   reactions: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  editedAt: { type: Date, default: null },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, required: true },
 });

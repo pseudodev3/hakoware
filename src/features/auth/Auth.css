@@ -180,5 +180,9 @@
 .auth-legal a { text-decoration:underline; text-underline-offset:3px; }
 .auth-footer button { min-height:44px; min-width:44px; font-size:.8125rem; }
 .auth-footer { margin-top:14px; }
+.auth-invite-banner { display:flex; align-items:center; gap:12px; padding:12px 14px; margin-bottom:18px; border-radius:14px; border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border-subtle)); border-left:3px solid var(--accent); background:var(--accent-soft); }
+.auth-invite-banner > div { min-width:0; }
+.auth-invite-banner strong { display:block; font-size:.84375rem; font-weight:660; color:var(--text-primary); }
+.auth-invite-banner small { display:block; margin-top:2px; font-size:.75rem; line-height:1.45; color:var(--text-secondary); }
 @media(max-width:900px) { .auth-layout.is-signup { display:flex; } .auth-invitation { display:none; } }
 @media(max-width:520px) { .auth-container { padding:calc(82px + var(--safe-area-top)) 16px calc(24px + var(--safe-area-bottom)); align-items:center; } .auth-card { padding:24px; } .auth-header h1 { font-size:1.75rem; } .auth-journey { gap:8px; } }

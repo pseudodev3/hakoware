@@ -55,7 +55,8 @@
 .connection-message-wrap { display:flex; flex-direction:column; gap:3px; width:100%; }
 .connection-message-wrap:has(.connection-action-tray) { position:relative; z-index:40; }
 .connection-message-wrap.from-me { align-items:flex-end; }
-.connection-message-row { display:flex; align-items:flex-end; gap:6px; width:100%; }
+.connection-message-row { position:relative; display:flex; align-items:flex-end; gap:6px; width:100%; transition:transform 160ms var(--ease-out); }
+.connection-message-row.is-swiping { transition:none; }
 .connection-message-row.from-me { flex-direction:row-reverse; }
 .connection-bubble-stage { position:relative; display:flex; flex-direction:column; min-width:0; max-width:min(78%, 500px); }
 .connection-message-row.from-me .connection-bubble-stage { align-items:flex-end; }

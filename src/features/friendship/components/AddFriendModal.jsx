@@ -4,6 +4,8 @@ import { Modal } from '../../../shared/components/Modal';
 import { Input } from '../../../shared/components/Input';
 import { Button } from '../../../shared/components/Button';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
+import { TableInviteCard } from '../../../shared/components/TableInviteCard';
+import { useAuth } from '../../../contexts/AuthContext';
 import { sendFriendInvitation } from '../../../services/friendshipService';
 import { shareHakoware } from '../../../lib/share';
 import { useLanguage } from '../../../i18n/LanguageContext';
@@ -17,6 +19,7 @@ const SIMPLE_PACES = [
 ];
 
 export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillPerson = null, initialTemplateId = 'DONT_GHOST', source = 'DIRECT' }) => {
+  const { user } = useAuth();
   const { t } = useLanguage();
   const [friendIdentifier, setFriendIdentifier] = useState('');
   const [templateId, setTemplateId] = useState('DONT_GHOST');
@@ -138,6 +141,14 @@ export const AddFriendModal = ({ isOpen, onClose, onRefresh, showToast, prefillP
         </div>
       ) : (
         <form className="contract-step-panel" onSubmit={handleSubmit}>
+          {!prefillPerson && user?.username && (
+            <TableInviteCard
+              username={user.username}
+              displayName={user.displayName}
+              showToast={showToast}
+              compact
+            />
+          )}
           <div className="contract-step-intro">
             <span className="contract-step-icon">
               {prefillPerson ? <UserAvatar person={prefillPerson} size="sm" decorative /> : <UsersRound size={20} strokeWidth={1.8} />}
