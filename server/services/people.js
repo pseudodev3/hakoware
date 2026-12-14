@@ -3,6 +3,8 @@ const { createHash } = require('node:crypto');
 const User = require('../models/User');
 const Connection = require('../models/SocialConnection');
 const Message = require('../models/SocialMessage');
+const ChatImage = require('../models/ChatImage');
+const { deleteObject } = require('./bucketStorage');
 const Report = require('../models/CommunityReport');
 const Notification = require('../models/Notification');
 const DuelRoom = require('../models/DuelRoom');
@@ -143,10 +145,12 @@ const mutate = async (userId, key, action, body) => {
   const { connection: initial, actor, other } = await visibleRelation(userId, key, { allowOwnBlock: ['BLOCK', 'UNBLOCK'].includes(action) });
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(body?.clientId || '') || !Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Refresh this connection before trying again.');
   const text = action === 'MESSAGE' && typeof body.text === 'string' ? body.text.trim() : '';
-  if (action === 'MESSAGE' && (!text || text.length > 1000)) fail(400, 'Write a message of 1–1,000 characters.');
+  const imageId = action === 'MESSAGE' && body.imageId ? String(body.imageId).trim() : null;
+  if (imageId && !mongoose.isValidObjectId(imageId)) fail(400, 'Invalid photo.');
+  if (action === 'MESSAGE' && ((!text && !imageId) || text.length > 1000)) fail(400, 'Write a message or attach a photo.');
   const replyToId = action === 'MESSAGE' && body.replyToId ? String(body.replyToId).trim() : null;
   if (replyToId && !mongoose.isValidObjectId(replyToId)) fail(400, 'Invalid reply target.');
-  const signature = digest(JSON.stringify(replyToId ? [action, body.revision, text, replyToId] : [action, body.revision, text]));
+  const signature = digest(JSON.stringify([action, body.revision, text, imageId || '', replyToId || '']));
   await flush(initial);
   const connection = await read(key);
   const prior = connection.receipts.find(value => value.userId === userId && value.key === body.clientId);
@@ -173,19 +177,38 @@ const mutate = async (userId, key, action, body) => {
   else if (action === 'UNBLOCK') { blockedBy = blockedBy.filter(value => value !== userId); status = 'NONE'; }
   else if (action === 'MESSAGE') {
     if (status !== 'CONNECTED' || blockedBy.length) fail(403, 'Chat opens after you both accept a connection.');
+    let pendingImg = null;
+    if (imageId) {
+      pendingImg = await ChatImage.findOne({ _id: imageId, connectionId: key, senderId: userId, status: 'PENDING', expiresAt: { $gt: new Date() } }).lean();
+      if (!pendingImg) fail(409, 'Upload a fresh photo before sending.');
+    }
     let replyTo = null;
     if (replyToId) {
-      const target = await Message.findOne({ _id: replyToId, connectionId: key }).select('_id senderId text deletedAt').lean();
+      const target = await Message.findOne({ _id: replyToId, connectionId: key }).select('_id senderId text imageId deletedAt').lean();
       if (!target) fail(404, 'That message is no longer available to reply to.');
       if (target.deletedAt) fail(409, 'That message was deleted.');
+      const cleanTargetText = String(target.text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
       replyTo = {
         id: id(target),
         senderId: String(target.senderId),
-        text: String(target.text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+        text: cleanTargetText || (target.imageId ? 'Photo' : '')
       };
     }
     sequence += 1;
-    outbox.push({ key: `message:${sequence}`, kind: 'message', data: { _id: digest(`message:${key}:${userId}:${body.clientId}`).slice(0, 24), connectionId: key, senderId: userId, sequence, text, ...(replyTo ? { replyTo } : {}), createdAt: stamp } });
+    outbox.push({
+      key: `message:${sequence}`,
+      kind: 'message',
+      data: {
+        _id: digest(`message:${key}:${userId}:${body.clientId}`).slice(0, 24),
+        connectionId: key,
+        senderId: userId,
+        sequence,
+        text,
+        ...(pendingImg ? { imageId: pendingImg._id, imageWidth: pendingImg.width || null, imageHeight: pendingImg.height || null } : {}),
+        ...(replyTo ? { replyTo } : {}),
+        createdAt: stamp
+      }
+    });
   } else fail(400, 'Choose a valid connection action.');
   if (['REQUEST', 'ACCEPT', 'MESSAGE'].includes(action)) {
     const maskLabel = maskFor(actor).displayName;
@@ -197,7 +220,7 @@ const mutate = async (userId, key, action, body) => {
       type: action === 'MESSAGE' ? 'CONNECTION_MESSAGE' : action === 'REQUEST' ? 'CONNECTION_INVITE' : 'CONNECTION_ACCEPTED',
       title: action === 'MESSAGE' ? 'A new message' : action === 'REQUEST' ? 'Stay in touch?' : 'You’re connected',
       message: action === 'MESSAGE'
-        ? `${actor.displayName} sent you a message.`
+        ? (imageId ? (text ? `${actor.displayName} sent a photo: ${text.slice(0, 110)}` : `${actor.displayName} sent you a photo.`) : `${actor.displayName} sent you a message.`)
         : action === 'REQUEST'
           ? `${senderLabel} would like to stay in touch. Accept to reveal identities and open chat.`
           : `${maskLabel} revealed themselves as ${actor.displayName}. You can talk now.`,
@@ -215,11 +238,17 @@ const mutate = async (userId, key, action, body) => {
     fail(409, 'This connection changed. Refresh and try again.');
   }
   const committed = await read(key); await flush(committed);
+  if (action === 'MESSAGE' && imageId) {
+    await ChatImage.updateOne(
+      { _id: imageId, connectionId: key, senderId: userId, status: 'PENDING' },
+      { $set: { status: 'COMMITTED', expiresAt: null } }
+    ).catch(() => {});
+  }
   if (action === 'MESSAGE') {
     clearRoomTyping(connRoomKey(key), userId);
     void sendPushToUser(id(other), {
       title: actor.displayName || 'Hakoware',
-      body: text.slice(0, 160),
+      body: imageId ? (text ? `Sent a photo: ${text.slice(0, 140)}` : 'Sent a photo') : text.slice(0, 160),
       url: `/?view=contracts&section=connections&connection=${key}`,
       tag: `conn-${key}`
     });
@@ -270,7 +299,13 @@ const getChat = async (userId, key, before) => {
         sequence: value.sequence,
         fromMe: value.senderId === userId,
         deleted,
-        text: deleted ? '' : value.text,
+        text: deleted ? '' : (value.text || ''),
+        image: !deleted && value.imageId ? {
+          id: id(value.imageId),
+          imageUrl: `/api/chat-images/${id(value.imageId)}/file`,
+          width: value.imageWidth || null,
+          height: value.imageHeight || null
+        } : null,
         reactions: deleted ? [] : serializeReactions(value.reactions, userId),
         replyTo: !deleted && value.replyTo?.id ? {
           id: String(value.replyTo.id),
@@ -311,13 +346,18 @@ const deleteChatMessage = async (userId, key, messageId) => {
   const { connection } = await visibleRelation(userId, key);
   if (connection.status !== 'CONNECTED') fail(403, 'Chat opens after you both accept a connection.');
   await flush(connection);
-  const message = await Message.findOne({ _id: messageId, connectionId: key }).select('_id senderId deletedAt').lean();
+  const message = await Message.findOne({ _id: messageId, connectionId: key }).select('_id senderId imageId deletedAt').lean();
   if (!message) fail(404, 'Message not found in this conversation.');
   if (String(message.senderId) !== String(userId)) fail(403, 'You can only delete your own messages.');
   if (!message.deletedAt) {
+    if (message.imageId && mongoose.isValidObjectId(message.imageId)) {
+      const img = await ChatImage.findOne({ _id: message.imageId, connectionId: key }).select('storageKey').lean();
+      if (img?.storageKey) await deleteObject(img.storageKey).catch(() => {});
+      await ChatImage.deleteOne({ _id: message.imageId, connectionId: key }).catch(() => {});
+    }
     await Message.updateOne(
       { _id: message._id },
-      { $set: { deletedAt: new Date(), text: '', reactions: {} }, $unset: { replyTo: '' } }
+      { $set: { deletedAt: new Date(), text: '', imageId: null, imageWidth: null, imageHeight: null, reactions: {} }, $unset: { replyTo: '' } }
     );
     await Message.updateMany(
       { connectionId: key, 'replyTo.id': id(message._id) },

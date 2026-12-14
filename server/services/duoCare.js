@@ -4,6 +4,7 @@ const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
 const VoiceNote = require('../models/VoiceNote');
+const ChatImage = require('../models/ChatImage');
 const { deleteObject } = require('./bucketStorage');
 const { checkinState, enrichEvents } = require('./contractTimeline');
 const { performContractCheckin } = require('./contractCheckin');
@@ -433,6 +434,15 @@ const deleteContractMessage = async (friendship, viewerId, eventId) => {
       await VoiceNote.deleteOne({ _id: voiceId, friendshipId: friendship._id }).catch(() => {});
     }
 
+    const imageId = event.metadata?.imageId;
+    if (imageId && mongoose.isValidObjectId(imageId)) {
+      const img = await ChatImage.findOne({ _id: imageId, friendshipId: friendship._id }).select('storageKey').lean();
+      if (img?.storageKey) {
+        await deleteObject(img.storageKey).catch(() => {});
+      }
+      await ChatImage.deleteOne({ _id: imageId, friendshipId: friendship._id }).catch(() => {});
+    }
+
     const now = new Date();
     await ContractEvent.updateOne(
       { _id: event._id },
@@ -441,7 +451,8 @@ const deleteContractMessage = async (friendship, viewerId, eventId) => {
           'metadata.deletedAt': now,
           'metadata.text': '',
           'metadata.reactions': {},
-          'metadata.voiceNoteId': null
+          'metadata.voiceNoteId': null,
+          'metadata.imageId': null
         },
         $unset: { 'metadata.replyTo': '' }
       }

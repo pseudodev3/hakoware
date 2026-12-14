@@ -83,6 +83,50 @@
   --crew-edge: rgba(255, 236, 216, .27);
   --crew-portrait-bg: #2f2620;
   --crew-cut: 14px;
+  --chat-font-size: .9375rem;
+  --chat-line-height: 1.46;
+  --chat-meta-size: .6875rem;
+  --chat-bubble-pad-y: 9px;
+  --chat-bubble-pad-x: 13px;
+  --chat-photo-max: 256px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --chat-font-size: .875rem;
+    --chat-line-height: 1.42;
+    --chat-meta-size: .625rem;
+    --chat-bubble-pad-y: 8px;
+    --chat-bubble-pad-x: 12px;
+    --chat-photo-max: 232px;
+  }
+}
+
+:root[data-chat-size='compact'] {
+  --chat-font-size: .8125rem;
+  --chat-line-height: 1.38;
+  --chat-meta-size: .625rem;
+  --chat-bubble-pad-y: 6px;
+  --chat-bubble-pad-x: 10px;
+  --chat-photo-max: 204px;
+}
+
+:root[data-chat-size='large'] {
+  --chat-font-size: 1.0625rem;
+  --chat-line-height: 1.48;
+  --chat-meta-size: .72rem;
+  --chat-bubble-pad-y: 10px;
+  --chat-bubble-pad-x: 15px;
+  --chat-photo-max: 280px;
+}
+
+:root[data-chat-size='xl'] {
+  --chat-font-size: 1.1875rem;
+  --chat-line-height: 1.5;
+  --chat-meta-size: .75rem;
+  --chat-bubble-pad-y: 11px;
+  --chat-bubble-pad-x: 16px;
+  --chat-photo-max: 300px;
 }
 
 :root[data-theme='light'] {

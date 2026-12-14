@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, Palette, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, Palette, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { deleteContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
 import { QUICK_REACTION_EMOJIS } from '../../../lib/customEmoji';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { ChatMessageText } from '../../../shared/components/ChatMessageText';
+import { ChatPhoto } from '../../../shared/components/ChatPhoto';
 import { CustomEmojiPicker } from '../../../shared/components/CustomEmojiPicker';
+import { prepareChatPhoto, uploadChatPhoto } from '../../../lib/chatPhoto';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
 import { ContractDetails } from './ContractDetails';
 import { DuoStoryDrawer } from './DuoStoryDrawer';
@@ -97,12 +99,15 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [unavailable, setUnavailable] = useState(false);
   const draftKey = `hakoware:message-draft:${currentUserId}:${id}`;
   const [draft, setDraft] = useState(() => readDraft(draftKey).slice(0, 1000));
+  const [attachedPhoto, setAttachedPhoto] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [pendingMessages, setPendingMessages] = useState([]);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [newUpdates, setNewUpdates] = useState(false);
   const listRef = useRef(null);
   const listHeightRef = useRef(null);
   const composerRef = useRef(null);
+  const photoInputRef = useRef(null);
   const backRef = useRef(null);
   const callbacks = useRef({ onAction, onRefresh, onActivitySeen });
   callbacks.current = { onAction, onRefresh, onActivitySeen };
@@ -366,7 +371,21 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       while (sendQueueRef.current.length > 0 && aliveRef.current) {
         const job = sendQueueRef.current.shift();
         try {
-          const payload = { clientId: job.clientId, text: job.text, ...(job.replyToId ? { replyToId: job.replyToId } : {}) };
+          if (job.photo && !job.uploadedImageId) {
+            const uploaded = await uploadChatPhoto({
+              file: job.photo.file,
+              width: job.photo.width,
+              height: job.photo.height,
+              friendshipId: id
+            });
+            job.uploadedImageId = uploaded.id || uploaded._id;
+          }
+          const payload = {
+            clientId: job.clientId,
+            ...(job.text ? { text: job.text } : {}),
+            ...(job.uploadedImageId ? { imageId: job.uploadedImageId } : {}),
+            ...(job.replyToId ? { replyToId: job.replyToId } : {})
+          };
           const result = await sendContractMessage(id, payload);
           if (!aliveRef.current) break;
           anySucceeded = true;
@@ -374,6 +393,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           if (nearBottomRef.current) scrollRef.current = { bottom: true };
           setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
           setPendingMessages((prev) => prev.filter((item) => item.id !== job.clientId));
+          if (job.photo?.previewUrl) URL.revokeObjectURL(job.photo.previewUrl);
           setNewUpdates(false);
         } catch (err) {
           if (!aliveRef.current) break;
@@ -397,10 +417,42 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       }
     }
   }, [id, currentUserId, load, t]);
+  const clearAttachedPhoto = useCallback(() => {
+    setAttachedPhoto((current) => {
+      if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+      return null;
+    });
+  }, []);
+  useEffect(() => { clearAttachedPhoto(); }, [id, clearAttachedPhoto]);
+  const handlePhotoSelected = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || photoBusy) return;
+    setPhotoBusy(true);
+    setPlusMenuOpen(false);
+    setError('');
+    try {
+      const prepared = await prepareChatPhoto(file);
+      if (!aliveRef.current) {
+        URL.revokeObjectURL(prepared.previewUrl);
+        return;
+      }
+      setAttachedPhoto((current) => {
+        if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+        return prepared;
+      });
+      requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not read that photo.'));
+    } finally {
+      if (aliveRef.current) setPhotoBusy(false);
+    }
+  };
   const sendText = (event) => {
     event?.preventDefault();
     const text = draft.trim();
-    if (!text) return;
+    const photo = attachedPhoto;
+    if (!text && !photo) return;
     stopTypingNow();
     const clientId = crypto.randomUUID();
     const activeReply = replyTo;
@@ -409,12 +461,15 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       type: 'MESSAGE',
       mine: true,
       text,
+      image: photo ? { previewUrl: photo.previewUrl, width: photo.width, height: photo.height } : null,
+      photo,
       replyTo: activeReply || null,
       createdAt: new Date().toISOString(),
       status: 'SENDING',
       error: ''
     };
     setDraft('');
+    setAttachedPhoto(null);
     setReplyTo(null);
     setPlusMenuOpen(false);
     setActionMenu(null);
@@ -424,6 +479,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     sendQueueRef.current.push({
       clientId,
       text,
+      photo: photo || null,
+      uploadedImageId: null,
       replyToId: activeReply?.id || null,
       replyTo: activeReply || null
     });
@@ -438,13 +495,19 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     sendQueueRef.current.push({
       clientId: entry.id,
       text: entry.text,
+      photo: entry.photo || null,
+      uploadedImageId: entry.uploadedImageId || null,
       replyToId: entry.replyTo?.id || null,
       replyTo: entry.replyTo || null
     });
     void drainSendQueue();
   };
   const dismissPendingMessage = (clientId) => {
-    setPendingMessages((prev) => prev.filter((item) => item.id !== clientId));
+    setPendingMessages((prev) => {
+      const target = prev.find((item) => item.id === clientId);
+      if (target?.photo?.previewUrl) URL.revokeObjectURL(target.photo.previewUrl);
+      return prev.filter((item) => item.id !== clientId);
+    });
   };
   const handleKeep = async (item) => {
     if (!item?.id || item.kept || keepingId) return;
@@ -501,6 +564,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 reactions: [],
                 voice: null,
                 voiceUnavailable: false,
+                image: null,
+                imageUnavailable: false,
                 replyTo: null,
                 postcard: null,
                 kept: false
@@ -560,8 +625,10 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       id: item.id,
       mine: Boolean(item.mine),
       actorName: item.mine ? t('You') : (partner?.displayName || item.actorName || t('Your friend')),
-      kind: item.type === 'CARE_POSTCARD' ? 'POSTCARD' : (item.voice ? 'VOICE' : 'TEXT'),
-      text: item.voice ? t('Voice message') : String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+      kind: item.type === 'CARE_POSTCARD' ? 'POSTCARD' : (item.voice ? 'VOICE' : item.image ? 'IMAGE' : 'TEXT'),
+      text: item.voice
+        ? t('Voice message')
+        : String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (item.image ? t('Photo') : '')
     });
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   };
@@ -740,7 +807,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const renderReplyQuote = (quote) => {
     if (!quote?.id) return null;
     const author = quote.mine ? t('You') : (quote.actorName || partner?.displayName || t('Your friend'));
-    const preview = quote.kind === 'VOICE' ? t('Voice message') : quote.text;
+    const preview = quote.kind === 'VOICE' ? t('Voice message') : (quote.kind === 'IMAGE' && !quote.text ? t('Photo') : quote.text);
     return (
       <button
         type="button"
@@ -809,7 +876,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           )}
           <div className="friend-bubble-stage">
             {renderActionTray(item, canKeepMessage)}
-            <div className={`friend-message-bubble ${item.voice || item.voiceUnavailable ? 'has-voice' : ''} ${item.deleted ? 'is-deleted' : ''}`} onClick={(event) => { if (!item.deleted) handleBubbleTap(event, item.id); }}>
+            <div className={`friend-message-bubble ${item.voice || item.voiceUnavailable ? 'has-voice' : ''} ${item.image || item.imageUnavailable ? 'has-photo' : ''} ${item.deleted ? 'is-deleted' : ''}`} onClick={(event) => { if (!item.deleted) handleBubbleTap(event, item.id); }}>
               {!item.mine && <span className="friend-message-author friend-space-sr-only">{item.actorName}</span>}
               {item.deleted ? (
                 <div className="friend-message-body">
@@ -821,9 +888,11 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               ) : (
                 <>
                   {renderReplyQuote(item.replyTo)}
-                  <div className={`friend-message-body ${item.voice || item.voiceUnavailable ? 'is-voice' : ''}`}>
-                    {item.voice ? <VoiceMessage voice={item.voice} /> : <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} />}
+                  {item.image && <ChatPhoto image={item.image} alt={`${item.actorName} ${t('Photo')}`} onLoaded={followPreview} />}
+                  <div className={`friend-message-body ${item.voice || item.voiceUnavailable ? 'is-voice' : ''} ${item.image && !item.text ? 'is-photo-only' : ''}`}>
+                    {item.voice ? <VoiceMessage voice={item.voice} /> : item.text ? <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} /> : null}
                     {item.voiceUnavailable && <small>{t('Audio is no longer available.')}</small>}
+                    {item.imageUnavailable && <small>{t('Photo is no longer available.')}</small>}
                     <span className="friend-message-meta">
                       {item.kept && <span className="friend-message-kept-mark" title={t('Saved to keepsake shelf')} aria-label={t('Saved to keepsake shelf')}><Bookmark size={11} fill="currentColor" /></span>}
                       <time dateTime={item.createdAt}>{timeFormatted}</time>
@@ -1039,10 +1108,11 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               <article key={pending.id} className={`friend-event conversation mine friend-pending-message ${messagesTogether(prevItem, pending) ? 'is-grouped-before' : ''} ${messagesTogether(pending, nextItem) ? 'is-grouped-after' : ''} ${pending.status === 'FAILED' ? 'has-failed' : ''}`}>
                 <div className="friend-bubble-row">
                   <div className="friend-bubble-stage">
-                    <div className="friend-message-bubble">
+                    <div className={`friend-message-bubble ${pending.image ? 'has-photo' : ''}`}>
                       {renderReplyQuote(pending.replyTo)}
-                      <div className="friend-message-body">
-                        <p>{pending.text}</p>
+                      {pending.image && <ChatPhoto image={pending.image} alt={t('Photo')} onLoaded={followPreview} />}
+                      <div className={`friend-message-body ${pending.image && !pending.text ? 'is-photo-only' : ''}`}>
+                        {pending.text && <p>{pending.text}</p>}
                         <span className="friend-message-meta" role="status">
                           {pending.status === 'SENDING'
                             ? <><LoaderCircle size={13} className="friend-sending-icon" />{t('Sending')}</>
@@ -1077,12 +1147,33 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {unavailable ? <div className="friend-space-ended" role="status"><p>{t('This space is no longer available.')}</p><button onClick={onBack}>{t('Back to your table')}</button></div> : <>
         {plusMenuOpen && !voiceOpen && (
           <div className="friend-plus-tray" role="group" aria-label={t('More options')}>
+            <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); photoInputRef.current?.click(); }}><ImagePlus size={14} />{t('Photo')}</button>
             <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('plans'); }}><MapPin size={14} />{t('Plan hangout')}</button>
             <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setPostcardOpen(true); }}><Mail size={14} />{t('Postcard')}</button>
             <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('story'); }}><Lock size={14} />{t('Seal a note')}</button>
             <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setGiftOpen(true); }}><Gift size={14} />{t('Treat Duo')}</button>
             <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); onAction('DUEL', friendship); }}><Swords size={14} />{t('Card duel')}</button>
             <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('contract'); }}><ScrollText size={14} />{t('Pact')}</button>
+          </div>
+        )}
+        <input
+          ref={photoInputRef}
+          className="friend-space-sr-only"
+          type="file"
+          accept="image/*"
+          tabIndex={-1}
+          onChange={(event) => void handlePhotoSelected(event)}
+        />
+        {attachedPhoto && !voiceOpen && (
+          <div className="chat-attach-banner" role="region" aria-label={t('Photo ready')}>
+            <img className="chat-attach-thumb" src={attachedPhoto.previewUrl} alt="" />
+            <div className="chat-attach-copy">
+              <strong>{t('Photo ready')}</strong>
+              <span>{t('Add a caption or tap Send')}</span>
+            </div>
+            <button type="button" className="chat-attach-remove" aria-label={t('Remove photo')} onClick={clearAttachedPhoto}>
+              <X size={16} />
+            </button>
           </div>
         )}
         {replyTo && (
@@ -1096,7 +1187,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             </button>
           </div>
         )}
-        {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { const activeReplyId = replyTo?.id; await send(activeReplyId ? { ...payload, replyToId: activeReplyId } : payload); if (aliveRef.current) { setVoiceOpen(false); setReplyTo(null); } }} /> : <form className={`friend-composer ${draft.trim() ? 'has-draft' : ''}`} onSubmit={sendText}>
+        {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { const activeReplyId = replyTo?.id; await send(activeReplyId ? { ...payload, replyToId: activeReplyId } : payload); if (aliveRef.current) { setVoiceOpen(false); setReplyTo(null); } }} /> : <form className={`friend-composer ${(draft.trim() || attachedPhoto) ? 'has-draft' : ''}`} onSubmit={sendText}>
           <button
             type="button"
             className={`friend-compose-circle tool-plus ${plusMenuOpen ? 'is-open' : ''}`}
@@ -1124,8 +1215,18 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 }}
               />
             </div>
+            <button
+              type="button"
+              className="friend-compose-inline-btn"
+              disabled={photoBusy}
+              onClick={() => photoInputRef.current?.click()}
+              aria-label={t('Send a photo')}
+              title={t('Send a photo')}
+            >
+              {photoBusy ? <LoaderCircle size={18} className="friend-sending-icon" /> : <ImagePlus size={19} strokeWidth={1.85} />}
+            </button>
           </div>
-          {draft.trim() ? (
+          {(draft.trim() || attachedPhoto) ? (
             <button className="friend-compose-circle friend-compose-send" type="submit" aria-label={t('Send message')} title={t('Send message')}>
               <Send size={18} strokeWidth={2} />
             </button>

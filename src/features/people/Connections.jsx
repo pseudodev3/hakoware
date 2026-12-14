@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, EyeOff, LoaderCircle, MessageCircle, MoreHorizontal, Reply, Send, SmilePlus, Sparkles, Swords, Trash2, UserCheck, X } from 'lucide-react';
+import { ArrowLeft, EyeOff, ImagePlus, LoaderCircle, MessageCircle, MoreHorizontal, Reply, Send, SmilePlus, Sparkles, Swords, Trash2, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { people, connectionAction, peekConnectionChat, peekConnections, prefetchConnectionChat, seedConnectionChat, seeConnection } from '../../services/peopleService';
 import { ChatMessageText } from '../../shared/components/ChatMessageText';
+import { ChatPhoto } from '../../shared/components/ChatPhoto';
 import { CustomEmojiPicker } from '../../shared/components/CustomEmojiPicker';
+import { prepareChatPhoto, uploadChatPhoto } from '../../lib/chatPhoto';
 import { QUICK_REACTION_EMOJIS } from '../../lib/customEmoji';
 import { PersonActions } from './PersonActions';
 import { formatPresenceStatus } from '../../lib/chatPresence';
@@ -24,9 +26,11 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   const [deletingId, setDeletingId] = useState(null);
   const [jumpHighlightId, setJumpHighlightId] = useState(null);
   const [pendingMessages, setPendingMessages] = useState([]);
+  const [attachedPhoto, setAttachedPhoto] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const alive = useRef(false), sequence = useRef(0), busyRef = useRef(false), context = useRef(''), messages = useRef(null), acknowledged = useRef('');
   const latestConnectionRef = useRef(connectionId ? initialCached?.connection || null : null), sendQueueRef = useRef([]), drainingRef = useRef(false);
-  const composerRef = useRef(null), typingActiveRef = useRef(false), lastTypingPingRef = useRef(0), typingStopTimerRef = useRef(null), prevPartnerTypingRef = useRef(false), jumpTimerRef = useRef(null);
+  const composerRef = useRef(null), photoInputRef = useRef(null), typingActiveRef = useRef(false), lastTypingPingRef = useRef(0), typingStopTimerRef = useRef(null), prevPartnerTypingRef = useRef(false), jumpTimerRef = useRef(null);
   const closeActionMenu = useCallback(() => { setActionMenu(null); setCustomEmojiOpen(false); setConfirmDeleteId(null); }, []);
   useEffect(() => () => { if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current); }, []);
   useEffect(() => {
@@ -122,7 +126,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       id: message.id,
       fromMe: Boolean(message.fromMe),
       actorName: message.fromMe ? t('You') : (data?.connection?.partner?.displayName || t('Connected')),
-      text: String(message.text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+      text: String(message.text || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (message.image ? t('Photo') : '')
     });
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   };
@@ -172,7 +176,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         ...current,
         messages: current.messages.map((item) => (
           item.id === message.id
-            ? { ...item, deleted: true, text: '', reactions: [], replyTo: null }
+            ? { ...item, deleted: true, text: '', image: null, reactions: [], replyTo: null }
             : item.replyTo?.id === message.id
               ? { ...item, replyTo: { ...item.replyTo, text: t('Message deleted') } }
               : item
@@ -212,7 +216,20 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         const conn = latestConnectionRef.current || data?.connection;
         if (!conn) break;
         try {
-          const values = { text: job.text, ...(job.replyToId ? { replyToId: job.replyToId } : {}) };
+          if (job.photo && !job.uploadedImageId) {
+            const uploaded = await uploadChatPhoto({
+              file: job.photo.file,
+              width: job.photo.width,
+              height: job.photo.height,
+              connectionId
+            });
+            job.uploadedImageId = uploaded.id || uploaded._id;
+          }
+          const values = {
+            text: job.text,
+            ...(job.uploadedImageId ? { imageId: job.uploadedImageId } : {}),
+            ...(job.replyToId ? { replyToId: job.replyToId } : {})
+          };
           const updated = await connectionAction(userId, conn, 'MESSAGE', values);
           if (!alive.current || requestContext !== context.current) break;
           latestConnectionRef.current = updated || conn;
@@ -226,6 +243,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
               next: current?.messages?.length > 30 ? current.next : result.next
             }));
             setPendingMessages(prev => prev.filter(item => item.id !== job.id));
+            if (job.photo?.previewUrl) URL.revokeObjectURL(job.photo.previewUrl);
             acknowledge(result.connection);
           }
         } catch (err) {
@@ -249,32 +267,66 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       }
     }
   }, [userId, connectionId, data?.connection, acknowledge, load]);
+  const clearAttachedPhoto = useCallback(() => {
+    setAttachedPhoto((current) => {
+      if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+      return null;
+    });
+  }, []);
+  useEffect(() => { clearAttachedPhoto(); }, [connectionId, clearAttachedPhoto]);
+  const handlePhotoSelected = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || photoBusy) return;
+    setPhotoBusy(true);
+    setError('');
+    try {
+      const prepared = await prepareChatPhoto(file);
+      if (!alive.current) {
+        URL.revokeObjectURL(prepared.previewUrl);
+        return;
+      }
+      setAttachedPhoto((current) => {
+        if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+        return prepared;
+      });
+      requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+    } catch (err) {
+      if (alive.current) setError(err.message || t('Could not read that photo.'));
+    } finally {
+      if (alive.current) setPhotoBusy(false);
+    }
+  };
   const enqueueMessage = (rawText = text, explicitReply = replyTo) => {
     const clean = rawText.trim();
-    if (!clean || !data?.connection) return;
+    const photo = attachedPhoto;
+    if ((!clean && !photo) || !data?.connection) return;
     stopTypingNow();
     const id = `pending:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     const optimistic = {
       id,
       fromMe: true,
       text: clean,
+      image: photo ? { previewUrl: photo.previewUrl, width: photo.width, height: photo.height } : null,
+      photo,
       replyTo: explicitReply || null,
       createdAt: new Date().toISOString(),
       status: 'SENDING'
     };
     setText('');
+    setAttachedPhoto(null);
     setReplyTo(null);
     setError('');
     nearBottom.current = true;
     setPendingMessages(prev => [...prev, optimistic]);
-    sendQueueRef.current.push({ id, text: clean, replyToId: explicitReply?.id || null });
+    sendQueueRef.current.push({ id, text: clean, photo: photo || null, uploadedImageId: null, replyToId: explicitReply?.id || null });
     void drainMessageQueue();
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   };
   const retryPendingConnMessage = (entry) => {
     if (!entry?.id || entry.status === 'SENDING') return;
     setPendingMessages(prev => prev.map(item => (item.id === entry.id ? { ...item, status: 'SENDING', error: '' } : item)));
-    sendQueueRef.current.push({ id: entry.id, text: entry.text, replyToId: entry.replyTo?.id || null });
+    sendQueueRef.current.push({ id: entry.id, text: entry.text, photo: entry.photo || null, uploadedImageId: entry.uploadedImageId || null, replyToId: entry.replyTo?.id || null });
     void drainMessageQueue();
   };
   const act = async (connection, action) => {
@@ -379,7 +431,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                       )}
                     </div>
                   )}
-                  <div data-conn-message={message.id} className={`connection-message ${message.fromMe ? 'from-me' : ''} ${message.deleted ? 'is-deleted' : ''} ${jumpHighlightId === message.id ? 'is-jump-highlight' : ''}`} onClick={(event) => handleBubbleTap(event, message)}>
+                  <div data-conn-message={message.id} className={`connection-message ${message.fromMe ? 'from-me' : ''} ${message.image ? 'has-photo' : ''} ${message.deleted ? 'is-deleted' : ''} ${jumpHighlightId === message.id ? 'is-jump-highlight' : ''}`} onClick={(event) => handleBubbleTap(event, message)}>
                     {message.deleted ? (
                       <div className="connection-message-body">
                         <p className="connection-message-deleted-copy">{t('Message deleted')}</p>
@@ -393,8 +445,9 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                             <span>{message.replyTo.text}</span>
                           </button>
                         )}
-                        <div className="connection-message-body">
-                          <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} />
+                        {message.image && <ChatPhoto image={message.image} alt={t('Photo')} onLoaded={followPreview} />}
+                        <div className={`connection-message-body ${message.image && !message.text ? 'is-photo-only' : ''}`}>
+                          {message.text && <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} />}
                           <time dateTime={message.createdAt}>{timeText}</time>
                         </div>
                       </>
@@ -424,15 +477,16 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
           <div key={pending.id} className="connection-message-wrap from-me">
             <div className="connection-message-row from-me">
               <div className="connection-bubble-stage">
-                <div className={`connection-message from-me is-pending ${pending.status === 'FAILED' ? 'is-failed' : ''}`}>
+                <div className={`connection-message from-me is-pending ${pending.image ? 'has-photo' : ''} ${pending.status === 'FAILED' ? 'is-failed' : ''}`}>
                   {pending.replyTo?.id && (
                     <div className="connection-reply-quote">
                       <strong>{pending.replyTo.fromMe ? t('You') : pending.replyTo.actorName}</strong>
                       <span>{pending.replyTo.text}</span>
                     </div>
                   )}
-                  <div className="connection-message-body">
-                    <p>{pending.text}</p>
+                  {pending.image && <ChatPhoto image={pending.image} alt={t('Photo')} onLoaded={followPreview} />}
+                  <div className={`connection-message-body ${pending.image && !pending.text ? 'is-photo-only' : ''}`}>
+                    {pending.text && <p>{pending.text}</p>}
                     <time>{pending.status === 'SENDING' ? t('Sending') : t('Delivery unconfirmed')}</time>
                   </div>
                   {pending.status === 'FAILED' && (
@@ -452,6 +506,26 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
           </div>
         )}
       </div>
+      <input
+        ref={photoInputRef}
+        className="people-sr-only"
+        type="file"
+        accept="image/*"
+        tabIndex={-1}
+        onChange={(event) => void handlePhotoSelected(event)}
+      />
+      {attachedPhoto && (
+        <div className="chat-attach-banner" role="region" aria-label={t('Photo ready')}>
+          <img className="chat-attach-thumb" src={attachedPhoto.previewUrl} alt="" />
+          <div className="chat-attach-copy">
+            <strong>{t('Photo ready')}</strong>
+            <span>{t('Add a caption or tap Send')}</span>
+          </div>
+          <button type="button" className="chat-attach-remove" aria-label={t('Remove photo')} onClick={clearAttachedPhoto}>
+            <X size={16} />
+          </button>
+        </div>
+      )}
       {replyTo && (
         <div className="connection-reply-banner" role="region" aria-label={t('Replying to {name}', { name: replyTo.actorName })}>
           <div className="connection-reply-banner-copy">
@@ -466,8 +540,11 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       <form className="connection-composer" onSubmit={event => { event.preventDefault(); enqueueMessage(); }}>
         <div className="connection-compose-pill">
           <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
+          <button type="button" className="connection-compose-inline-btn" disabled={photoBusy} onClick={() => photoInputRef.current?.click()} aria-label={t('Send a photo')} title={t('Send a photo')}>
+            {photoBusy ? <LoaderCircle size={18} className="chat-photo-spinner" /> : <ImagePlus size={19} strokeWidth={1.85} />}
+          </button>
         </div>
-        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim()}><Send size={18} strokeWidth={2} /></button>
+        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim() && !attachedPhoto}><Send size={18} strokeWidth={2} /></button>
       </form>
       <p className="people-note connection-note">{t('A Duo adds a shared rhythm only when you both accept it.')}</p>
     </>}
