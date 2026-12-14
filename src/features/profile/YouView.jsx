@@ -71,7 +71,7 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
   const saveDisplayName = async (event) => {
     event.preventDefault();
     const clean = nameDraft.replace(/\s+/g, ' ').trim();
-    if (!clean) return;
+    if (clean.length < 2) return;
     if (clean === user.displayName) {
       setEditingName(false);
       return;
@@ -156,6 +156,7 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
                 <input
                   ref={nameInputRef}
                   type="text"
+                  minLength={2}
                   maxLength={32}
                   aria-label={t('Display name')}
                   value={nameDraft}
@@ -164,7 +165,7 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
                   disabled={busy === 'name'}
                   required
                 />
-                <button type="submit" className="identity-name-btn is-save" disabled={busy === 'name' || !nameDraft.trim()} aria-label={t('Save')}>
+                <button type="submit" className="identity-name-btn is-save" disabled={busy === 'name' || nameDraft.replace(/\s+/g, ' ').trim().length < 2} aria-label={t('Save')}>
                   <Check size={16} />
                 </button>
                 <button type="button" className="identity-name-btn" disabled={busy === 'name'} onClick={() => setEditingName(false)} aria-label={t('Cancel')}>

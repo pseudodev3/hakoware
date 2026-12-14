@@ -77,22 +77,32 @@ const AuthShell = ({ children, onBack, signup = false }) => {
   );
 };
 
-const InviteWelcomeBanner = ({ username }) => {
+const InviteWelcomeBanner = ({ token }) => {
   const { t } = useLanguage();
   const [inviter, setInviter] = useState(null);
+  const [invalid, setInvalid] = useState(false);
   useEffect(() => {
-    if (!username) { setInviter(null); return undefined; }
+    if (!token) { setInviter(null); setInvalid(false); return undefined; }
     let alive = true;
-    void api.get(`/users/invite-preview/${encodeURIComponent(username)}`)
-      .then((res) => { if (alive && res?.username) setInviter(res); })
-      .catch(() => { if (alive) setInviter({ displayName: `@${username}`, username }); });
+    setInvalid(false);
+    void api.get(`/users/invite-preview/${encodeURIComponent(token)}`)
+      .then((res) => { if (alive && res?.displayName) setInviter(res); })
+      .catch((error) => {
+        if (!alive) return;
+        if (error?.status === 404) {
+          setInviter(null);
+          setInvalid(true);
+        } else {
+          setInviter({ displayName: t('A friend'), avatar: null });
+        }
+      });
     return () => { alive = false; };
-  }, [username]);
-  if (!username) return null;
-  const label = inviter?.displayName || `@${username}`;
+  }, [token]);
+  if (!token || invalid) return null;
+  const label = inviter?.displayName || t('A friend');
   return (
     <div className="auth-invite-banner" role="status">
-      {inviter?.username && <UserAvatar person={inviter} size="sm" decorative />}
+      {inviter?.displayName && <UserAvatar person={inviter} size="sm" decorative />}
       <div>
         <strong>{t('{name} saved a seat for you.', { name: label })}</strong>
         <small>{t('Finish signing in and you’ll land straight in a Duo chat together.')}</small>
@@ -101,7 +111,7 @@ const InviteWelcomeBanner = ({ username }) => {
   );
 };
 
-export const Login = ({ onToggle, onBack, showToast, inviteUsername = '' }) => {
+export const Login = ({ onToggle, onBack, showToast, inviteToken = '' }) => {
   const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
   const [identifier, setIdentifier] = useState('');
@@ -129,7 +139,7 @@ export const Login = ({ onToggle, onBack, showToast, inviteUsername = '' }) => {
     <AuthShell onBack={onBack}>
       <motion.div className="auth-card" initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .25 }}>
         <AuthBrand eyebrow={t('Pick up where you left off')} title={t('Your people are here.')} description={t('Sign in to your conversations, shared moments and Duos.')} />
-        <InviteWelcomeBanner username={inviteUsername} />
+        <InviteWelcomeBanner token={inviteToken} />
         <form className="auth-form" onSubmit={handleSubmit}>
           {error && <div className="auth-error-banner" role="alert">{error}</div>}
           <Input
@@ -157,7 +167,7 @@ export const Login = ({ onToggle, onBack, showToast, inviteUsername = '' }) => {
   );
 };
 
-export const Signup = ({ onToggle, onBack, inviteUsername = '' }) => {
+export const Signup = ({ onToggle, onBack, inviteToken = '' }) => {
   const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
   const [username, setUsername] = useState('');
@@ -186,7 +196,7 @@ export const Signup = ({ onToggle, onBack, inviteUsername = '' }) => {
       <motion.div className="auth-card" initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .25 }}>
         <div className="auth-journey" aria-label="Step 1: your account. Next: invite your person."><span className="current">{t('01 Your account')}</span><ArrowRight size={14} aria-hidden="true" /><span>{t('02 Your person')}</span></div>
         <AuthBrand eyebrow={t('Start something together')} title={t('Your Duo starts here.')} description={t('Claim a username. Then bring the person you want to stay close to.')} />
-        <InviteWelcomeBanner username={inviteUsername} />
+        <InviteWelcomeBanner token={inviteToken} />
         <form className="auth-form" onSubmit={handleSubmit}>
           {error && <div className="auth-error-banner" role="alert">{error}</div>}
           <Input

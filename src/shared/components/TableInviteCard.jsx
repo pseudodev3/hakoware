@@ -1,9 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Copy, Link2, QrCode, Share2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, Copy, Link2, QrCode, RefreshCw, Share2 } from 'lucide-react';
 import { encode } from 'uqr';
+import { api } from '../../lib/api';
+import { fetchResource, peekResource, seedResource } from '../../lib/resourceCache';
 import { shareHakoware } from '../../lib/share';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './TableInviteCard.css';
+
+const INVITE_LINK_CACHE_KEY = 'user-invite-link';
 
 const QrMatrixSvg = ({ value, size = 168 }) => {
   const qr = useMemo(() => {
@@ -36,15 +40,49 @@ const QrMatrixSvg = ({ value, size = 168 }) => {
 
 export const TableInviteCard = ({ username, displayName, showToast, compact = false }) => {
   const { t } = useLanguage();
+  const cached = peekResource(INVITE_LINK_CACHE_KEY);
+  const [token, setToken] = useState(cached?.token || '');
+  const [loading, setLoading] = useState(!cached?.token);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [rotating, setRotating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
 
+  const loadToken = async (force = false) => {
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const res = await fetchResource(
+        INVITE_LINK_CACHE_KEY,
+        () => api.get('/users/invite-link'),
+        { ttl: 10 * 60 * 1000, force }
+      );
+      setToken(res?.token || '');
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!username) return;
+    const current = peekResource(INVITE_LINK_CACHE_KEY);
+    if (current?.token) {
+      setToken(current.token);
+      setLoading(false);
+      return;
+    }
+    void loadToken(false);
+  }, [username]);
+
   if (!username) return null;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hakoware.xyz';
-  const inviteUrl = `${origin}/?invite=${encodeURIComponent(username)}`;
-  const shortUrl = `${origin.replace(/^https?:\/\//, '')}/?invite=${username}`;
+  const inviteUrl = token ? `${origin}/?invite=${encodeURIComponent(token)}` : '';
+  const shortUrl = token ? `${origin.replace(/^https?:\/\//, '')}/?invite=${token}` : '';
 
   const copyLink = async () => {
+    if (!inviteUrl) return;
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
@@ -56,10 +94,11 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
   };
 
   const shareLink = async () => {
+    if (!inviteUrl) return;
     const result = await shareHakoware({
       source: 'INVITE',
       title: t('Join my Hakoware table'),
-      text: t('{name} saved a seat for you at their Hakoware table.', { name: displayName || `@${username}` }),
+      text: t('{name} saved a seat for you at their Hakoware table.', { name: displayName || t('A friend') }),
       url: inviteUrl
     });
     if (result.cancelled) return;
@@ -72,28 +111,75 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
     }
   };
 
+  const resetLink = async () => {
+    if (rotating || loading) return;
+    setRotating(true);
+    try {
+      const res = await api.post('/users/invite-link/rotate', {});
+      if (res?.token) {
+        seedResource(INVITE_LINK_CACHE_KEY, res);
+        setToken(res.token);
+        setCopied(false);
+        showToast?.(t('Invite link reset. Older links no longer work.'), 'SUCCESS');
+      }
+    } catch (error) {
+      showToast?.(error.message || t('Could not reset your invite link'), 'ERROR');
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  const ready = Boolean(inviteUrl) && !loading;
+
   return (
     <div className={`table-invite-card ${compact ? 'is-compact' : ''}`}>
       <div className="table-invite-head">
-        <span className="table-invite-kicker">
-          <Link2 size={14} aria-hidden="true" />
-          <span>{t('Your personal table link')}</span>
-        </span>
+        <div className="table-invite-kicker-row">
+          <span className="table-invite-kicker">
+            <Link2 size={14} aria-hidden="true" />
+            <span>{t('Your personal table link')}</span>
+          </span>
+          {ready && (
+            <button
+              type="button"
+              className="table-invite-reset"
+              disabled={rotating}
+              onClick={() => void resetLink()}
+            >
+              <RefreshCw size={12} className={rotating ? 'is-spinning' : ''} aria-hidden="true" />
+              <span>{rotating ? t('Resetting…') : t('Reset link')}</span>
+            </button>
+          )}
+        </div>
         <p>{t('Send this link or QR code. When your friend joins, they land right inside a Duo chat with you.')}</p>
       </div>
 
       <div className="table-invite-bar">
-        <button type="button" className="table-invite-url" onClick={() => void copyLink()} title={inviteUrl}>
-          <span>{shortUrl}</span>
-          {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-        </button>
-        <button type="button" className="table-invite-action is-primary" onClick={() => void shareLink()}>
+        {loadFailed ? (
+          <button type="button" className="table-invite-url" onClick={() => void loadToken(true)}>
+            <span>{t('Could not load your invite link')}</span>
+            <RefreshCw size={14} aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="table-invite-url"
+            disabled={!ready}
+            onClick={() => void copyLink()}
+            title={inviteUrl || undefined}
+          >
+            <span>{ready ? shortUrl : t('Loading invite link…')}</span>
+            {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          </button>
+        )}
+        <button type="button" className="table-invite-action is-primary" disabled={!ready} onClick={() => void shareLink()}>
           <Share2 size={14} aria-hidden="true" />
           <span>{t('Share')}</span>
         </button>
         <button
           type="button"
           className={`table-invite-action ${showQr ? 'is-active' : ''}`}
+          disabled={!ready}
           aria-pressed={showQr}
           aria-label={t('Toggle QR code')}
           onClick={() => setShowQr((v) => !v)}
@@ -103,7 +189,7 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
         </button>
       </div>
 
-      {showQr && (
+      {showQr && ready && (
         <div className="table-invite-qr-panel">
           <div className="table-invite-qr-frame">
             <QrMatrixSvg value={inviteUrl} size={172} />

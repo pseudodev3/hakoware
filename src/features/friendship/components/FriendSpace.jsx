@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
 import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
 import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -1488,12 +1488,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           <div className="friend-plus-tray" role="group" aria-label={t('More options')}>
             <div className="friend-plus-grid">
               <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); photoInputRef.current?.click(); }}><ImagePlus size={14} />{t('Photo')}</button>
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('plans'); }}><MapPin size={14} />{t('Plan hangout')}</button>
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setPostcardOpen(true); }}><Mail size={14} />{t('Postcard')}</button>
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('story'); }}><Lock size={14} />{t('Seal a note')}</button>
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setGiftOpen(true); }}><Gift size={14} />{t('Treat Duo')}</button>
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); onAction('DUEL', friendship); }}><Swords size={14} />{t('Card duel')}</button>
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); openPanel('contract'); }}><ScrollText size={14} />{t('Pact')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }}><Mic size={14} />{t('Voice note')}</button>
             </div>
             <p className="friend-format-hint">
               {t('Format')}: <code>**bold**</code> · <code>_italic_</code> · <code>~~strike~~</code> · <code>`code`</code> · <code>&gt; quote</code>

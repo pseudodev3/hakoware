@@ -1176,5 +1176,12 @@ export const ZH_STRINGS = {
   'Privacy Policy': '隐私政策',
   'Terms of Use': '使用条款',
   'Community Guidelines': '社区准则',
-  'Contact Hakoware': '联系 Hakoware'
+  'Contact Hakoware': '联系 Hakoware',
+  'Reset link': '重置链接',
+  'Resetting…': '正在重置…',
+  'Invite link reset. Older links no longer work.': '邀请链接已重置，旧链接已失效。',
+  'Could not reset your invite link': '暂时无法重置邀请链接',
+  'Loading invite link…': '正在加载邀请链接…',
+  'Could not load your invite link': '暂时无法加载邀请链接',
+  'A friend': '一位朋友'
 };

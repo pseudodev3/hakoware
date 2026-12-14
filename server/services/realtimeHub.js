@@ -126,6 +126,21 @@ const publishToUsers = (userIds, event, data = {}) => {
   return total;
 };
 
+const closeUserStreams = (userId) => {
+  const uid = String(userId || '').trim();
+  if (!uid) return;
+  const set = clientsByUser.get(uid);
+  if (set) {
+    for (const client of [...set]) {
+      detachClient(uid, client);
+      try { client.res.end(); } catch { /* Best effort close. */ }
+    }
+  }
+  for (const [token, entry] of tickets.entries()) {
+    if (entry && entry.userId === uid) tickets.delete(token);
+  }
+};
+
 const closeAllStreams = () => {
   for (const [uid, set] of clientsByUser.entries()) {
     for (const client of [...set]) {
@@ -142,5 +157,6 @@ module.exports = {
   attachClient,
   publishToUser,
   publishToUsers,
+  closeUserStreams,
   closeAllStreams
 };

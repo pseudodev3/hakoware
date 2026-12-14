@@ -135,8 +135,8 @@ export const deleteContractMessage = async (friendshipId, eventId) => {
   invalidateResource(storyCacheKey(friendshipId));
   return result;
 };
-export const claimPersonalInvite = async (username) => {
-  const result = await api.post('/friendships/claim-invite', { username });
+export const claimPersonalInvite = async (token) => {
+  const result = await api.post('/friendships/claim-invite', { token });
   invalidateResource(RESOURCE_KEYS.bootstrap);
   invalidateResource(RESOURCE_KEYS.friendships);
   return result;
