@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from './contexts/AuthContext';
 import {
+  claimPersonalInvite,
   getContractMeta,
   getSocialPresence,
   getUserFriendships,
@@ -10,6 +11,7 @@ import {
   replyToLatestCheckin,
   respondToContractMoment
 } from './services/friendshipService';
+import { subscribeRealtime } from './lib/realtimeClient';
 import { getUserAura } from './services/auraService';
 import { Layout } from './shared/components/Layout';
 import { ClaimUsername, Login, Signup } from './features/auth/Auth';
@@ -35,7 +37,16 @@ import { applyCircleSeen, markCircleSeen, readCircleSeen } from './lib/circleAct
 import { PageMetadata } from './shared/components/PageMetadata';
 import { useLanguage } from './i18n/LanguageContext';
 
-const isJoinLink = () => new URLSearchParams(window.location.search).get('join') === '1';
+const PENDING_INVITE_KEY = 'hakoware:pending-invite';
+const getUrlInvite = () => {
+  const params = new URLSearchParams(window.location.search);
+  const invite = String(params.get('invite') || '').trim().replace(/^@/, '');
+  return invite && /^[a-zA-Z0-9._-]{2,32}$/.test(invite) ? invite : '';
+};
+const isJoinLink = () => {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('join') === '1' || Boolean(getUrlInvite());
+};
 const loadArena = () => import('./features/arena/components/Arena').then(module => ({ default: module.Arena }));
 const loadYouView = () => import('./features/profile/YouView').then(module => ({ default: module.YouView }));
 const loadSettingsView = () => import('./features/profile/SettingsView').then(module => ({ default: module.SettingsView }));
@@ -71,6 +82,15 @@ function MainApp({ showToast }) {
   const shouldReduceMotion = useReducedMotion();
   const joining = isJoinLink();
   const [hasEntered, setHasEntered] = useState(joining);
+  const [pendingInviteUsername, setPendingInviteUsername] = useState(() => {
+    const fromUrl = getUrlInvite();
+    if (fromUrl) {
+      try { sessionStorage.setItem(PENDING_INVITE_KEY, fromUrl); } catch { /* Optional storage. */ }
+      return fromUrl;
+    }
+    try { return sessionStorage.getItem(PENDING_INVITE_KEY) || ''; } catch { return ''; }
+  });
+  const claimingInviteRef = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
@@ -356,6 +376,61 @@ function MainApp({ showToast }) {
     setHasEntered(false);
   };
 
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(location.search).get('invite');
+    const clean = String(fromUrl || '').trim().replace(/^@/, '');
+    if (clean && /^[a-zA-Z0-9._-]{2,32}$/.test(clean)) {
+      try { sessionStorage.setItem(PENDING_INVITE_KEY, clean); } catch { /* Optional storage. */ }
+      setPendingInviteUsername(clean);
+      setHasEntered(true);
+      setShowSignup(true);
+    }
+  }, [location.search]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.username || !pendingInviteUsername || claimingInviteRef.current) return;
+    claimingInviteRef.current = true;
+    const targetUsername = pendingInviteUsername;
+    void (async () => {
+      try {
+        const res = await claimPersonalInvite(targetUsername);
+        try { sessionStorage.removeItem(PENDING_INVITE_KEY); } catch { /* Optional storage. */ }
+        setPendingInviteUsername('');
+        const contracts = await loadData();
+        const match = (contracts?.active || []).find((item) => item.contractKey === res.contractKey || String(item._id || item.id) === String(res.friendshipId));
+        if (res?.inviterName) {
+          showToast(
+            res.alreadyConnected
+              ? t('Opened your Duo with {name}.', { name: res.inviterName })
+              : t('Pulled up a chair with {name}.', { name: res.inviterName }),
+            'SUCCESS'
+          );
+        }
+        if (match) {
+          openFriend(match);
+        } else {
+          navigate('/', { replace: true });
+        }
+      } catch (err) {
+        try { sessionStorage.removeItem(PENDING_INVITE_KEY); } catch { /* Optional storage. */ }
+        setPendingInviteUsername('');
+        showToast(err.message || t('Could not join this table right now.'), 'ERROR');
+        if (new URLSearchParams(location.search).has('invite')) {
+          navigate('/', { replace: true });
+        }
+      } finally {
+        claimingInviteRef.current = false;
+      }
+    })();
+  }, [isAuthenticated, user?.username, pendingInviteUsername]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return undefined;
+    return subscribeRealtime(({ type }) => {
+      if (type === 'duo:joined') void loadData();
+    });
+  }, [isAuthenticated, user?.uid, user?.id, user?._id]);
+
   if (isAuthenticated && user && !user.username && !user.isTestAccount) {
     return <ClaimUsername />;
   }
@@ -363,8 +438,8 @@ function MainApp({ showToast }) {
   if (!isAuthenticated) {
     if (!hasEntered) return <LandingPage onEnter={handleEnter} />;
     return showSignup
-      ? <Signup onToggle={() => setShowSignup(false)} onBack={handleBackToLanding} showToast={showToast} />
-      : <Login onToggle={() => setShowSignup(true)} onBack={handleBackToLanding} showToast={showToast} />;
+      ? <Signup onToggle={() => setShowSignup(false)} onBack={handleBackToLanding} showToast={showToast} inviteUsername={pendingInviteUsername} />
+      : <Login onToggle={() => setShowSignup(true)} onBack={handleBackToLanding} showToast={showToast} inviteUsername={pendingInviteUsername} />;
   }
 
   return (

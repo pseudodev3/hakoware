@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { clearResourceCache, seedResource } from '../lib/resourceCache';
 import { getBootstrap, RESOURCE_KEYS, seedBootstrap } from '../services/bootstrapService';
 import { unsubscribePushOnLogout } from '../lib/webPushClient';
+import { startRealtimeStream, stopRealtimeStream } from '../lib/realtimeClient';
 
 const AuthContext = createContext(null);
 const withUid = (value) => value ? { ...value, uid: value.id || value._id } : null;
@@ -72,6 +73,13 @@ export const AuthProvider = ({ children }) => {
     loadUser();
   }, []);
 
+  useEffect(() => {
+    const uid = user?.uid || user?.id || user?._id;
+    if (uid) startRealtimeStream(uid);
+    else stopRealtimeStream();
+    return () => { if (!uid) stopRealtimeStream(); };
+  }, [user?.uid, user?.id, user?._id]);
+
   const authenticate = async (endpoint, payload) => {
     try {
       const res = await api.post(endpoint, payload);
@@ -103,6 +111,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    stopRealtimeStream();
     unsubscribePushOnLogout(localStorage.getItem('token'));
     localStorage.removeItem('token');
     localStorage.removeItem('hakoware_founder_token');

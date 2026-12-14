@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, EyeOff, ImagePlus, LoaderCircle, MessageCircle, MoreHorizontal, Reply, Send, SmilePlus, Sparkles, Swords, Trash2, UserCheck, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, EyeOff, ImagePlus, LoaderCircle, MessageCircle, MoreHorizontal, Pencil, Reply, Send, SmilePlus, Sparkles, Swords, Trash2, UserCheck, X } from 'lucide-react';
+import { isRealtimeConnected, subscribeRealtime } from '../../lib/realtimeClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { people, connectionAction, peekConnectionChat, peekConnections, prefetchConnectionChat, seedConnectionChat, seeConnection } from '../../services/peopleService';
@@ -13,6 +14,14 @@ import { PersonActions } from './PersonActions';
 import { formatPresenceStatus } from '../../lib/chatPresence';
 import { useLanguage } from '../../i18n/LanguageContext';
 
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const canEditConnMessage = (msg) => Boolean(
+  msg?.fromMe
+  && !msg.deleted
+  && msg.text
+  && Date.now() - new Date(msg.createdAt).getTime() <= EDIT_WINDOW_MS
+);
+
 export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   const { user } = useAuth(), userId = String(user._id || user.id || user.uid);
   const { lang, t } = useLanguage();
@@ -21,6 +30,11 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   const [revealedConnection, setRevealedConnection] = useState(null);
   const [presence, setPresence] = useState(() => (connectionId ? initialCached?.presence || null : null));
   const [replyTo, setReplyTo] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
+  const [swipeState, setSwipeState] = useState({ id: null, dx: 0 });
+  const swipeTouchRef = useRef(null);
   const [actionMenu, setActionMenu] = useState(null);
   const [customEmojiOpen, setCustomEmojiOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -69,12 +83,25 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   }, [connectionId, acknowledge]);
   useEffect(() => {
     const cached = connectionId ? peekConnectionChat(connectionId) : peekConnections();
-    alive.current = true; context.current = `${userId}:${connectionId || 'list'}`; busyRef.current = false; setBusy(false); setData(cached || null); setText(''); setError(''); setPresence(connectionId ? cached?.presence || null : null); setReplyTo(null); closeActionMenu(); setPendingMessages([]); sendQueueRef.current = []; drainingRef.current = false; latestConnectionRef.current = connectionId ? cached?.connection || null : null; acknowledged.current = ''; void load();
+    alive.current = true; context.current = `${userId}:${connectionId || 'list'}`; busyRef.current = false; setBusy(false); setData(cached || null); setText(''); setError(''); setPresence(connectionId ? cached?.presence || null : null); setReplyTo(null); setEditingMessage(null); closeActionMenu(); setPendingMessages([]); sendQueueRef.current = []; drainingRef.current = false; latestConnectionRef.current = connectionId ? cached?.connection || null : null; acknowledged.current = ''; void load();
     const visible = () => { if (document.visibilityState === 'visible' && !busyRef.current && !drainingRef.current) void load(); };
     const onIncoming = (event) => { if (connectionId && event.detail?.connectionId === connectionId && !drainingRef.current) void load(); };
-    const interval = setInterval(visible, connectionId ? 5000 : 30000);
+    const unsubscribeStream = subscribeRealtime(({ type, data: payload }) => {
+      if (!alive.current || !connectionId || String(payload?.connectionId || '') !== String(connectionId)) return;
+      if (type === 'conn:presence' && payload?.presence) {
+        const wasTyping = prevPartnerTypingRef.current;
+        prevPartnerTypingRef.current = Boolean(payload.presence.typing);
+        setPresence(payload.presence);
+        if (wasTyping && !payload.presence.typing && !busyRef.current) void load();
+        return;
+      }
+      if ((type === 'conn:message' || type === 'conn:update') && !drainingRef.current) {
+        void load();
+      }
+    });
+    const interval = setInterval(visible, connectionId ? (isRealtimeConnected() ? 18000 : 5000) : 30000);
     window.addEventListener('focus', visible); document.addEventListener('visibilitychange', visible); window.addEventListener('hakoware-incoming-message', onIncoming);
-    return () => { alive.current = false; sequence.current += 1; clearInterval(interval); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); window.removeEventListener('hakoware-incoming-message', onIncoming); };
+    return () => { alive.current = false; sequence.current += 1; unsubscribeStream(); clearInterval(interval); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); window.removeEventListener('hakoware-incoming-message', onIncoming); };
   }, [userId, connectionId, load, closeActionMenu]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!alive.current || !connectionId) return;
@@ -298,7 +325,94 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       if (alive.current) setPhotoBusy(false);
     }
   };
+  const startEditConnMessage = (message) => {
+    closeActionMenu();
+    setReplyTo(null);
+    clearAttachedPhoto();
+    setEditingMessage({ id: message.id, text: message.text });
+    setText(message.text || '');
+    requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+  };
+  const cancelEditConnMessage = () => {
+    setEditingMessage(null);
+    setText('');
+  };
+  const saveEditedConnMessage = async () => {
+    if (!editingMessage || editBusy) return;
+    const clean = text.trim();
+    if (!clean) return;
+    if (clean === String(editingMessage.text || '').trim()) {
+      cancelEditConnMessage();
+      return;
+    }
+    setEditBusy(true);
+    setError('');
+    try {
+      const res = await people.editMessage(connectionId, editingMessage.id, clean);
+      if (!alive.current) return;
+      setData((current) => {
+        if (!current?.messages) return current;
+        const next = {
+          ...current,
+          messages: current.messages.map((item) => (
+            item.id === editingMessage.id
+              ? { ...item, text: res?.text || clean, editedAt: res?.editedAt || new Date().toISOString() }
+              : item
+          ))
+        };
+        seedConnectionChat(connectionId, next);
+        return next;
+      });
+      cancelEditConnMessage();
+    } catch (err) {
+      if (alive.current) setError(err.message || t('Could not edit this message.'));
+    } finally {
+      if (alive.current) setEditBusy(false);
+    }
+  };
+  const copyConnMessageText = async (message) => {
+    if (!message?.text) return;
+    closeActionMenu();
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopiedId(message.id);
+      setTimeout(() => setCopiedId((curr) => (curr === message.id ? null : curr)), 1500);
+    } catch {
+      /* Clipboard unavailable. */
+    }
+  };
+  const onConnTouchStart = (event, message) => {
+    if (message.deleted || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    swipeTouchRef.current = { id: message.id, x: touch.clientX, y: touch.clientY, locked: null };
+  };
+  const onConnTouchMove = (event, message) => {
+    const state = swipeTouchRef.current;
+    if (!state || state.id !== message.id || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - state.x;
+    const dy = touch.clientY - state.y;
+    if (!state.locked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { state.locked = 'v'; return; }
+      if (dx > 12 && dx > Math.abs(dy) * 1.4) state.locked = 'h';
+      else return;
+    }
+    if (state.locked === 'h') setSwipeState({ id: message.id, dx: Math.max(0, Math.min(54, dx)) });
+  };
+  const onConnTouchEnd = (message) => {
+    const state = swipeTouchRef.current;
+    swipeTouchRef.current = null;
+    if (state && state.id === message.id && state.locked === 'h' && swipeState.id === message.id && swipeState.dx >= 42) {
+      try { navigator.vibrate?.(12); } catch { /* Optional haptics. */ }
+      startReply(message);
+    }
+    if (swipeState.id) setSwipeState({ id: null, dx: 0 });
+  };
   const enqueueMessage = (rawText = text, explicitReply = replyTo) => {
+    if (editingMessage) {
+      void saveEditedConnMessage();
+      return;
+    }
     const clean = rawText.trim();
     const photo = attachedPhoto;
     if ((!clean && !photo) || !data?.connection) return;
@@ -388,9 +502,27 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
           const myEmojis = new Set((message.reactions || []).filter((r) => r.mine).map((r) => r.emoji));
           const confirmingDelete = confirmDeleteId === message.id;
           const timeText = new Date(message.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' });
+          const activeSwipeDx = swipeState.id === message.id ? swipeState.dx : 0;
+          const timeMeta = (
+            <time dateTime={message.createdAt}>
+              {message.editedAt ? `${t('edited')} · ` : ''}{timeText}
+            </time>
+          );
           return (
             <div key={message.id} className={`connection-message-wrap ${message.fromMe ? 'from-me' : ''}`}>
-              <div className={`connection-message-row ${message.fromMe ? 'from-me' : ''}`}>
+              <div
+                className={`connection-message-row ${message.fromMe ? 'from-me' : ''} ${activeSwipeDx > 0 ? 'is-swiping' : ''}`}
+                style={activeSwipeDx > 0 ? { transform: `translateX(${activeSwipeDx}px)` } : undefined}
+                onTouchStart={(event) => onConnTouchStart(event, message)}
+                onTouchMove={(event) => onConnTouchMove(event, message)}
+                onTouchEnd={() => onConnTouchEnd(message)}
+                onTouchCancel={() => { swipeTouchRef.current = null; if (swipeState.id) setSwipeState({ id: null, dx: 0 }); }}
+              >
+                {activeSwipeDx > 10 && (
+                  <span className={`friend-swipe-reply-hint ${activeSwipeDx >= 42 ? 'is-armed' : ''}`} aria-hidden="true">
+                    <Reply size={15} />
+                  </span>
+                )}
                 <div className="connection-bubble-stage">
                   {actionMenu?.id === message.id && !message.deleted && (
                     <div className={`connection-action-tray ${actionMenu.below ? 'is-below' : ''}`} data-action-menu="true" role="toolbar" aria-label={t('Message actions')}>
@@ -414,6 +546,16 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                         <button type="button" className="friend-action-tray-btn" aria-label={t('Reply to message')} title={t('Reply')} onClick={() => startReply(message)}>
                           <Reply size={15} />
                         </button>
+                        {message.text && (
+                          <button type="button" className="friend-action-tray-btn" aria-label={t('Copy text')} title={copiedId === message.id ? t('Copied') : t('Copy text')} onClick={() => void copyConnMessageText(message)}>
+                            {copiedId === message.id ? <Check size={14} /> : <Copy size={14} />}
+                          </button>
+                        )}
+                        {canEditConnMessage(message) && (
+                          <button type="button" className="friend-action-tray-btn" aria-label={t('Edit message')} title={t('Edit')} onClick={() => startEditConnMessage(message)}>
+                            <Pencil size={14} />
+                          </button>
+                        )}
                         {message.fromMe && (
                           confirmingDelete ? (
                             <button type="button" className="friend-action-tray-confirm-del" disabled={deletingId === message.id} aria-label={t('Confirm delete')} onClick={() => void handleDeleteMessage(message)}>
@@ -448,10 +590,8 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                         {message.image && <ChatPhoto image={message.image} alt={t('Photo')} onLoaded={followPreview} />}
                         <div className={`connection-message-body ${message.text ? 'is-text-flow' : ''} ${message.image && !message.text ? 'is-photo-only' : ''}`}>
                           {message.text ? (
-                            <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} meta={<time dateTime={message.createdAt}>{timeText}</time>} />
-                          ) : (
-                            <time dateTime={message.createdAt}>{timeText}</time>
-                          )}
+                            <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} meta={timeMeta} />
+                          ) : timeMeta}
                         </div>
                       </>
                     )}
@@ -532,7 +672,18 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
           </button>
         </div>
       )}
-      {replyTo && (
+      {editingMessage && (
+        <div className="connection-reply-banner" role="region" aria-label={t('Editing message')}>
+          <div className="connection-reply-banner-copy">
+            <strong>{t('Editing message')}</strong>
+            <span>{editingMessage.text}</span>
+          </div>
+          <button type="button" className="connection-reply-banner-close" aria-label={t('Cancel edit')} onClick={cancelEditConnMessage}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {replyTo && !editingMessage && (
         <div className="connection-reply-banner" role="region" aria-label={t('Replying to {name}', { name: replyTo.actorName })}>
           <div className="connection-reply-banner-copy">
             <strong>{t('Replying to {name}', { name: replyTo.actorName })}</strong>
@@ -545,12 +696,12 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
       )}
       <form className="connection-composer" onSubmit={event => { event.preventDefault(); enqueueMessage(); }}>
         <div className="connection-compose-pill">
-          <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (applyComposerFormatShortcut(event, text, (nextVal) => { setText(nextVal); signalTyping(nextVal); })) return; if (event.key === 'Escape') setReplyTo(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
+          <textarea ref={composerRef} aria-label={t('Write to {name}…', { name: data.connection.partner.displayName })} placeholder={t('Write to {name}…', { name: data.connection.partner.displayName })} rows={1} maxLength={1000} value={text} onChange={event => { const nextVal = event.target.value; setText(nextVal); signalTyping(nextVal); }} onBlur={stopTypingNow} onKeyDown={event => { if (applyComposerFormatShortcut(event, text, (nextVal) => { setText(nextVal); signalTyping(nextVal); })) return; if (event.key === 'Escape') { setReplyTo(null); if (editingMessage) cancelEditConnMessage(); } if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing && event.keyCode !== 229) { event.preventDefault(); enqueueMessage(); } }} />
           <button type="button" className="connection-compose-inline-btn" disabled={photoBusy} onClick={() => photoInputRef.current?.click()} aria-label={t('Send a photo')} title={t('Send a photo')}>
             {photoBusy ? <LoaderCircle size={18} className="chat-photo-spinner" /> : <ImagePlus size={19} strokeWidth={1.85} />}
           </button>
         </div>
-        <button type="submit" className="connection-compose-send" aria-label={t('Send message')} disabled={!text.trim() && !attachedPhoto}><Send size={18} strokeWidth={2} /></button>
+        <button type="submit" className="connection-compose-send" aria-label={editingMessage ? t('Save edit') : t('Send message')} disabled={editBusy || (!text.trim() && !attachedPhoto)}>{editingMessage ? <Check size={19} strokeWidth={2.2} /> : <Send size={18} strokeWidth={2} />}</button>
       </form>
       <p className="people-note connection-note">{t('A Duo adds a shared rhythm only when you both accept it.')}</p>
     </>}

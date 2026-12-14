@@ -671,6 +671,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.friend-message-edited {
+  font-style: italic;
+  opacity: .84;
+}
 .chat-text-para.has-inline-meta .friend-message-meta {
   float: right;
   margin: 4px 0 -2px 10px;

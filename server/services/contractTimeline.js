@@ -12,6 +12,8 @@ const { serializePlans } = require('./duoPlans');
 const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
 const { publicKey } = require('./clientViews');
 const { sendPushToUser } = require('./webPush');
+const { publishToUser, publishToUsers } = require('./realtimeHub');
+const MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 
 const duoRoomKey = (friendship) => `duo:${id(friendship._id || friendship)}`;
 const duoPartnerId = (friendship, viewerId) => (id(friendship.user1) === id(viewerId) ? id(friendship.user2) : id(friendship.user1));
@@ -106,6 +108,7 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     id: id(event._id), type: deleted && event.type === 'CARE_POSTCARD' ? 'MESSAGE' : event.type, mine, actorName: actor, text: deleted ? '' : text,
     deleted,
     deletedAt: deleted ? meta.deletedAt : null,
+    editedAt: !deleted && meta.editedAt ? meta.editedAt : null,
     milestone: event.type === 'DUO_LEVEL_UP' ? { level: Number(meta.level) || 1, title: String(meta.title || '') } : event.type === 'SEASON_COMPLETED' ? { season: Number(meta.season) || 1 } : null,
     xp: Number(event.xp) || 0, createdAt: event.createdAt,
     kind: deleted ? 'TEXT' : (event.type === 'MESSAGE' ? messageKind : event.type === 'CARE_POSTCARD' ? 'POSTCARD' : null),
@@ -232,10 +235,57 @@ const loadTimeline = async (friendship, viewerId, { before, focus } = {}) => {
 
 const updateDuoPresence = (friendship, viewerId, body = {}) => {
   const roomKey = duoRoomKey(friendship);
-  setRoomTyping(roomKey, viewerId, Boolean(body?.typing));
+  const partnerId = duoPartnerId(friendship, viewerId);
+  const prevViewerPresence = getRoomPresence(roomKey, viewerId);
+  const nextTyping = Boolean(body?.typing);
+  setRoomTyping(roomKey, viewerId, nextTyping);
+  if (prevViewerPresence.typing !== nextTyping || !prevViewerPresence.online) {
+    publishToUser(partnerId, 'duo:presence', {
+      friendshipId: id(friendship._id),
+      presence: getRoomPresence(roomKey, viewerId)
+    });
+  }
   return {
-    presence: getRoomPresence(roomKey, duoPartnerId(friendship, viewerId))
+    presence: getRoomPresence(roomKey, partnerId)
   };
+};
+
+const editMessage = async (friendship, viewerId, eventId, body = {}) => {
+  if (!mongoose.isValidObjectId(eventId)) fail(400, 'Choose a valid message to edit.');
+  const nextText = typeof body?.text === 'string' ? body.text.trim() : '';
+  if (!nextText) fail(400, 'Message cannot be empty.');
+  if (nextText.length > MESSAGE_MAX_LENGTH) fail(400, `Keep messages under ${MESSAGE_MAX_LENGTH} characters`);
+
+  const event = await ContractEvent.findOne({
+    _id: eventId,
+    friendshipId: friendship._id,
+    type: 'MESSAGE'
+  });
+  if (!event) fail(404, 'Message not found in this conversation.');
+  if (id(event.userId) !== id(viewerId)) fail(403, 'You can only edit your own messages.');
+  if (event.metadata?.deletedAt) fail(409, 'This message was deleted.');
+  if (event.metadata?.kind === 'VOICE') fail(400, 'Voice messages cannot be edited.');
+  if (Date.now() - new Date(event.createdAt).getTime() > MESSAGE_EDIT_WINDOW_MS) {
+    fail(409, 'Messages can only be edited within 15 minutes of sending.');
+  }
+
+  const now = new Date();
+  await ContractEvent.updateOne(
+    { _id: event._id },
+    { $set: { 'metadata.text': nextText, 'metadata.editedAt': now } }
+  );
+  await ContractEvent.updateMany(
+    { friendshipId: friendship._id, 'metadata.replyTo.id': id(event._id) },
+    { $set: { 'metadata.replyTo.text': nextText.replace(/\s+/g, ' ').slice(0, 140) } }
+  ).catch(() => {});
+
+  const fresh = await ContractEvent.findById(event._id).lean();
+  const items = fresh ? await enrichEvents([fresh], friendship, viewerId) : [];
+  publishToUsers([friendship.user1, friendship.user2], 'duo:edit', {
+    friendshipId: id(friendship._id),
+    eventId: id(event._id)
+  });
+  return { success: true, item: items[0] || null };
 };
 
 const normalizeMessage = (body) => {
@@ -373,7 +423,11 @@ const sendMessage = async (friendship, viewerId, body) => {
     });
   }
   clearRoomTyping(duoRoomKey(friendship), viewerId);
+  publishToUsers([friendship.user1, friendship.user2], 'duo:message', {
+    friendshipId: id(friendship._id),
+    eventId: id(event._id)
+  });
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   return { success: true, item: items[0], duplicate: !isNew };
 };
-module.exports = { loadTimeline, sendMessage, updateDuoPresence, timelineView, enrichEvents, normalizeMessage, TIMELINE_TYPES, checkinState };
+module.exports = { loadTimeline, sendMessage, editMessage, updateDuoPresence, timelineView, enrichEvents, normalizeMessage, TIMELINE_TYPES, checkinState };

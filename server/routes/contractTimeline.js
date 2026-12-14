@@ -6,7 +6,8 @@ const Notification = require('../models/Notification');
 const ContractEvent = require('../models/ContractEvent');
 const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
-const { loadTimeline, sendMessage, updateDuoPresence } = require('../services/contractTimeline');
+const { loadTimeline, sendMessage, editMessage, updateDuoPresence } = require('../services/contractTimeline');
+const { publishToUser } = require('../services/realtimeHub');
 const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, deleteContractMessage, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
 const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout, addSpecialDate, removeSpecialDate } = require('../services/duoPlans');
@@ -42,6 +43,13 @@ router.post('/:id/timeline/read', auth, activeParticipant, async (req, res) => {
     const visibleIds = visible.map((event) => event._id);
     await ContractEvent.updateMany({ ...incoming, 'metadata.readAt': { $exists: false } }, { $set: { 'metadata.readAt': new Date() } });
     await Notification.updateMany({ toUserId: req.user.id, friendshipId: req.friendship._id, type: 'CONTRACT_MESSAGE', read: false, contractEventId: { $in: visibleIds } }, { $set: { read: true } });
+    if (visibleIds.length) {
+      const partnerId = String(req.friendship.user1) === String(req.user.id) ? req.friendship.user2 : req.friendship.user1;
+      publishToUser(partnerId, 'duo:read', {
+        friendshipId: String(req.friendship._id),
+        eventIds: visibleIds.map(String)
+      });
+    }
     return res.json({ success: true });
   } catch (error) { return sendRouteError(res, error, 'Could not acknowledge these updates'); }
 });
@@ -76,6 +84,10 @@ router.post('/:id/postcards', auth, messageLimiter, activeParticipant, async (re
 router.post('/:id/messages/:eventId/react', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await toggleMessageReaction(req.friendship, req.user.id, req.params.eventId, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not update reaction'); }
+});
+router.patch('/:id/messages/:eventId', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await editMessage(req.friendship, req.user.id, req.params.eventId, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not edit this message'); }
 });
 router.delete('/:id/messages/:eventId', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await deleteContractMessage(req.friendship, req.user.id, req.params.eventId)); }

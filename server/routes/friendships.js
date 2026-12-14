@@ -30,6 +30,8 @@ const { ensureActiveGameState, loadContractsForUser } = require('../services/con
 const { normalizeUsername } = require('../services/username');
 const { publicKey, recapView } = require('../services/clientViews');
 const { sendPushToUser } = require('../services/webPush');
+const { publishToUser } = require('../services/realtimeHub');
+const { blocked, sameScope } = require('../services/people');
 const { sendRouteError } = require('../services/httpError');
 const {
   REACTIONS,
@@ -534,6 +536,125 @@ router.delete('/:id', auth, async (req, res) => {
   } catch (err) {
     console.error('Delete contract failed:', err.message);
     return res.status(500).json({ msg: 'Could not delete contract' });
+  }
+});
+
+const claimInviteLimiter = createRateLimiter({
+  name: 'claim-table-invite',
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  message: 'Too many table invite joins. Try again shortly.'
+});
+
+router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
+  try {
+    const usernameNormalized = normalizeUsername(req.body?.username);
+    if (!usernameNormalized) return res.status(400).json({ msg: 'Invalid invite link.' });
+
+    const [me, inviter] = await Promise.all([
+      User.findById(req.user.id).select('displayName username isTestAccount testOwnerId'),
+      User.findOne({ usernameNormalized }).select('displayName username isTestAccount testOwnerId')
+    ]);
+    if (!me) return res.status(404).json({ msg: 'Account not found.' });
+    if (!inviter) return res.status(404).json({ msg: 'That invite link is no longer active.' });
+    if (String(inviter._id) === String(me._id)) {
+      return res.status(400).json({ msg: 'That is your own Table invite link.' });
+    }
+    if (!sameScope(me, inviter)) {
+      return res.status(403).json({ msg: 'Cannot join this table from this account.' });
+    }
+    if (await blocked(me._id, inviter._id)) {
+      return res.status(403).json({ msg: 'You cannot join this table right now.' });
+    }
+
+    const existing = await Friendship.findOne({
+      $or: [
+        { user1: inviter._id, user2: me._id },
+        { user1: me._id, user2: inviter._id }
+      ]
+    });
+
+    if (existing) {
+      if (existing.status === 'ACTIVE') {
+        return res.json({
+          success: true,
+          alreadyConnected: true,
+          friendshipId: String(existing._id),
+          contractKey: publicKey(existing._id, 'contract'),
+          inviterName: inviter.displayName
+        });
+      }
+      if (existing.status === 'PENDING') {
+        existing.status = 'ACTIVE';
+        activateSeason(existing, new Date());
+        await existing.save();
+        await recordEvent(existing._id, 'CONTRACT_ACCEPTED', { userId: me._id });
+        void sendPushToUser(inviter._id, {
+          title: `${me.displayName} pulled up a chair`,
+          body: 'Joined your Hakoware table from your invite link.',
+          url: `/circle/${publicKey(existing._id, 'contract')}?view=home`,
+          tag: `invite-${String(existing._id)}`
+        });
+        publishToUser(inviter._id, 'duo:joined', { friendshipId: String(existing._id) });
+        return res.json({
+          success: true,
+          alreadyConnected: false,
+          friendshipId: String(existing._id),
+          contractKey: publicKey(existing._id, 'contract'),
+          inviterName: inviter.displayName
+        });
+      }
+    }
+
+    const [mySeats, inviterSeats] = await Promise.all([
+      Friendship.countDocuments({ status: 'ACTIVE', $or: [{ user1: me._id }, { user2: me._id }] }),
+      Friendship.countDocuments({ status: 'ACTIVE', $or: [{ user1: inviter._id }, { user2: inviter._id }] })
+    ]);
+    if (mySeats >= 8) return res.status(409).json({ msg: 'Your Table of 8 is full right now.' });
+    if (inviterSeats >= 8) return res.status(409).json({ msg: `${inviter.displayName}’s Table of 8 is full right now.` });
+
+    const friendship = new Friendship({
+      user1: inviter._id,
+      user2: me._id,
+      user1DisplayName: inviter.displayName,
+      user2DisplayName: me.displayName,
+      status: 'ACTIVE',
+      isTestData: Boolean(me.isTestAccount || inviter.isTestAccount)
+    });
+    initializeContractGame(friendship, 'DONT_GHOST', 3);
+    activateSeason(friendship, new Date());
+    await friendship.save();
+    await recordEvent(friendship._id, 'CONTRACT_CREATED', {
+      userId: inviter._id,
+      metadata: { templateId: 'DONT_GHOST', viaPersonalInvite: true }
+    });
+    await Notification.create({
+      toUserId: inviter._id,
+      fromUserId: me._id,
+      friendshipId: friendship._id,
+      type: 'CONTRACT_ACCEPTED',
+      title: `${me.displayName} joined your table`,
+      message: `${me.displayName} sat down at your Hakoware table from your invite link.`
+    }).catch(() => {});
+    void sendPushToUser(inviter._id, {
+      title: `${me.displayName} joined your table`,
+      body: 'Open Hakoware to say hi in your new Duo.',
+      url: `/circle/${publicKey(friendship._id, 'contract')}?view=home`,
+      tag: `invite-${String(friendship._id)}`
+    });
+    publishToUser(inviter._id, 'duo:joined', { friendshipId: String(friendship._id) });
+
+    return res.status(201).json({
+      success: true,
+      alreadyConnected: false,
+      friendshipId: String(friendship._id),
+      contractKey: publicKey(friendship._id, 'contract'),
+      inviterName: inviter.displayName
+    });
+  } catch (err) {
+    console.error('Claim personal invite failed:', err.message);
+    return res.status(500).json({ msg: 'Could not join this table right now.' });
   }
 });
 

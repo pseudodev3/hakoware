@@ -24,6 +24,7 @@ router.post('/connections/:id/connect', invitations, run(req => people.requestBy
 router.post('/connections/:id/report', edits, run(req => people.reportByConnection(req.user.id, req.params.id, req.body)));
 router.get('/connections/:id/messages', run(req => people.getChat(req.user.id, req.params.id, req.query.before)));
 router.post('/connections/:id/messages/:messageId/react', chat, run(req => people.reactToChatMessage(req.user.id, req.params.id, req.params.messageId, req.body)));
+router.patch('/connections/:id/messages/:messageId', chat, run(req => people.editChatMessage(req.user.id, req.params.id, req.params.messageId, req.body)));
 router.delete('/connections/:id/messages/:messageId', chat, run(req => people.deleteChatMessage(req.user.id, req.params.id, req.params.messageId)));
 router.post('/connections/:id/presence', presence, run(req => people.updateChatPresence(req.user.id, req.params.id, req.body)));
 router.post('/connections/:id/seen', run(req => people.seen(req.user.id, req.params.id, req.body?.revision)));

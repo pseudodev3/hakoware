@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Zap } from 'lucide-react';
+import { Camera, Check, Pencil, X, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
 import { getYouSnapshot, peekYouSnapshot } from '../../services/prefetchService';
@@ -7,6 +7,7 @@ import { prepareAvatarImage } from '../../lib/avatarImage';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { DuoIdentity } from '../../shared/components/DuoIdentity';
 import { PageHeading } from '../../shared/components/PageHeading';
+import { TableInviteCard } from '../../shared/components/TableInviteCard';
 import { ProfileShowcase } from './ProfileShowcase';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './YouView.css';
@@ -23,7 +24,10 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
     reputation: { name: 'Spark', lifetimeEarned: 0, nextRankAt: 250, progress: 0 }
   });
   const [busy, setBusy] = useState(null);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(user.displayName || '');
   const avatarInputRef = useRef(null);
+  const nameInputRef = useRef(null);
   const userId = user.uid || user.id || user._id;
 
   const refresh = async ({ silent = false, refreshAccount = true, force = true } = {}) => {
@@ -47,6 +51,9 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
     void refresh({ silent: warm, refreshAccount: false, force: warm });
   }, []);
   useEffect(() => { setAura((current) => ({ ...current, balance: Number(user.auraBalance) || 0 })); }, [user.auraBalance]);
+  useEffect(() => {
+    if (!editingName) setNameDraft(user.displayName || '');
+  }, [user.displayName, editingName]);
 
   const strongest = useMemo(
     () => friendships.reduce((best, item) => ((item.duoLevel || 1) > (best?.duoLevel || 0) ? item : best), null),
@@ -54,6 +61,34 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
   );
   const totalDuoXP = friendships.reduce((sum, item) => sum + (item.duoXP || 0), 0);
   const reputation = aura.reputation || { name: 'Spark', lifetimeEarned: aura.totalEarned || 0, nextRankAt: null, progress: 0 };
+
+  const startEditName = () => {
+    setNameDraft(user.displayName || '');
+    setEditingName(true);
+    requestAnimationFrame(() => nameInputRef.current?.focus());
+  };
+
+  const saveDisplayName = async (event) => {
+    event.preventDefault();
+    const clean = nameDraft.replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    if (clean === user.displayName) {
+      setEditingName(false);
+      return;
+    }
+    setBusy('name');
+    try {
+      await api.patch('/users/me', { displayName: clean });
+      await refreshUser();
+      await refreshBootstrap();
+      setEditingName(false);
+      showToast?.(t('Display name updated.'), 'SUCCESS');
+    } catch (error) {
+      showToast?.(error.message || t('Could not update display name.'), 'ERROR');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const changeAvatar = async (event) => {
     const sourceFile = event.target.files?.[0];
@@ -92,6 +127,7 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
   return (
     <div className="you-view">
       <PageHeading title={t('You')} />
+
       <section className="profile-section" aria-label={t('Your profile')}>
         <div className="profile-identity" data-profile-decoration={user.profileDecoration || 'none'}>
           <div className="profile-avatar-control">
@@ -115,7 +151,40 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
             />
           </div>
           <div className="identity-copy">
-            <h2>{user.displayName}</h2>
+            {editingName ? (
+              <form className="identity-name-form" onSubmit={saveDisplayName}>
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  maxLength={32}
+                  aria-label={t('Display name')}
+                  value={nameDraft}
+                  onChange={(event) => setNameDraft(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Escape') setEditingName(false); }}
+                  disabled={busy === 'name'}
+                  required
+                />
+                <button type="submit" className="identity-name-btn is-save" disabled={busy === 'name' || !nameDraft.trim()} aria-label={t('Save')}>
+                  <Check size={16} />
+                </button>
+                <button type="button" className="identity-name-btn" disabled={busy === 'name'} onClick={() => setEditingName(false)} aria-label={t('Cancel')}>
+                  <X size={16} />
+                </button>
+              </form>
+            ) : (
+              <div className="identity-name-row">
+                <h2>{user.displayName}</h2>
+                <button
+                  type="button"
+                  className="identity-edit-trigger"
+                  onClick={startEditName}
+                  aria-label={t('Edit display name')}
+                  title={t('Edit display name')}
+                >
+                  <Pencil size={14} strokeWidth={1.85} />
+                </button>
+              </div>
+            )}
             <p>{user.username ? '@' + user.username : t('Hakoware player')}</p>
             <div className="identity-photo-actions">
               <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={busy === 'avatar' || busy === 'avatar-remove'}>
@@ -129,32 +198,41 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
             </div>
           </div>
         </div>
+
+        <dl className="you-ledger-strip" aria-label={t('Your table')}>
+          <div><dt>{t('Seats filled')}</dt><dd>{friendships.length}<span>/8</span></dd></div>
+          <div><dt>{t('Duo XP')}</dt><dd>{totalDuoXP.toLocaleString()}</dd></div>
+          <div><dt>{t('Aura')}</dt><dd className="is-aura">{aura.balance.toLocaleString()}</dd></div>
+        </dl>
+
+        {user.username && (
+          <TableInviteCard
+            username={user.username}
+            displayName={user.displayName}
+            showToast={showToast}
+          />
+        )}
       </section>
 
       <section className="you-style-area" aria-label={t('Your look')}>
         <ProfileShowcase user={user} onChanged={async () => { await refreshBootstrap(); await refresh({ silent: true }); }} />
       </section>
 
-      <section className="you-play-area" aria-label={t('Your table')}>
-        <div className="you-section-heading you-duo-heading">
-          <div><h2>{t('Your table')}</h2></div>
-          <button type="button" className="people-text-button" onClick={() => onNavigate?.('contracts')}>{t('Manage seats')}</button>
-        </div>
-        <div className={`you-duo-overview ${strongest ? '' : 'is-empty'}`}>
-          {strongest && (
+      {strongest && (
+        <section className="you-play-area" aria-label={t('Your table')}>
+          <div className="you-section-heading you-duo-heading">
+            <div><h2>{t('Your strongest Duo')}</h2></div>
+            <button type="button" className="people-text-button" onClick={() => onNavigate?.('contracts')}>{t('Manage seats')}</button>
+          </div>
+          <div className="you-duo-feature">
             <DuoIdentity friendship={strongest} userId={userId} variant="card">
               <button type="button" className="you-duo-open" onClick={() => onNavigate?.('friend', { contractKey: strongest.contractKey })}>
                 {t('Open your strongest Duo')}
               </button>
             </DuoIdentity>
-          )}
-          <dl className="you-duo-summary" aria-label={t('Your table')}>
-            <div><dt>{t('Seats filled')}</dt><dd>{friendships.length}/8</dd></div>
-            <div><dt>{t('Duo XP')}</dt><dd>{totalDuoXP}</dd></div>
-            <div><dt>{t('Aura')}</dt><dd>{aura.balance}</dd></div>
-          </dl>
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
 
       <section className="you-wallet-area" aria-label={t('Aura')}>
         <section className="profile-aura-area" aria-label={t('Aura balance')}>
