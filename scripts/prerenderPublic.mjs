@@ -38,5 +38,7 @@ for (const path of Object.keys(PUBLIC_PAGES)) {
 const urls = Object.keys(PUBLIC_PAGES)
   .map(path => `  <url><loc>${SITE_URL}${path}</loc><lastmod>${lastmod}</lastmod></url>`)
   .join('\n');
-await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+await writeFile('dist/sitemap.xml', sitemapXml);
+await writeFile('dist/sitemap-pages.xml', sitemapXml);
 console.log(`Rendered ${Object.keys(PUBLIC_PAGES).length} public pages and sitemap without private data or API requests.`);

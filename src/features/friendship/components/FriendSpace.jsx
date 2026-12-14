@@ -971,7 +971,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </button>
       <div className="friend-header-avatar-ring">
         <UserAvatar person={partner} size="sm" decorative />
-        {(presence?.online || presence?.typing) && <span className="friend-presence-avatar-dot" aria-hidden="true" />}
       </div>
       <div className="friend-space-identity">
         <h1>

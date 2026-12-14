@@ -1464,9 +1464,6 @@
   .friend-space-contract { padding: 20px 16px; }
   .friend-sparks-grid { grid-template-columns: 1fr; }
 }
-@media (max-width: 520px) {
-  .friend-header-avatar-ring { display: none; }
-}
 @media (max-width: 360px) {
   .friend-compose-emoji { display: none; }
   .friend-emoji-tray { right: 10px; }
