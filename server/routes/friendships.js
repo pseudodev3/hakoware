@@ -28,7 +28,8 @@ const { performContractCheckin } = require('../services/contractCheckin');
 const { preserveDuoCredit } = require('../services/auraBank');
 const { ensureActiveGameState, loadContractsForUser } = require('../services/contractQueries');
 const { normalizeUsername } = require('../services/username');
-const { recapView } = require('../services/clientViews');
+const { publicKey, recapView } = require('../services/clientViews');
+const { sendPushToUser } = require('../services/webPush');
 const { sendRouteError } = require('../services/httpError');
 const {
   REACTIONS,
@@ -180,6 +181,12 @@ router.post('/:id/reply-checkin', auth, async (req, res) => {
       message: `${actor?.displayName || 'Your contract partner'} replied “${rawText}”`,
       friendshipId: friendship._id
     });
+    void sendPushToUser(partnerId, {
+      title: actor?.displayName || 'Check-in reply',
+      body: `Replied: ${rawText.slice(0, 140)}`,
+      url: `/circle/${publicKey(friendship._id, 'contract')}?view=home`,
+      tag: `duo-${friendship._id}`
+    });
 
     return res.json({
       success: true,
@@ -324,6 +331,12 @@ router.post('/', auth, inviteLimiter, async (req, res) => {
 
     await PendingInvite.deleteOne({ inviterId: user._id, recipientEmail: friend.email });
     void sendFriendRequestEmail(friend.email, senderIdentity, false);
+    void sendPushToUser(friend._id, {
+      title: 'New Duo invite',
+      body: `${senderIdentity} invited you to start a Duo on Hakoware.`,
+      url: '/?view=contracts',
+      tag: `invite-${friendship._id}`
+    });
     return res.status(202).json({
       inviteReady: true,
       requiresSignup: false,
@@ -409,6 +422,12 @@ router.put('/:id/respond', auth, async (req, res) => {
           title: 'Contract declined',
           message: `${responder?.displayName || 'Your invitee'} declined your contract request.`
         });
+        void sendPushToUser(inviter._id, {
+          title: 'Contract declined',
+          body: `${responder?.displayName || 'Your invitee'} declined your contract request.`,
+          url: '/?view=contracts',
+          tag: `invite-${friendship._id}`
+        });
       }
       return res.json({ success: true });
     }
@@ -424,6 +443,12 @@ router.put('/:id/respond', auth, async (req, res) => {
         title: 'Contract accepted',
         message: `${responder?.displayName || 'Your invitee'} accepted your contract request. Season 1 starts now.`,
         friendshipId: friendship._id
+      });
+      void sendPushToUser(inviter._id, {
+        title: 'Duo accepted!',
+        body: `${responder?.displayName || 'Your friend'} accepted your Duo request. Season 1 starts now.`,
+        url: `/circle/${publicKey(friendship._id, 'contract')}?view=home`,
+        tag: `duo-${friendship._id}`
       });
     }
 

@@ -1,9 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server-core');
+const User = require('../models/User');
 const {
+  PUSH_TTL_SECONDS,
   isSafePushEndpoint,
   normalizeSubscription,
-  buildPushPayload
+  buildPushPayload,
+  buildNotificationPush,
+  saveSubscription,
+  rotateSubscription
 } = require('../services/webPush');
 
 test('accepts standard Apple, FCM, Mozilla, Windows, and Samsung push endpoints and rejects arbitrary or unsafe endpoints', () => {
@@ -39,19 +46,88 @@ test('normalizes valid subscriptions and rejects malformed keys', () => {
   }), /Invalid push subscription keys/);
 });
 
-test('builds safe clamped JSON push payload with relative URL fallback', () => {
+test('builds safe clamped JSON push payload with relative URL fallback and badge count', () => {
+  assert.equal(PUSH_TTL_SECONDS, 7 * 24 * 60 * 60);
   const json = JSON.parse(buildPushPayload({
     title: 'Maya Chen',
     body: 'See you for coffee!',
     url: '/circle/contract-abc?view=home',
-    tag: 'duo-1'
+    tag: 'duo-1',
+    badgeCount: 4
   }));
   assert.equal(json.title, 'Maya Chen');
   assert.equal(json.body, 'See you for coffee!');
   assert.equal(json.url, '/circle/contract-abc?view=home');
+  assert.equal(json.badgeCount, 4);
+
+  const clamped = JSON.parse(buildPushPayload({ badgeCount: 250 }));
+  assert.equal(clamped.badgeCount, 99);
 
   const unsafeUrl = JSON.parse(buildPushPayload({ url: 'https://evil.example/phish' }));
   assert.equal(unsafeUrl.url, '/');
+
+  const duelPush = buildNotificationPush({ type: 'DUEL_TURN', title: 'Your turn', message: 'Play a card', duelId: 'd123' });
+  assert.equal(duelPush.url, '/?view=arena');
+  assert.equal(duelPush.tag, 'duel-d123');
+
+  const connPush = buildNotificationPush({ type: 'CONNECTION_INVITE', title: 'Stay in touch?', message: 'Accept to reveal', connectionId: 'c456' });
+  assert.equal(connPush.url, '/?view=contracts&section=connections&connection=c456');
+});
+
+test('rotates an existing device push subscription only when old endpoint and auth secret match', async () => {
+  const mongo = await MongoMemoryServer.create({ binary: { version: '8.0.12' } });
+  try {
+    await mongoose.connect(mongo.getUri());
+    const user = await User.create({
+      displayName: 'Maya',
+      username: 'maya_push',
+      email: 'maya-push@example.test',
+      password: 'local-fixture'
+    });
+    const oldSub = {
+      endpoint: 'https://web.push.apple.com/OLD_TOKEN_111111',
+      keys: {
+        p256dh: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
+        auth: 'old_secret_auth_12345'
+      }
+    };
+    const newSub = {
+      endpoint: 'https://web.push.apple.com/NEW_TOKEN_222222',
+      keys: {
+        p256dh: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8V',
+        auth: 'new_secret_auth_67890'
+      }
+    };
+    await saveSubscription(user._id, { subscription: oldSub });
+
+    const wrongAuth = await rotateSubscription({
+      oldEndpoint: oldSub.endpoint,
+      oldAuth: 'wrong_secret_auth_000',
+      subscription: newSub
+    });
+    assert.equal(wrongAuth.rotated, false);
+
+    const rotated = await rotateSubscription({
+      oldEndpoint: oldSub.endpoint,
+      oldAuth: oldSub.keys.auth,
+      subscription: newSub
+    });
+    assert.equal(rotated.rotated, true);
+
+    const reloaded = await User.findById(user._id).select('+pushSubscriptions').lean();
+    assert.equal(reloaded.pushSubscriptions.length, 1);
+    assert.equal(reloaded.pushSubscriptions[0].endpoint, newSub.endpoint);
+    assert.equal(reloaded.pushSubscriptions[0].keys.auth, newSub.keys.auth);
+
+    await assert.rejects(() => rotateSubscription({
+      oldEndpoint: newSub.endpoint,
+      oldAuth: newSub.keys.auth,
+      subscription: { endpoint: 'https://evil.example/steal', keys: newSub.keys }
+    }), /Invalid push subscription endpoint/);
+  } finally {
+    await mongoose.disconnect();
+    await mongo.stop();
+  }
 });
 
 test('web-push library loads and encrypts a VAPID-signed request payload', () => {

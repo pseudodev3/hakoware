@@ -1,5 +1,7 @@
+const crypto = require('crypto');
 const ipaddr = require('ipaddr.js');
 const User = require('../models/User');
+const Notification = require('../models/Notification');
 
 let webpush = null;
 try {
@@ -9,6 +11,7 @@ try {
 }
 
 const MAX_SUBSCRIPTIONS_PER_USER = 8;
+const PUSH_TTL_SECONDS = 7 * 24 * 60 * 60;
 const BASE64URL_RE = /^[A-Za-z0-9_-]{12,256}$/;
 const ALLOWED_PUSH_HOST_PATTERNS = Object.freeze([
   /^web\.push\.apple\.com$/,
@@ -77,12 +80,83 @@ const normalizeSubscription = (body = {}) => {
   return { endpoint, keys: { p256dh, auth } };
 };
 
-const buildPushPayload = ({ title, body, url = '/', tag = 'hakoware-msg' } = {}) => JSON.stringify({
-  title: String(title || 'Hakoware').slice(0, 80),
-  body: String(body || 'You have a new message.').slice(0, 200),
-  url: typeof url === 'string' && url.startsWith('/') ? url.slice(0, 240) : '/',
-  tag: String(tag || 'hakoware-msg').slice(0, 80)
-});
+const safeEqualText = (left, right) => {
+  if (typeof left !== 'string' || typeof right !== 'string') return false;
+  const a = Buffer.from(left, 'utf8');
+  const b = Buffer.from(right, 'utf8');
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+};
+
+const buildPushPayload = ({ title, body, url = '/', tag = 'hakoware-msg', badgeCount = null } = {}) => {
+  const payload = {
+    title: String(title || 'Hakoware').slice(0, 80),
+    body: String(body || 'You have a new message.').slice(0, 200),
+    url: typeof url === 'string' && url.startsWith('/') ? url.slice(0, 240) : '/',
+    tag: String(tag || 'hakoware-msg').slice(0, 80)
+  };
+  if (Number.isInteger(badgeCount) && badgeCount >= 0) {
+    payload.badgeCount = Math.min(badgeCount, 99);
+  }
+  return JSON.stringify(payload);
+};
+
+const buildNotificationPush = (notification = {}) => {
+  const type = String(notification?.type || '');
+  let url = '/?view=contracts';
+  let tag = `notif-${type.toLowerCase() || 'general'}`;
+
+  if (notification?.friendshipId) {
+    const { publicKey } = require('./clientViews');
+    const key = publicKey(notification.friendshipId, 'contract');
+    url = notification.contractEventId
+      ? `/circle/${key}?view=home&event=${String(notification.contractEventId)}`
+      : `/circle/${key}?view=home`;
+    tag = `duo-${String(notification.friendshipId)}`;
+  } else if (notification?.connectionId) {
+    url = `/?view=contracts&section=connections&connection=${String(notification.connectionId)}`;
+    tag = `conn-${String(notification.connectionId)}`;
+  } else if (notification?.duelId || type.startsWith('DUEL_') || type.startsWith('BOUNTY_') || type === 'CARD_TRADE') {
+    url = '/?view=arena';
+    tag = notification?.duelId ? `duel-${String(notification.duelId)}` : tag;
+  } else if (type === 'COSMETIC_GIFT') {
+    url = '/?view=you';
+  }
+
+  return {
+    title: String(notification?.title || 'Hakoware').slice(0, 80),
+    body: String(notification?.message || 'Open Hakoware to see what happened.').slice(0, 200),
+    url,
+    tag
+  };
+};
+
+const rotateSubscription = async (body = {}) => {
+  const oldEndpoint = typeof body?.oldEndpoint === 'string' ? body.oldEndpoint.trim() : '';
+  const oldAuth = typeof body?.oldAuth === 'string' ? body.oldAuth.trim() : '';
+  if (!isSafePushEndpoint(oldEndpoint) || !BASE64URL_RE.test(oldAuth)) {
+    fail(400, 'Invalid previous push subscription.');
+  }
+  const normalized = normalizeSubscription(body);
+  const user = await User.findOne({ 'pushSubscriptions.endpoint': oldEndpoint }).select('+pushSubscriptions');
+  if (!user) return { success: false, rotated: false };
+
+  const existing = Array.isArray(user.pushSubscriptions) ? user.pushSubscriptions : [];
+  const matched = existing.find((item) => item && item.endpoint === oldEndpoint && safeEqualText(item.keys?.auth, oldAuth));
+  if (!matched) return { success: false, rotated: false };
+
+  const now = new Date();
+  const filtered = existing.filter((item) => item && item.endpoint !== oldEndpoint && item.endpoint !== normalized.endpoint);
+  filtered.push({
+    endpoint: normalized.endpoint,
+    keys: normalized.keys,
+    createdAt: matched.createdAt || now,
+    updatedAt: now
+  });
+  user.pushSubscriptions = filtered.slice(-MAX_SUBSCRIPTIONS_PER_USER);
+  await user.save();
+  return { success: true, rotated: true };
+};
 
 const saveSubscription = async (userId, body) => {
   const normalized = normalizeSubscription(body);
@@ -120,11 +194,19 @@ const removeSubscription = async (userId, endpoint = null) => {
 const sendPushToUser = async (userId, message = {}) => {
   if (!ensureVapid() || !userId) return { sent: 0, skipped: true };
   try {
-    const user = await User.findById(userId).select('+pushSubscriptions').lean();
+    const [user, unreadCount] = await Promise.all([
+      User.findById(userId).select('+pushSubscriptions').lean(),
+      Notification.countDocuments({ toUserId: userId, read: false, type: { $ne: 'CONTRACT_INVITE' } }).catch(() => null)
+    ]);
     const subs = Array.isArray(user?.pushSubscriptions) ? user.pushSubscriptions : [];
     if (!subs.length) return { sent: 0 };
 
-    const payload = buildPushPayload(message);
+    const badgeCount = Number.isInteger(message?.badgeCount)
+      ? message.badgeCount
+      : Number.isInteger(unreadCount)
+        ? Math.max(unreadCount, 1)
+        : 1;
+    const payload = buildPushPayload({ ...message, badgeCount });
     const expiredEndpoints = [];
     let sent = 0;
 
@@ -137,7 +219,7 @@ const sendPushToUser = async (userId, message = {}) => {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: sub.keys },
           payload,
-          { TTL: 86400, urgency: 'high' }
+          { TTL: PUSH_TTL_SECONDS, urgency: 'high' }
         );
         sent += 1;
       } catch (error) {
@@ -176,11 +258,14 @@ const sendTestPush = async (userId) => {
 };
 
 module.exports = {
+  PUSH_TTL_SECONDS,
   getVapidConfig,
   isSafePushEndpoint,
   normalizeSubscription,
   buildPushPayload,
+  buildNotificationPush,
   saveSubscription,
+  rotateSubscription,
   removeSubscription,
   sendPushToUser,
   sendTestPush

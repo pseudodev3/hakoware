@@ -223,6 +223,22 @@ const mutate = async (userId, key, action, body) => {
       url: `/?view=contracts&section=connections&connection=${key}`,
       tag: `conn-${key}`
     });
+  } else if (action === 'REQUEST') {
+    const senderLabel = friendAlready ? actor.displayName : maskFor(actor).displayName;
+    void sendPushToUser(id(other), {
+      title: 'Stay in touch?',
+      body: `${senderLabel} wants to stay connected on Hakoware.`,
+      url: `/?view=contracts&section=connections&connection=${key}`,
+      tag: `conn-${key}`
+    });
+  } else if (action === 'ACCEPT') {
+    const maskLabel = maskFor(actor).displayName;
+    void sendPushToUser(id(other), {
+      title: 'You’re connected',
+      body: `${maskLabel} revealed themselves as ${actor.displayName}. You can talk now.`,
+      url: `/?view=contracts&section=connections&connection=${key}`,
+      tag: `conn-${key}`
+    });
   }
   return { success: true, connection: view(committed, other, userId, friendAlready) };
 };

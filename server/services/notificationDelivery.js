@@ -1,6 +1,7 @@
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { sendPriorityNotificationEmail } = require('./emailService');
+const { buildNotificationPush, sendPushToUser } = require('./webPush');
 
 const HIGH_PRIORITY_TYPES = new Set([
   'CHAOS_EVENT',
@@ -42,6 +43,10 @@ const createNotification = async (payload, options = {}) => {
     void sendPriorityEmailFor(notification).catch((error) => {
       console.error('Priority notification email failed:', error.message);
     });
+  }
+
+  if (options.push !== false && notification?.toUserId) {
+    void sendPushToUser(notification.toUserId, buildNotificationPush(notification));
   }
 
   return notification;

@@ -13,6 +13,7 @@ const { atTable, touchSeat } = require('./tablePresence');
 const { backViews } = require('./gameStyles');
 const { auraMoments } = require('./auraMoments');
 const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quietIdentity');
+const { sendPushToUser } = require('./webPush');
 const WEEK = 7 * 86400000;
 const LIVE = ['INVITED', 'ACTIVE'];
 const id = value => String(value?._id || value || '');
@@ -52,8 +53,16 @@ const flushNotices = async room => {
       await DuelRoom.updateOne({ _id: room._id }, { $pull: { noticeQueue: { _id: job._id } } }); continue;
     }
     try {
-      await Notification.updateOne({ _id: job._id }, { $setOnInsert: job }, { upsert: true });
+      const upserted = await Notification.updateOne({ _id: job._id }, { $setOnInsert: job }, { upsert: true });
       await DuelRoom.updateOne({ _id: room._id }, { $pull: { noticeQueue: { _id: job._id } } });
+      if (upserted?.upsertedCount > 0 && job.toUserId) {
+        void sendPushToUser(job.toUserId, {
+          title: job.title || 'Card Duel',
+          body: job.message || 'Open the card table for your next turn.',
+          url: '/?view=arena',
+          tag: `duel-${job.duelId || room._id}`
+        });
+      }
     } catch (error) { console.error('Duel activity pending:', error.message); }
   }
 };

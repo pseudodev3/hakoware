@@ -256,14 +256,21 @@ const createCapsule = async (friendship, viewerId, body = {}) => {
   }).catch(() => {});
 
   const recipientId = partnerIdFor(fresh, viewerId);
+  const capsuleBody = `${senderName} sealed “${title}” for you. Opens in ${unlockInDays} days.`;
   await Notification.create({
     toUserId: recipientId,
     fromUserId: viewerId,
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
     title: 'A sealed note for later',
-    message: `${senderName} sealed “${title}” for you. Opens in ${unlockInDays} days.`
+    message: capsuleBody
   }).catch(() => {});
+  void sendPushToUser(recipientId, {
+    title: 'A sealed note for later',
+    body: capsuleBody,
+    url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+    tag: `duo-${id(fresh._id)}`
+  });
 
   return {
     success: true,
@@ -533,14 +540,21 @@ const answerWeeklyReflection = async (friendship, viewerId, body = {}) => {
 
     const recipientId = partnerIdFor(fresh, viewerId);
     const sender = actorLabel(fresh, viewerId);
+    const reflectionBody = `${sender} answered this week’s prompt. Both answers are open now.`;
     await Notification.create({
       toUserId: recipientId,
       fromUserId: viewerId,
       friendshipId: fresh._id,
       type: 'CONTRACT_MESSAGE',
       title: 'Weekly reflection unlocked',
-      message: `${sender} answered this week’s prompt. Both answers are open now.`
+      message: reflectionBody
     }).catch(() => {});
+    void sendPushToUser(recipientId, {
+      title: 'Weekly reflection unlocked',
+      body: reflectionBody,
+      url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+      tag: `duo-${id(fresh._id)}`
+    });
 
     void maybeSendWarmEmail(recipientId, {
       eyebrow: 'Weekly reflection',
@@ -639,6 +653,7 @@ const sendDuoGift = async (friendship, viewerId, body = {}) => {
   });
 
   const recipientId = partnerIdFor(fresh, viewerId);
+  const giftBody = `${gift.label}${note ? `: “${note}”` : ''} (+${gift.xp} Duo XP)`;
   await Notification.create({
     toUserId: recipientId,
     fromUserId: viewerId,
@@ -646,8 +661,14 @@ const sendDuoGift = async (friendship, viewerId, body = {}) => {
     contractEventId: event._id,
     type: 'CONTRACT_MESSAGE',
     title: `${senderName} gifted your Duo`,
-    message: `${gift.label}${note ? `: “${note}”` : ''} (+${gift.xp} Duo XP)`
+    message: giftBody
   }).catch(() => {});
+  void sendPushToUser(recipientId, {
+    title: `${senderName} gifted your Duo`,
+    body: giftBody,
+    url: `/circle/${publicKey(fresh._id, 'contract')}?view=home&event=${id(event._id)}`,
+    tag: `duo-${id(fresh._id)}`
+  });
 
   void maybeSendWarmEmail(recipientId, {
     eyebrow: 'Duo gift',

@@ -24,6 +24,7 @@ import {
   getDevicePushState,
   isPushSupported,
   subscribeDeviceForPush,
+  syncAppBadge,
   syncExistingPushSubscription
 } from '../../../lib/webPushClient';
 import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
@@ -98,8 +99,10 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
   const applyItems = useCallback((next, { checkIncoming = false } = {}) => {
     itemsRef.current = next;
     setNotifications(next);
-    countCallback.current?.(next.filter((item) => !item.read).length);
+    const unreadTotal = next.filter((item) => !item.read).length;
+    countCallback.current?.(unreadTotal);
     msgCountCallback.current?.(countUnreadMessageNotifications(next));
+    syncAppBadge(unreadTotal);
 
     const owner = String(viewerId || '');
     if (seenMessageStateRef.current.owner !== owner) {
@@ -171,12 +174,19 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
     };
     void syncExistingPushSubscription(viewerId).then(() => syncPushStatus());
     const onPushState = () => void syncPushStatus();
+    const onSwMessage = (event) => {
+      if (event.data?.type === 'HAKOWARE_PUSH_SUB_CHANGED') {
+        void syncExistingPushSubscription(viewerId, { force: true }).then(() => syncPushStatus());
+      }
+    };
     window.addEventListener('hakoware-push-state', onPushState);
     window.addEventListener('focus', onPushState);
+    navigator.serviceWorker?.addEventListener?.('message', onSwMessage);
     return () => {
       active = false;
       window.removeEventListener('hakoware-push-state', onPushState);
       window.removeEventListener('focus', onPushState);
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
     };
   }, [viewerId]);
 
