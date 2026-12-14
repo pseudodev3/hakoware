@@ -10,7 +10,7 @@ const AuraTransaction = require('../models/AuraTransaction');
 const Notification = require('../models/Notification');
 const cosmeticCatalog = require('../config/cosmetics.json');
 const { closeUserStreams, publishToUser } = require('../services/realtimeHub');
-const { sendPushToUser } = require('../services/webPushService');
+const { sendPushToUser } = require('../services/webPush');
 
 router.use(auth, founder);
 
