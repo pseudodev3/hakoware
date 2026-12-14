@@ -21,25 +21,27 @@
   }
 }
 
-/* Header with subtle Duo Cover atmosphere & 3-tab room switcher */
+/* Header with subtle Duo Cover atmosphere & calm 3-dots menu */
 .friend-space-header {
   position: relative;
-  overflow: hidden;
-  min-height: 78px;
+  overflow: visible;
+  min-height: 72px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 20px;
+  padding: 10px 18px;
   flex: 0 0 auto;
   border-bottom: 1px solid color-mix(in srgb, var(--duo-accent, var(--accent)) 20%, var(--border-subtle));
   background: var(--surface-glass);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
-  z-index: 5;
+  z-index: 20;
 }
 .friend-space-header-cover {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
   opacity: .16;
   pointer-events: none;
   z-index: 0;
@@ -49,7 +51,8 @@
   z-index: 1;
 }
 .friend-space-back,
-.friend-space-style {
+.friend-header-menu-btn {
+  position: relative;
   width: 40px;
   height: 40px;
   flex: 0 0 auto;
@@ -62,8 +65,140 @@
   transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
 .friend-space-back:active,
-.friend-space-style:active {
-  transform: scale(.95);
+.friend-header-menu-btn:active {
+  transform: scale(.94);
+}
+.friend-header-menu-btn.is-open {
+  background: var(--surface-soft-strong);
+  color: var(--text-primary);
+}
+.friend-header-menu-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--aura-gold);
+  box-shadow: 0 0 0 2px var(--surface-card);
+}
+.friend-header-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  z-index: 30;
+}
+.friend-header-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(268px, calc(100vw - 24px));
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--border-active);
+  background: var(--surface-modal);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, .44);
+  z-index: 50;
+  transform-origin: top right;
+  animation: friend-menu-in 150ms cubic-bezier(.16, 1, .3, 1) both;
+}
+@keyframes friend-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.friend-header-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.friend-header-menu-sep {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--border-subtle);
+}
+.friend-header-menu-item {
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-radius: 11px;
+  text-align: left;
+  color: var(--text-secondary);
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
+}
+.friend-header-menu-item:active {
+  transform: scale(.985);
+}
+.friend-header-menu-item > svg:first-child {
+  flex: 0 0 auto;
+  opacity: .84;
+}
+.friend-header-menu-item.is-active {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent-soft) 65%, transparent);
+}
+.friend-header-menu-item.is-active > svg:first-child {
+  opacity: 1;
+}
+.friend-header-menu-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.friend-header-menu-copy strong {
+  font-size: .84375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friend-header-menu-item.is-active .friend-header-menu-copy strong {
+  color: var(--accent-text);
+}
+.friend-header-menu-copy small {
+  font-size: .72rem;
+  line-height: 1.25;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friend-header-menu-check {
+  flex: 0 0 auto;
+  color: var(--accent-text);
+}
+.friend-header-menu-badge {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--aura-green);
+}
+.friend-header-menu-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--aura-gold-soft);
+  color: var(--aura-gold);
+  font-size: .6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.friend-header-view-crumb {
+  font-style: normal;
+  font-weight: 560;
+  font-size: .875rem;
+  color: var(--text-muted);
+  margin-left: 6px;
 }
 .friend-header-avatar-ring {
   position: relative;
@@ -489,10 +624,16 @@
   row-gap: 3px;
   min-width: 0;
 }
+.friend-message-body.is-text-flow {
+  display: block;
+}
 .friend-message-body.is-voice {
   flex-direction: column;
   align-items: stretch;
   row-gap: 7px;
+}
+.friend-message-body.is-photo-only {
+  justify-content: flex-end;
 }
 .friend-message-body > p,
 .friend-message-bubble > p {
@@ -529,6 +670,11 @@
   font-size: var(--chat-meta-size, .6875rem);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.chat-text-para.has-inline-meta .friend-message-meta {
+  float: right;
+  margin: 4px 0 -2px 10px;
+  padding-bottom: 0;
 }
 .friend-message-kept-mark {
   display: inline-flex;
@@ -1238,13 +1384,13 @@
 
 @media (hover: hover) and (pointer: fine) {
   .friend-space-back:hover,
-  .friend-space-style:hover {
+  .friend-header-menu-btn:hover {
     background: var(--surface-soft-strong);
     color: var(--text-primary);
   }
-  .friend-room-tabs > button:not(.is-active):hover {
+  .friend-header-menu-item:not(.is-active):hover {
+    background: var(--surface-soft-strong);
     color: var(--text-primary);
-    background: var(--surface-soft);
   }
   .friend-compose-circle:not(.friend-compose-send):hover {
     border-color: color-mix(in srgb, var(--text-primary) 24%, var(--border-active));
@@ -1261,18 +1407,15 @@
 
 @media (max-width: 768px) {
   .friend-space-header {
-    min-height: calc(70px + var(--safe-area-top));
+    min-height: calc(64px + var(--safe-area-top));
     gap: 8px;
-    padding: calc(10px + var(--safe-area-top)) 12px 10px;
+    padding: calc(8px + var(--safe-area-top)) 12px 8px;
   }
   .friend-space-back,
-  .friend-space-style { width: 38px; height: 38px; border-radius: 12px; }
+  .friend-header-menu-btn { width: 38px; height: 38px; border-radius: 12px; }
   .friend-header-avatar-ring > .user-avatar { width: 34px; height: 34px; }
   .friend-space-identity h1 { font-size: .96875rem; }
   .friend-identity-pill { display: none; }
-  .friend-room-tabs { padding: 3px; gap: 2px; border-radius: 13px; }
-  .friend-room-tabs > button { padding: 0 8px; min-height: 32px; border-radius: 10px; }
-  .friend-room-tabs > button > span:not(.friend-story-dot) { display: none; }
   .friend-space-health,
   .friend-space-capsule-banner,
   .friend-space-attention,
@@ -1283,7 +1426,7 @@
   .friend-event.is-grouped-before { margin-top: 2px; }
   .friend-msg-avatar { width: 24px; height: 24px; flex: 0 0 24px; }
   .friend-msg-avatar .user-avatar { width: 24px; height: 24px; font-size: .625rem; }
-  .friend-bubble-stage { max-width: min(80%, 312px); }
+  .friend-bubble-stage { max-width: min(84%, 340px); }
   .friend-message-bubble {
     padding: var(--chat-bubble-pad-y, 8px) var(--chat-bubble-pad-x, 12px) calc(var(--chat-bubble-pad-y, 8px) - 1px);
     border-radius: 16px 16px 16px 5px;
@@ -1303,6 +1446,7 @@
   .friend-message-body > p,
   .friend-message-bubble > p { font-size: var(--chat-font-size, .875rem); line-height: var(--chat-line-height, 1.42); }
   .friend-message-meta { font-size: var(--chat-meta-size, .625rem); min-height: 14px; line-height: 14px; gap: 3px; }
+  .chat-text-para.has-inline-meta .friend-message-meta { margin: 4px 0 -2px 8px; }
   .friend-message-receipt svg { width: 13px; height: 13px; }
   .friend-reply-quote { padding: 4px 7px 4px 8px; margin-bottom: 4px; border-radius: 8px; min-width: 96px; }
   .friend-reply-quote strong { font-size: .625rem; }
@@ -1329,6 +1473,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .friend-sending-icon,
+  .friend-header-menu,
   .friend-voice-message.is-playing .friend-voice-wave > i,
   .chat-presence-label.is-typing .chat-presence-dot,
   .chat-typing-dots > i { animation: none; }
