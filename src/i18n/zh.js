@@ -1183,5 +1183,11 @@ export const ZH_STRINGS = {
   'Could not reset your invite link': '暂时无法重置邀请链接',
   'Loading invite link…': '正在加载邀请链接…',
   'Could not load your invite link': '暂时无法加载邀请链接',
-  'A friend': '一位朋友'
+  'A friend': '一位朋友',
+  'saves {amount} Aura': '立省 {amount} 光环值',
+  'Terracotta': '陶土窑火',
+  'Botanical': '植物标本',
+  'Lacquer': '朱漆金印',
+  'Blueprint': '建筑蓝图',
+  'Hearth': '暖炉常客'
 };

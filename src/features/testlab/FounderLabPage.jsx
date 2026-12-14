@@ -1,5 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BarChart3, Clock3, Crown, FlaskConical, Moon, Repeat2, RotateCcw, Share2, Skull, Sparkles, Sun, SwitchCamera, Target, UserPlus, UsersRound, Zap } from 'lucide-react';
+import {
+  Activity,
+  ArrowLeft,
+  Bell,
+  Clock3,
+  Gamepad2,
+  MessageSquare,
+  Moon,
+  Palette,
+  Radio,
+  RefreshCw,
+  RotateCcw,
+  Skull,
+  Sparkles,
+  Sun,
+  SwitchCamera,
+  Target,
+  UserPlus,
+  UsersRound,
+  Zap
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../shared/components/Button';
 import { applyTheme, getInitialTheme } from '../../lib/theme';
@@ -16,9 +36,8 @@ import {
   triggerTestChaos
 } from '../../services/testLabService';
 import { getGrowthMetrics } from '../../services/growthService';
-import { formatCosmeticPrice } from '../../lib/cosmeticCheckout';
-import './FounderLabPage.css';
 import { CommunityReports } from './CommunityReports';
+import './FounderLabPage.css';
 
 const idOf = (value) => String(value?._id || value || '');
 const nameOf = (value) => value?.displayName || 'Test player';
@@ -30,6 +49,8 @@ export const FounderLabPage = ({ showToast }) => {
   const [status, setStatus] = useState('loading');
   const [errorDetail, setErrorDetail] = useState('');
   const [busy, setBusy] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [name, setName] = useState('Test A');
   const [user1Id, setUser1Id] = useState('');
   const [user2Id, setUser2Id] = useState('');
@@ -39,6 +60,14 @@ export const FounderLabPage = ({ showToast }) => {
   const [growth, setGrowth] = useState(null);
 
   useEffect(() => { applyTheme(theme); }, [theme]);
+
+  const loadGrowth = async () => {
+    try {
+      setGrowth(await getGrowthMetrics());
+    } catch (error) {
+      console.warn('Could not load growth metrics:', error.message);
+    }
+  };
 
   const load = async ({ quiet = false } = {}) => {
     try {
@@ -66,11 +95,19 @@ export const FounderLabPage = ({ showToast }) => {
     }
   };
 
-  useEffect(() => { load({ quiet: true }); }, []);
+  const refreshAll = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([load({ quiet: true }), loadGrowth()]);
+      setRefreshTick((n) => n + 1);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
-    getGrowthMetrics().then(setGrowth).catch((error) => {
-      console.warn('Could not load growth metrics:', error.message);
-    });
+    void load({ quiet: true });
+    void loadGrowth();
   }, []);
 
   useEffect(() => {
@@ -113,7 +150,7 @@ export const FounderLabPage = ({ showToast }) => {
     await run(
       'create-contract',
       () => createTestContract(user1Id, user2Id, templateId),
-      'Test contract started'
+      'Test Duo started'
     );
   };
 
@@ -138,7 +175,7 @@ export const FounderLabPage = ({ showToast }) => {
     await run(
       'state-' + idOf(contract) + '-' + state,
       () => setTestContractState(idOf(contract), targetId, state),
-      who + ' → ' + state.toLowerCase()
+      who + ' -> ' + state.toLowerCase()
     );
   };
 
@@ -152,7 +189,7 @@ export const FounderLabPage = ({ showToast }) => {
   };
 
   const reset = async () => {
-    if (!window.confirm('Delete every Founder Lab player, contract, bounty, Grudge, notification and test voice note?')) return;
+    if (!window.confirm('Delete every Founder Lab player, Duo, photo, voice note, message, queue seat, and notification?')) return;
     await run('reset', resetFounderLab, 'Founder Lab reset');
     setUser1Id('');
     setUser2Id('');
@@ -163,7 +200,7 @@ export const FounderLabPage = ({ showToast }) => {
   if (status === 'loading') {
     return (
       <div className="founder-route founder-route-centered">
-        <div className="founder-route-loader">Opening Founder Lab…</div>
+        <div className="founder-route-loader">Opening Founder dashboard…</div>
       </div>
     );
   }
@@ -187,200 +224,329 @@ export const FounderLabPage = ({ showToast }) => {
       <div className="founder-route founder-route-centered">
         <div className="founder-denied">
           <img src="/hakoware-mark-v2.png" alt="" />
-          <span>FOUNDER LAB</span>
-          <h1>Founder Lab unavailable.</h1>
+          <span>FOUNDER</span>
+          <h1>Founder dashboard unavailable.</h1>
           <p>{errorDetail}</p>
-          <Button variant="secondary" onClick={() => load()}>Retry</Button>
+          <Button variant="secondary" onClick={() => void load()}>Retry</Button>
         </div>
       </div>
     );
   }
 
+  const pulse = growth?.pulse || null;
+  const editions = pulse?.editions || [];
+
   return (
     <div className="founder-route">
       <header className="founder-route-header">
-        <button type="button" className="founder-route-back" onClick={() => navigate('/')}>
-          <ArrowLeft size={16} /> Hakoware
+        <button type="button" className="founder-nav-btn" onClick={() => navigate('/')}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>Hakoware</span>
         </button>
         <div className="founder-route-brand">
           <img src="/hakoware-mark-v2.png" alt="" />
-          <div><strong>Founder Lab</strong><span>Private simulation route</span></div>
+          <div>
+            <strong>Founder</strong>
+            <span>Live pulse &amp; sandbox</span>
+          </div>
         </div>
-        <button
-          type="button"
-          className="founder-theme"
-          onClick={() => setTheme((value) => value === 'dark' ? 'light' : 'dark')}
-          aria-label="Toggle theme"
-        >
-          <ThemeIcon size={17} />
-        </button>
+        <div className="founder-header-actions">
+          <button
+            type="button"
+            className="founder-icon-btn"
+            onClick={() => void refreshAll()}
+            disabled={refreshing}
+            aria-label="Refresh metrics"
+            title="Refresh metrics"
+          >
+            <RefreshCw size={16} className={refreshing ? 'is-spinning' : ''} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="founder-icon-btn"
+            onClick={() => setTheme((value) => value === 'dark' ? 'light' : 'dark')}
+            aria-label="Toggle theme"
+            title="Toggle theme"
+          >
+            <ThemeIcon size={16} aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       <main className="founder-route-main">
-        <CommunityReports />
-        <section className="founder-hero">
-          <div className="founder-hero-icon"><FlaskConical size={22} /></div>
-          <div>
-            <span>FOUNDER ONLY</span>
-            <h1>Test the real game without waiting for real time.</h1>
-            <p>Spawn disposable players, create actual Hakoware contracts, force debt states and Chaos events, then act as each player on your phone.</p>
-          </div>
-        </section>
-
-        <section className="founder-flow">
-          <strong>Full bounty loop</strong>
-          <span>A posts on B → act as C → Hunt + pressure → act as B → credit the hunter or escape.</span>
-        </section>
-
         {growth && (
-          <section className="founder-growth">
-            <div className="founder-growth-head">
-              <div>
-                <span>REAL PRODUCT SIGNALS</span>
-                <h2>First 20 activated Duos</h2>
+          <>
+            <section className="founder-section founder-section-first" aria-label="Live product pulse">
+              <div className="founder-section-head">
+                <div className="founder-section-title">
+                  <h1>Live pulse</h1>
+                  {pulse?.live && (
+                    <span className="founder-live-tag">
+                      <Radio size={13} aria-hidden="true" />
+                      {pulse.live.activeUsers} online ({pulse.live.activeStreams} streams)
+                    </span>
+                  )}
+                </div>
+                <p className="founder-section-note">
+                  Real accounts only. Updated {new Date(growth.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+                </p>
               </div>
-              <div className="founder-growth-goal">
-                <Target size={15} />
-                <strong>{growth.duos.activated}/20</strong>
-                <span>{growth.goals.activatedDuosProgress}%</span>
+
+              <dl className="founder-pulse-grid">
+                <div>
+                  <dt><UsersRound size={14} aria-hidden="true" /> Users</dt>
+                  <dd>{growth.users.total.toLocaleString()}</dd>
+                  <small>+{growth.users.new7d} in 7d</small>
+                </div>
+                <div>
+                  <dt><Activity size={14} aria-hidden="true" /> Active Duos</dt>
+                  <dd>{growth.duos.active.toLocaleString()}</dd>
+                  <small>{growth.duos.activated} mutual · {growth.duos.active7d} active 7d</small>
+                </div>
+                <div>
+                  <dt><MessageSquare size={14} aria-hidden="true" /> Messages</dt>
+                  <dd>{(pulse?.messages7d ?? 0).toLocaleString()}</dd>
+                  <small>7d · {(pulse?.messagesTotal ?? 0).toLocaleString()} total · {pulse?.photosShared ?? 0} photos</small>
+                </div>
+                <div>
+                  <dt><Gamepad2 size={14} aria-hidden="true" /> Hangouts &amp; Play</dt>
+                  <dd>{((pulse?.hangoutsConfirmed ?? 0) + (pulse?.miniGamesCompleted ?? 0)).toLocaleString()}</dd>
+                  <small>{pulse?.hangoutsConfirmed ?? 0} hangouts · {pulse?.miniGamesCompleted ?? 0} mini-games</small>
+                </div>
+                <div>
+                  <dt><Bell size={14} aria-hidden="true" /> Push alerts</dt>
+                  <dd>{(pulse?.pushDevices ?? 0).toLocaleString()}</dd>
+                  <small>{pulse?.pushUsers ?? 0} people subscribed</small>
+                </div>
+                <div>
+                  <dt><Palette size={14} aria-hidden="true" /> Style unlocks</dt>
+                  <dd>{(pulse?.totalEditionsUnlocked ?? 0).toLocaleString()}</dd>
+                  <small>{growth.sharing.total} shares · {pulse?.strangerConnections ?? 0} Meet chats</small>
+                </div>
+              </dl>
+            </section>
+
+            <section className="founder-section" aria-label="Activation and retention">
+              <div className="founder-section-head">
+                <div className="founder-section-title">
+                  <h2>Activation &amp; retention</h2>
+                  <span className="founder-goal-stat">
+                    <Target size={14} aria-hidden="true" />
+                    <strong>{growth.duos.activated}/20</strong> first mutual Duos ({growth.goals.activatedDuosProgress}%)
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <div className="founder-growth-track" aria-label={`${growth.goals.activatedDuosProgress}% of first 20 Duo goal`}>
-              <i style={{ width: `${growth.goals.activatedDuosProgress}%` }} />
-            </div>
+              <div className="founder-progress-track" aria-label={`${growth.goals.activatedDuosProgress}% of first 20 mutual Duos goal`}>
+                <i style={{ width: `${growth.goals.activatedDuosProgress}%` }} />
+              </div>
 
-            <div className="founder-growth-grid">
-              <div><UsersRound size={15} /><span>Users</span><strong>{growth.users.total}</strong><small>+{growth.users.new7d} in 7d</small></div>
-              <div><BarChart3 size={15} /><span>Activated Duos</span><strong>{growth.duos.activated}</strong><small>{growth.duos.activationRate}% of active</small></div>
-              <div><Sparkles size={15} /><span>7d active Duos</span><strong>{growth.duos.active7d}</strong><small>{growth.duos.active} active total</small></div>
-              <div><Repeat2 size={15} /><span>Run It Back</span><strong>{growth.seasons.runItBacks}</strong><small>{growth.seasons.runItBackRate}% of completions</small></div>
-              <div><Share2 size={15} /><span>Shares</span><strong>{growth.sharing.total}</strong><small>{growth.sharing.bySource[0] ? `${growth.sharing.bySource[0].source.toLowerCase()} leads` : 'waiting for first share'}</small></div>
-              <div><Crown size={15} /><span>Plus interest</span><strong>{growth.users.plusInterest}</strong><small>{growth.users.plusInterestRate}% of users</small></div>
-            </div>
+              {growth.product && (
+                <div className="founder-split-metrics">
+                  <div className="founder-metric-block">
+                    <h3>Signup to mutual Duo</h3>
+                    <div className="founder-funnel-row">
+                      <span><small>Real accounts</small><strong>{growth.product.activation.signups}</strong></span>
+                      <span><small>Accepted a Duo</small><strong>{growth.product.activation.usersWithFirstDuo}</strong></span>
+                      <span><small>Both checked in</small><strong>{growth.product.activation.usersWithFirstMutual}</strong></span>
+                    </div>
+                  </div>
+                  <div className="founder-metric-block">
+                    <h3>28-day return</h3>
+                    <div className="founder-funnel-row">
+                      <span>
+                        <small>Next-day return</small>
+                        <strong>{growth.product.retention.day1.rate === null ? 'Collecting' : `${growth.product.retention.day1.rate}%`}</strong>
+                        <em>{growth.product.retention.day1.returned}/{growth.product.retention.day1.eligible}</em>
+                      </span>
+                      <span>
+                        <small>Day-7 return</small>
+                        <strong>{growth.product.retention.day7.rate === null ? 'Collecting' : `${growth.product.retention.day7.rate}%`}</strong>
+                        <em>{growth.product.retention.day7.returned}/{growth.product.retention.day7.eligible}</em>
+                      </span>
+                      <span>
+                        <small>Active this week</small>
+                        <strong>{growth.product.retention.active7d}</strong>
+                        <em>{growth.duos.pendingExternalInvites} invites pending</em>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
 
-            <div className="founder-growth-foot">
-              <span>{growth.duos.contractsCreated} contracts created · {growth.duos.pendingExternalInvites} external invites pending</span>
-              <span>{growth.seasons.completed} seasons completed</span>
-            </div>
-          </section>
+            {editions.length > 0 && (
+              <section className="founder-section" aria-label="Card style adoption">
+                <div className="founder-section-head">
+                  <div className="founder-section-title">
+                    <h2>Card style adoption</h2>
+                  </div>
+                  <p className="founder-section-note">Aura unlocks and wishlists across all {editions.length} editions.</p>
+                </div>
+                <div className="founder-edition-table">
+                  <div className="founder-edition-row is-head">
+                    <span>Edition</span>
+                    <span>Cost</span>
+                    <span>Unlocked</span>
+                    <span>Saved</span>
+                  </div>
+                  {editions.map((item) => (
+                    <div className="founder-edition-row" key={item.id}>
+                      <strong>{item.name}</strong>
+                      <span>{item.auraCost} Aura</span>
+                      <b>{item.unlocked}</b>
+                      <span>{item.saved}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
 
-        {growth?.product && <section className="founder-journeys" aria-label="Product journeys">
-          <header><p className="eyebrow">Product journeys / last 28 days</p><h2>What brings people back.</h2><p>Real accounts only. Return rates use completed UTC days after the first recorded visit.</p></header>
-          <div className="founder-shop-funnel" aria-label="Signup activation"><h3>Signup → first mutual check-in</h3><div>{[['Real accounts', growth.product.activation.signups], ['Accepted a Duo', growth.product.activation.usersWithFirstDuo], ['Both checked in', growth.product.activation.usersWithFirstMutual]].map(([name, count]) => <span key={name}><small>{name}</small><strong>{count}</strong></span>)}</div><p>All-time account counts. A single participant checking in does not activate a Duo.</p></div>
-          <div className="founder-journey-grid">
-            {[['Next-day return', growth.product.retention.day1], ['Day-seven return', growth.product.retention.day7]].map(([name, metric]) => <article key={name}><span>{name}</span><strong>{metric.rate === null ? 'Collecting data' : `${metric.rate}%`}</strong><small>{metric.returned} returned / {metric.eligible} eligible</small></article>)}
-            <article><span>Active this week</span><strong>{growth.product.retention.active7d}</strong><small>People with a recorded visit</small></article>
-          </div>
-          <div className="founder-shop-funnel" aria-label="Shop conversion"><h3>Shop → purchase</h3><div>{[['Shop visitors', growth.product.shop.visitors], ['Edition previews', growth.product.shop.previewers], ['Started checkout', growth.product.shop.checkouts], ['Paid buyers', growth.product.shop.buyers]].map(([name, count]) => <span key={name}><small>{name}</small><strong>{count}</strong></span>)}</div><p>{growth.product.shop.previewToPurchaseRate === null ? 'Conversion starts measuring with the first preview.' : `${growth.product.shop.previewToPurchaseRate}% of people who previewed also purchased in this window.`} Payment events are counted after server confirmation.</p></div>
-          {growth.product.shop.grossPaidTotals?.length > 0 && <div className="founder-saved-demand"><h3>Completed order value</h3>{growth.product.shop.grossPaidTotals.map(sale => <span key={sale.currency}>{sale.currency.toUpperCase()} · {sale.orders} purchase{sale.orders === 1 ? '' : 's'}<strong>{formatCosmeticPrice(sale)}</strong></span>)}<p className="shop-footnote">Crypto orders use their confirmed shop price. Provider fees, payouts and refunds are managed in the payment dashboard.</p></div>}
-          <div className="founder-saved-demand"><h3>Saved for launch</h3>{growth.product.shop.savedCollections.map(pack => <span key={pack.id}>{pack.name}<strong>{pack.saved}</strong></span>)}</div>
-        </section>}
+        <CommunityReports refreshKey={refreshTick} />
 
-        <section className="founder-grid">
-          <article className="founder-panel">
-            <div className="founder-panel-head">
-              <div><span>01</span><strong>Test players</strong></div>
-              <small>{lab.players.length}/8</small>
-            </div>
-
-            <div className="founder-create-row">
-              <input value={name} maxLength={32} onChange={(event) => setName(event.target.value)} placeholder="Test player name" />
-              <Button size="sm" variant="secondary" icon={UserPlus} loading={busy === 'create-player'} onClick={addPlayer}>Spawn</Button>
-            </div>
-
-            <div className="founder-player-list">
-              {lab.players.length === 0 ? (
-                <p className="founder-empty">Spawn A, B and C to test the complete social loop.</p>
-              ) : lab.players.map((player) => (
-                <div className="founder-player" key={idOf(player)}>
-                  <span className="founder-avatar">{player.displayName?.[0]?.toUpperCase()}</span>
-                  <div className="founder-player-copy">
-                    <strong>{player.displayName}</strong>
-                    <small>{player.auraBalance} Aura</small>
-                  </div>
-                  <div className="founder-player-actions">
-                    <button type="button" onClick={() => run('aura-' + idOf(player), () => setTestAura(idOf(player), 1000), player.displayName + ' now has 1000 Aura')}>
-                      <Zap size={13} /> 1000
-                    </button>
-                    <button type="button" className="act-as" onClick={() => enterPlayer(player)} disabled={busy === 'enter-' + idOf(player)}>
-                      <SwitchCamera size={13} /> Act as
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </article>
-
-          <article className="founder-panel">
-            <div className="founder-panel-head"><div><span>02</span><strong>Create test contract</strong></div></div>
-            <div className="founder-contract-form">
-              <select value={user1Id} onChange={(event) => setUser1Id(event.target.value)}>
-                <option value="">Player A</option>
-                {lab.players.map((player) => <option key={idOf(player)} value={idOf(player)}>{player.displayName}</option>)}
-              </select>
-              <span>×</span>
-              <select value={user2Id} onChange={(event) => setUser2Id(event.target.value)}>
-                <option value="">Player B</option>
-                {lab.players.map((player) => <option key={idOf(player)} value={idOf(player)}>{player.displayName}</option>)}
-              </select>
-              <select className="founder-mode" value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
-                {lab.templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
-              </select>
-              <Button variant="aura" size="sm" loading={busy === 'create-contract'} disabled={lab.players.length < 2} onClick={addContract}>Start contract</Button>
-            </div>
-          </article>
-        </section>
-
-        <section className="founder-contracts">
+        <section className="founder-section" aria-label="Test lab sandbox">
           <div className="founder-section-head">
-            <div><span>03</span><h2>State controls</h2></div>
-            <button type="button" onClick={reset} disabled={busy === 'reset'}><RotateCcw size={14} /> Reset lab</button>
+            <div className="founder-section-title">
+              <h2>Test lab</h2>
+              <span className="founder-muted-inline">{lab.players.length}/8 test players</span>
+            </div>
+            <button type="button" className="founder-action-btn is-danger" onClick={reset} disabled={busy === 'reset'}>
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>{busy === 'reset' ? 'Resetting…' : 'Reset lab'}</span>
+            </button>
+          </div>
+          <p className="founder-section-note">
+            Spawn isolated test players, pair them into Duos, jump time or trigger anomalies, and impersonate any account for 30 minutes without polluting real metrics.
+          </p>
+
+          <div className="founder-lab-grid">
+            <article className="founder-panel">
+              <div className="founder-panel-head">
+                <strong>Test players</strong>
+                <small>{lab.players.length}/8</small>
+              </div>
+
+              <div className="founder-create-row">
+                <input
+                  value={name}
+                  maxLength={32}
+                  aria-label="Test player name"
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Test player name"
+                />
+                <Button size="sm" variant="secondary" icon={UserPlus} loading={busy === 'create-player'} onClick={addPlayer}>
+                  Spawn
+                </Button>
+              </div>
+
+              <div className="founder-player-list">
+                {lab.players.length === 0 ? (
+                  <p className="founder-quiet-empty">Spawn two test players to simulate a Duo flow.</p>
+                ) : lab.players.map((player) => (
+                  <div className="founder-player" key={idOf(player)}>
+                    <span className="founder-avatar">{player.displayName?.[0]?.toUpperCase()}</span>
+                    <div className="founder-player-copy">
+                      <strong>{player.displayName}</strong>
+                      <small>{player.auraBalance} Aura</small>
+                    </div>
+                    <div className="founder-player-actions">
+                      <button
+                        type="button"
+                        className="founder-chip-btn"
+                        onClick={() => run('aura-' + idOf(player), () => setTestAura(idOf(player), 1000), player.displayName + ' now has 1000 Aura')}
+                      >
+                        <Zap size={13} aria-hidden="true" /> 1000
+                      </button>
+                      <button
+                        type="button"
+                        className="founder-chip-btn is-accent"
+                        onClick={() => enterPlayer(player)}
+                        disabled={busy === 'enter-' + idOf(player)}
+                      >
+                        <SwitchCamera size={13} aria-hidden="true" /> Act as
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            <article className="founder-panel">
+              <div className="founder-panel-head">
+                <strong>Start a test Duo</strong>
+              </div>
+              <div className="founder-contract-form">
+                <select aria-label="First test player" value={user1Id} onChange={(event) => setUser1Id(event.target.value)}>
+                  <option value="">Player A</option>
+                  {lab.players.map((player) => <option key={idOf(player)} value={idOf(player)}>{player.displayName}</option>)}
+                </select>
+                <span>×</span>
+                <select aria-label="Second test player" value={user2Id} onChange={(event) => setUser2Id(event.target.value)}>
+                  <option value="">Player B</option>
+                  {lab.players.map((player) => <option key={idOf(player)} value={idOf(player)}>{player.displayName}</option>)}
+                </select>
+                <select aria-label="Duo pace" className="founder-mode" value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
+                  {lab.templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+                </select>
+                <Button variant="aura" size="sm" loading={busy === 'create-contract'} disabled={lab.players.length < 2} onClick={addContract}>
+                  Start Duo
+                </Button>
+              </div>
+            </article>
           </div>
 
-          {lab.contracts.length === 0 ? (
-            <div className="founder-empty-contract"><Clock3 size={18} /><span>Create a contract above, then move time without waiting days.</span></div>
-          ) : lab.contracts.map((contract) => {
-            const id = idOf(contract);
-            const target = targetFor(contract);
-            const isChaos = contract.templateId === 'CHAOS';
+          <div className="founder-contracts">
+            <h3 className="founder-subhead">Duo state controls</h3>
+            {lab.contracts.length === 0 ? (
+              <p className="founder-quiet-empty">Start a test Duo above to fast-forward timers, test overdue states, or trigger anomalies.</p>
+            ) : lab.contracts.map((contract) => {
+              const id = idOf(contract);
+              const target = targetFor(contract);
+              const isChaos = contract.templateId === 'CHAOS';
 
-            return (
-              <article className="founder-contract-card" key={id}>
-                <div className="founder-contract-top">
-                  <div><span>{contract.templateId.replaceAll('_', ' ')}</span><strong>{nameOf(contract.user1)} × {nameOf(contract.user2)}</strong></div>
-                  <small>S{contract.season?.number || 1} · {contract.season?.status || 'ACTIVE'}</small>
-                </div>
-
-                <div className="founder-target-row">
-                  <label>Manipulate</label>
-                  <select value={target} onChange={(event) => setTargets((current) => ({ ...current, [id]: event.target.value }))}>
-                    {[contract.user1, contract.user2].map((player) => (
-                      <option key={idOf(player)} value={idOf(player)}>{nameOf(player)}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="founder-state-buttons">
-                  <button type="button" onClick={() => changeState(contract, 'CLEAR')}>Clear</button>
-                  <button type="button" onClick={() => changeState(contract, 'READY')}><Clock3 size={13} /> Ready</button>
-                  <button type="button" onClick={() => changeState(contract, 'OVERDUE')}>Overdue</button>
-                  <button type="button" className="danger" onClick={() => changeState(contract, 'BANKRUPT')}><Skull size={13} /> Bankrupt</button>
-                  <button type="button" onClick={() => run('season-' + id, () => completeTestSeason(id), 'Season completed')}>End season</button>
-                </div>
-
-                {isChaos && (
-                  <div className="founder-chaos-row">
-                    <select value={chaosFor(contract)} onChange={(event) => setChaosTypes((current) => ({ ...current, [id]: event.target.value }))}>
-                      {lab.chaosEvents.map((event) => <option key={event.type} value={event.type}>{event.name}</option>)}
-                    </select>
-                    <Button size="sm" variant="secondary" icon={Sparkles} loading={busy === 'chaos-' + id} onClick={() => fireChaos(contract)}>Trigger anomaly</Button>
+              return (
+                <article className="founder-contract-card" key={id}>
+                  <div className="founder-contract-top">
+                    <div>
+                      <span>{contract.templateId.replaceAll('_', ' ')}</span>
+                      <strong>{nameOf(contract.user1)} × {nameOf(contract.user2)}</strong>
+                    </div>
+                    <small>S{contract.season?.number || 1} · {contract.season?.status || 'ACTIVE'}</small>
                   </div>
-                )}
-              </article>
-            );
-          })}
+
+                  <div className="founder-target-row">
+                    <label htmlFor={`target-${id}`}>Target player</label>
+                    <select id={`target-${id}`} value={target} onChange={(event) => setTargets((current) => ({ ...current, [id]: event.target.value }))}>
+                      {[contract.user1, contract.user2].map((player) => (
+                        <option key={idOf(player)} value={idOf(player)}>{nameOf(player)}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="founder-state-buttons">
+                    <button type="button" className="founder-chip-btn" onClick={() => changeState(contract, 'CLEAR')}>Clear</button>
+                    <button type="button" className="founder-chip-btn" onClick={() => changeState(contract, 'READY')}><Clock3 size={13} aria-hidden="true" /> Ready</button>
+                    <button type="button" className="founder-chip-btn" onClick={() => changeState(contract, 'OVERDUE')}>Overdue</button>
+                    <button type="button" className="founder-chip-btn is-danger" onClick={() => changeState(contract, 'BANKRUPT')}><Skull size={13} aria-hidden="true" /> Bankrupt</button>
+                    <button type="button" className="founder-chip-btn" onClick={() => run('season-' + id, () => completeTestSeason(id), 'Season completed')}>End season</button>
+                  </div>
+
+                  {isChaos && (
+                    <div className="founder-chaos-row">
+                      <select aria-label="Chaos anomaly" value={chaosFor(contract)} onChange={(event) => setChaosTypes((current) => ({ ...current, [id]: event.target.value }))}>
+                        {lab.chaosEvents.map((event) => <option key={event.type} value={event.type}>{event.name}</option>)}
+                      </select>
+                      <Button size="sm" variant="secondary" icon={Sparkles} loading={busy === 'chaos-' + id} onClick={() => fireChaos(contract)}>
+                        Trigger anomaly
+                      </Button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
         </section>
       </main>
     </div>

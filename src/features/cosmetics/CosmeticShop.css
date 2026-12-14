@@ -19,14 +19,22 @@
 .shop-pack-art[data-shop-edition='nocturne'] { background:#192820; }
 .shop-pack-art[data-shop-edition='prism'] { background:#2a2842; }
 .shop-pack-art[data-shop-edition='porcelain'] { background:#e7e2d6; }
+.shop-pack-art[data-shop-edition='terracotta'] { background:#d4825c; }
+.shop-pack-art[data-shop-edition='botanical'] { background:#203427; }
+.shop-pack-art[data-shop-edition='lacquer'] { background:#2b1013; }
+.shop-pack-art[data-shop-edition='blueprint'] { background:#152e4d; }
 .shop-pack-art .card-artwork { transform:rotate(-5deg); transition:transform 180ms var(--ease-out); }
 .shop-art-rule { position:absolute; inset:14px; border:1px solid #ffffff12; border-radius:7px; pointer-events:none; }
 .shop-pack-art > small { position:absolute; bottom:13px; right:14px; color:#e5ddbb; font-size:.5rem; letter-spacing:.15em; }
 .shop-pack-art[data-shop-edition='porcelain'] > small { color:#45627b; }
-.shop-pack-art.is-bundle { background:var(--surface-card); gap:5px; }
-.shop-pack-art.is-bundle .card-artwork:first-child { transform:rotate(-12deg) translateX(8px); }
-.shop-pack-art.is-bundle .card-artwork:nth-child(2) { transform:translateY(-8px); z-index:1; }
-.shop-pack-art.is-bundle .card-artwork:last-child { transform:rotate(12deg) translateX(-8px); }
+.shop-pack-art[data-shop-edition='terracotta'] > small { color:#42231a; }
+.shop-pack-art.is-bundle { background:var(--surface-card); gap:0; padding:0 12px; }
+.shop-pack-art.is-bundle .card-artwork { margin:0 -12px; }
+.shop-pack-art.is-bundle .card-artwork:nth-child(1) { transform:rotate(-16deg) translateY(8px); z-index:1; }
+.shop-pack-art.is-bundle .card-artwork:nth-child(2) { transform:rotate(-8deg) translateY(1px); z-index:2; }
+.shop-pack-art.is-bundle .card-artwork:nth-child(3) { transform:translateY(-6px); z-index:3; }
+.shop-pack-art.is-bundle .card-artwork:nth-child(4) { transform:rotate(8deg) translateY(1px); z-index:2; }
+.shop-pack-art.is-bundle .card-artwork:nth-child(5) { transform:rotate(16deg) translateY(8px); z-index:1; }
 .shop-pack-caption { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:20px; }
 .shop-pack-caption > span { font-size:.5625rem; letter-spacing:.12em; color:var(--text-muted); }
 .shop-pack-caption > small { display:flex; align-items:center; gap:4px; color:var(--accent-text); font-size:.625rem; }
@@ -60,6 +68,10 @@
 .shop-card-stage.edition-nocturne { border-color:color-mix(in srgb,var(--aura-gold) 36%,var(--border-subtle)); background:var(--surface-card); }
 .shop-card-stage.edition-prism { border-color:color-mix(in srgb,var(--play-violet) 36%,var(--border-subtle)); background:var(--surface-card); }
 .shop-card-stage.edition-porcelain { border-color:color-mix(in srgb,var(--aura-blue) 36%,var(--border-subtle)); background:var(--surface-card); }
+.shop-card-stage.edition-terracotta { border-color:color-mix(in srgb,#d47451 40%,var(--border-subtle)); background:var(--surface-card); }
+.shop-card-stage.edition-botanical { border-color:color-mix(in srgb,#7da87e 40%,var(--border-subtle)); background:var(--surface-card); }
+.shop-card-stage.edition-lacquer { border-color:color-mix(in srgb,#d96352 40%,var(--border-subtle)); background:var(--surface-card); }
+.shop-card-stage.edition-blueprint { border-color:color-mix(in srgb,#7ab3e6 40%,var(--border-subtle)); background:var(--surface-card); }
 .shop-detail-copy { min-width:0; }
 .shop-bundle-saving { font-size:.6875rem; line-height:1.5; color:var(--accent-text); margin-top:8px; }
 .shop-card-picker { padding:0; margin:24px 0 0; border:0; min-width:0; }
