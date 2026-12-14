@@ -5,7 +5,8 @@ import {
   detectNewMessageAlerts,
   notificationFingerprint,
   parseMessageNotification,
-  seedSeenMessageKeys
+  seedSeenMessageKeys,
+  showBrowserMessageNotification
 } from '../src/lib/messageNotifications.js';
 
 test('seeds initial unread messages without triggering historical popups and alerts on new or updated messages', () => {
@@ -81,4 +82,49 @@ test('parses sender/preview cleanly and counts unread message notifications accu
     { _id: '4', type: 'CHECKIN', read: false }
   ];
   assert.equal(countUnreadMessageNotifications(list), 2);
+});
+
+test('falls back to serviceWorker.showNotification on Android Chrome when new Notification throws', async () => {
+  const prevWindow = globalThis.window;
+  const prevNav = globalThis.navigator;
+  const calls = [];
+  function FakeNotification() {
+    throw new TypeError('Failed to construct Notification: Illegal constructor.');
+  }
+  FakeNotification.permission = 'granted';
+  globalThis.window = { Notification: FakeNotification };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      serviceWorker: {
+        getRegistration: async () => ({
+          showNotification: async (title, opts) => {
+            calls.push({ title, opts });
+          }
+        })
+      }
+    }
+  });
+  try {
+    const res = showBrowserMessageNotification(
+      { _id: 'n3', contractKey: 'duo-abc', focusEventId: 'ev7' },
+      { title: 'Maya', body: 'On my way!' }
+    );
+    assert.equal(res, null);
+    await new Promise((r) => globalThis.setTimeout(r, 15));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].title, 'Maya');
+    assert.equal(calls[0].opts.icon, '/pwa-192.png');
+    assert.equal(calls[0].opts.badge, '/push-badge-v2.png');
+    assert.equal(calls[0].opts.silent, false);
+    assert.deepEqual(calls[0].opts.vibrate, [140, 60, 140]);
+    assert.equal(calls[0].opts.data.url, '/circle/duo-abc?view=home&event=ev7');
+  } finally {
+    globalThis.window = prevWindow;
+    if (prevNav === undefined) {
+      delete globalThis.navigator;
+    } else {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: prevNav });
+    }
+  }
 });

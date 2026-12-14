@@ -250,7 +250,7 @@ const mutate = async (userId, key, action, body) => {
       title: actor.displayName || 'Hakoware',
       body: imageId ? (text ? `Sent a photo: ${text.slice(0, 140)}` : 'Sent a photo') : text.slice(0, 160),
       url: `/?view=contracts&section=connections&connection=${key}`,
-      tag: `conn-${key}`
+      tag: `conn-${key}-${Date.now()}`
     });
   } else if (action === 'REQUEST') {
     const senderLabel = friendAlready ? actor.displayName : maskFor(actor).displayName;
@@ -258,7 +258,7 @@ const mutate = async (userId, key, action, body) => {
       title: 'Stay in touch?',
       body: `${senderLabel} wants to stay connected on Hakoware.`,
       url: `/?view=contracts&section=connections&connection=${key}`,
-      tag: `conn-${key}`
+      tag: `conn-${key}-${Date.now()}`
     });
   } else if (action === 'ACCEPT') {
     const maskLabel = maskFor(actor).displayName;
@@ -266,7 +266,7 @@ const mutate = async (userId, key, action, body) => {
       title: 'You’re connected',
       body: `${maskLabel} revealed themselves as ${actor.displayName}. You can talk now.`,
       url: `/?view=contracts&section=connections&connection=${key}`,
-      tag: `conn-${key}`
+      tag: `conn-${key}-${Date.now()}`
     });
   }
   return { success: true, connection: view(committed, other, userId, friendAlready) };

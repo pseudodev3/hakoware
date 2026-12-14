@@ -266,4 +266,17 @@ export const syncExistingPushSubscription = async (userId, { force = false } = {
   return syncInFlight;
 };
 
-export const sendTestPushNotification = async () => api.post('/push/test', {});
+export const sendTestPushNotification = async () => {
+  let endpoint = null;
+  if (isPushSupported()) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/')
+        || await navigator.serviceWorker.getRegistration();
+      const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+      endpoint = sub?.endpoint || null;
+    } catch {
+      endpoint = null;
+    }
+  }
+  return api.post('/push/test', endpoint ? { endpoint } : {});
+};

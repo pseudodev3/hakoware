@@ -369,7 +369,7 @@ const sendMessage = async (friendship, viewerId, body) => {
           ? (event.metadata.text ? `Sent a photo: ${String(event.metadata.text).slice(0, 140)}` : 'Sent a photo')
           : String(event.metadata.text || '').slice(0, 160),
       url: `/circle/${publicKey(friendship._id, 'contract')}?view=home&event=${id(event._id)}`,
-      tag: `duo-${id(friendship._id)}`
+      tag: `duo-${id(friendship._id)}-${id(event._id)}`
     });
   }
   clearRoomTyping(duoRoomKey(friendship), viewerId);
