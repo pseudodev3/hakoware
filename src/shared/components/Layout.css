@@ -32,8 +32,8 @@
 .nav-count { margin-left:auto; padding:2px 8px; border-radius:var(--radius-full); background:var(--nav-soft); font-size:.75rem; font-weight:700; font-variant-numeric:tabular-nums; color:var(--nav-color); }
 
 .sidebar-footer { display:flex; flex-direction:column; gap:10px; padding-top:14px; border-top:1px solid var(--border-subtle); }
-.new-contract-btn { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:10px 16px; border:1px solid color-mix(in srgb,var(--accent-lip) 40%,transparent); border-radius:14px; background:var(--accent); color:var(--accent-ink); font-size:.875rem; font-weight:700; box-shadow:0 3px 0 var(--accent-lip), inset 0 1px 0 rgba(255,255,255,.36), 0 6px 14px -4px color-mix(in srgb,var(--accent) 30%,transparent); transition:background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out), box-shadow 120ms var(--ease-out); }
-.new-contract-btn:active { transform:translateY(2px) scale(.98); box-shadow:0 1px 0 var(--accent-lip); }
+.new-contract-btn { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:10px 16px; border:1px solid transparent; border-radius:14px; background:var(--accent); color:var(--accent-ink); font-size:.875rem; font-weight:680; box-shadow:0 4px 14px -4px color-mix(in srgb,var(--accent) 34%,transparent); transition:background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out), box-shadow 140ms var(--ease-out); }
+.new-contract-btn:active { transform:scale(.97); box-shadow:none; }
 
 .sidebar-user { display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 6px; border-radius:12px; border:0; background:transparent; text-align:left; transition:background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .sidebar-user:active { transform:scale(.98); }
@@ -93,7 +93,7 @@
 
 @media(hover:hover) and (pointer:fine) {
   .nav-item:not(.active):hover,.utility-btn:hover,.logout-btn:hover,.header-account-actions > button:hover { background:var(--surface-soft-strong); color:var(--text-primary); }
-  .new-contract-btn:hover { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 0 var(--accent-lip), inset 0 1px 0 rgba(255,255,255,.4), 0 10px 22px -6px color-mix(in srgb,var(--accent) 42%,transparent); }
+  .new-contract-btn:hover { background:var(--accent-hover); box-shadow:0 8px 20px -6px color-mix(in srgb,var(--accent) 42%,transparent); }
   .sidebar-user:hover,.notification-btn:hover,.header-account-btn:hover,.sidebar-toggle-btn:hover,.sidebar-close-btn:hover { background:var(--surface-soft-strong); color:var(--text-primary); }
   .header-aura:hover { border-color:var(--aura-gold); }
 }

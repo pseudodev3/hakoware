@@ -238,18 +238,15 @@
   background: var(--accent);
   color: var(--accent-ink);
   font-size: .75rem;
-  font-weight: 700;
-  box-shadow: 0 2px 0 var(--accent-lip);
-  transition: transform var(--duration-micro) var(--ease-out), box-shadow 120ms var(--ease-out);
+  font-weight: 680;
+  transition: transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out);
 }
 .friend-health-cta:active {
-  transform: translateY(1px) scale(.97);
-  box-shadow: none;
+  transform: scale(.96);
 }
 .friend-health-cta:disabled {
   background: var(--surface-soft);
   color: var(--text-muted);
-  box-shadow: none;
 }
 
 .friend-space-capsule-banner {
@@ -716,8 +713,7 @@
   border-radius: 18px;
   background: var(--accent-soft);
   color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
-  box-shadow: 0 3px 0 var(--control-lip);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
 }
 .friend-space-empty strong {
   font-family: var(--font-display);
@@ -805,7 +801,6 @@
   border-radius: 12px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-card);
-  box-shadow: 0 1px 0 var(--control-lip);
 }
 .friend-reply-banner::before {
   content: '';
@@ -974,9 +969,9 @@
   margin-bottom: 10px;
   padding: 14px 16px;
   border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--play-violet) 32%, var(--border-subtle));
+  border: 1px solid color-mix(in srgb, var(--play-violet) 26%, var(--border-subtle));
   background: var(--surface-card);
-  box-shadow: 0 3px 0 var(--control-lip), var(--shadow-md);
+  box-shadow: var(--shadow-md);
 }
 .friend-sparks-head {
   display: flex;
@@ -1035,10 +1030,10 @@
   display: flex;
   gap: 4px;
   padding: 8px;
-  background: var(--surface-card);
+  background: var(--surface-modal);
   border: 1px solid var(--border-active);
   border-radius: var(--radius-lg);
-  box-shadow: 0 3px 0 var(--control-lip), var(--shadow-lg);
+  box-shadow: var(--shadow-lg);
 }
 .friend-emoji-tray button {
   width: 44px;
@@ -1079,8 +1074,7 @@
   background: var(--surface-card);
   color: var(--text-secondary);
   font-size: .75rem;
-  font-weight: 620;
-  box-shadow: 0 1px 0 var(--control-lip);
+  font-weight: 600;
   transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out);
 }
 .friend-context-pill:active { transform: scale(.96); }
@@ -1099,17 +1093,17 @@
 .friend-new-updates {
   align-self: center;
   margin: -8px 0 10px;
-  min-height: 40px;
+  min-height: 38px;
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 16px;
+  padding: 0 15px;
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--accent-ink);
   font-size: .75rem;
-  font-weight: 700;
-  box-shadow: 0 3px 0 var(--accent-lip), var(--shadow-md);
+  font-weight: 680;
+  box-shadow: var(--shadow-md);
 }
 .friend-space-contract { flex: 1; min-height: 0; overflow-y: auto; padding: 26px; }
 .friend-contract-return { min-height: 44px; margin-top: 20px; display: inline-flex; align-items: center; gap: 7px; color: var(--accent-text); font-size: .8125rem; font-weight: 640; }
@@ -1128,13 +1122,12 @@
 .friend-voice-message > button {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-text);
-  box-shadow: 0 2px 0 var(--control-lip);
   transition: transform var(--duration-micro) var(--ease-out);
 }
 .friend-voice-message > button:active { transform: scale(.94); }
@@ -1194,7 +1187,6 @@
   background: var(--surface-card);
   border: 1px solid var(--border-active);
   border-radius: 18px;
-  box-shadow: 0 3px 0 var(--control-lip);
   font-size: .8125rem;
 }
 .friend-voice-record-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .8125rem; color: var(--text-secondary); }
@@ -1203,7 +1195,7 @@
 .friend-voice-composer > p { margin-top: 8px; color: var(--aura-red); font-size: .8125rem; }
 .friend-voice-composer-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; }
 .friend-voice-composer-actions button { min-height: 40px; padding: 0 14px; border-radius: 12px; font-size: .8125rem; font-weight: 620; }
-.friend-voice-composer-actions .friend-send-voice { color: var(--accent-ink); background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); }
+.friend-voice-composer-actions .friend-send-voice { color: var(--accent-ink); background: var(--accent); }
 
 .friend-milestone-replay {
   min-height: 40px;

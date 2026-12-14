@@ -5,8 +5,8 @@ import { Input } from '../../../shared/components/Input';
 import { Button } from '../../../shared/components/Button';
 import { api } from '../../../lib/api';
 import './FriendshipSettingsModal.css';
-import { DuoIdentity } from '../../../shared/components/DuoIdentity';
-import { DUO_PALETTES, DUO_COVERS } from '../../../lib/duoIdentity';
+import { DuoCover, DuoIdentity } from '../../../shared/components/DuoIdentity';
+import { DUO_PALETTES, DUO_COVERS, normalizeDuoCover } from '../../../lib/duoIdentity';
 import { saveDuoIdentity } from '../../../services/presentationService';
 import { usePresentationViewport } from '../../../shared/hooks/usePresentationViewport';
 import { useLanguage } from '../../../i18n/LanguageContext';
@@ -32,10 +32,10 @@ export const FriendshipSettingsModal = ({ isOpen, onClose, friendship, currentUs
   const [limit, setLimit] = useState(7);
   const [loading, setLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [identity, setIdentity] = useState({ name: '', palette: 'citron', cover: 'orbits' });
+  const [identity, setIdentity] = useState({ name: '', palette: 'citron', cover: 'monolith' });
   const [identityBusy, setIdentityBusy] = useState(false);
   const [identityError, setIdentityError] = useState('');
-  useEffect(() => { if (isOpen) { setIdentity({ name: friendship?.identity?.name || '', palette: friendship?.identity?.palette || 'citron', cover: friendship?.identity?.cover || 'orbits' }); setIdentityError(''); } }, [isOpen, friendship?._id]);
+  useEffect(() => { if (isOpen) { setIdentity({ name: friendship?.identity?.name || '', palette: friendship?.identity?.palette || 'citron', cover: normalizeDuoCover(friendship?.identity?.cover) }); setIdentityError(''); } }, [isOpen, friendship?._id]);
 
   useEffect(() => {
     if (isOpen) setLimit(perspective?.limit || 7);
@@ -86,8 +86,8 @@ export const FriendshipSettingsModal = ({ isOpen, onClose, friendship, currentUs
           <div><h3>{t('Make this Duo yours.')}</h3><p>{t('One shared name and look. Either of you can change it.')}</p></div>
           <DuoIdentity friendship={{ ...friendship, identity }} userId={currentUserId} variant="preview" />
           <Input label={t('Duo name')} value={identity.name} maxLength={32} placeholder={t('Your inside joke goes here')} onChange={event => setIdentity({ ...identity, name: event.target.value })} disabled={identityBusy} />
-          <fieldset><legend>{t('Color')}</legend><div className="duo-color-choices">{Object.entries(DUO_PALETTES).map(([key, palette]) => <button key={key} type="button" aria-pressed={identity.palette === key} aria-label={palette.name} style={{ '--swatch': palette.color }} disabled={identityBusy} onClick={() => setIdentity({ ...identity, palette: key })}><span />{palette.name}</button>)}</div></fieldset>
-          <fieldset><legend>{t('Cover')}</legend><div className="duo-cover-choices">{Object.entries(DUO_COVERS).map(([key, label]) => <button key={key} type="button" aria-pressed={identity.cover === key} disabled={identityBusy} onClick={() => setIdentity({ ...identity, cover: key })}>{label}</button>)}</div></fieldset>
+          <fieldset><legend>{t('Color')}</legend><div className="duo-color-choices">{Object.entries(DUO_PALETTES).map(([key, palette]) => <button key={key} type="button" aria-pressed={identity.palette === key} aria-label={t(palette.name)} style={{ '--swatch': palette.color }} disabled={identityBusy} onClick={() => setIdentity({ ...identity, palette: key })}><span />{t(palette.name)}</button>)}</div></fieldset>
+          <fieldset><legend>{t('Card design')}</legend><div className="duo-cover-choices" style={{ '--duo-accent': (DUO_PALETTES[identity.palette] || DUO_PALETTES.citron).color, '--duo-ink': (DUO_PALETTES[identity.palette] || DUO_PALETTES.citron).ink }}>{Object.entries(DUO_COVERS).map(([key, label]) => <button key={key} type="button" className="duo-cover-tile" aria-pressed={identity.cover === key} disabled={identityBusy} onClick={() => setIdentity({ ...identity, cover: key })}><span className="duo-cover-thumb" aria-hidden="true"><DuoCover cover={key} /></span><span className="duo-cover-label">{t(label)}</span></button>)}</div></fieldset>
           {identityError && <p role="alert" className="duo-style-error">{identityError}</p>}<Button variant="aura" type="submit" loading={identityBusy}>{t('Save Duo look')}</Button>
         </form>
         <section className={`contract-rule-summary ${isChaos ? 'chaos' : ''}`}>

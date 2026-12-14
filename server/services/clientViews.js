@@ -148,7 +148,7 @@ const contractView = (value, viewerId = null) => {
     duoXP: Number(data.duoXP) || 0,
     duoLevel: Number(data.duoLevel) || 1,
     duoTitle: data.duoTitle || 'New Contract',
-    identity: { name: data.identity?.name || '', palette: data.identity?.palette || 'citron', cover: data.identity?.cover || 'orbits' },
+    identity: { name: data.identity?.name || '', palette: data.identity?.palette || 'citron', cover: data.identity?.cover || 'monolith' },
     story: storySummary(data, viewerId),
     season: seasonView(data.season),
     chaos: chaosView(data.chaos),

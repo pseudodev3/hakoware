@@ -13,8 +13,8 @@
 .duo-story-section-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
 .duo-story-section-head h3 { display:flex; align-items:center; gap:8px; font-family:var(--font-display); font-size:1.2rem; font-weight:720; letter-spacing:-.02em; }
 .duo-story-section-head p { margin-top:4px; font-size:.8125rem; color:var(--text-muted); }
-.duo-care-chip-btn { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 14px; border:1px solid var(--border-active); border-radius:12px; background:var(--surface-card); color:var(--text-primary); font-size:.8125rem; font-weight:640; box-shadow:0 2px 0 var(--control-lip), var(--surface-highlight); transition:transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out); }
-.duo-care-chip-btn:active { transform:translateY(1px) scale(.97); box-shadow:none; }
+.duo-care-chip-btn { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 14px; border:1px solid var(--border-active); border-radius:12px; background:var(--surface-card); color:var(--text-primary); font-size:.8125rem; font-weight:620; transition:transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out); }
+.duo-care-chip-btn:active { transform:scale(.97); }
 
 .duo-care-form { display:flex; flex-direction:column; gap:14px; padding:20px; border:1px solid var(--border-active); border-radius:var(--radius-lg); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-sm); }
 .duo-care-form label { display:flex; flex-direction:column; gap:7px; font-size:.8125rem; font-weight:600; color:var(--text-secondary); }
@@ -53,7 +53,7 @@
 .duo-care-error { padding:12px 14px; border-radius:12px; background:var(--aura-red-glow); color:var(--aura-red); font-size:.8125rem; font-weight:580; }
 
 /* Inline Care Postcard in FriendSpace timeline */
-.friend-postcard { position:relative; width:min(100%, 408px); padding:18px 20px; border-radius:20px; border:1px solid var(--border-active); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:10px; }
+.friend-postcard { position:relative; width:min(100%, 408px); padding:18px 20px; border-radius:18px; border:1px solid var(--border-active); background:var(--surface-card); display:flex; flex-direction:column; gap:10px; }
 .friend-postcard.tone-tangerine { border-color:color-mix(in srgb,var(--accent) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--accent-soft) 24%,var(--surface-card)); }
 .friend-postcard.tone-matcha { border-color:color-mix(in srgb,var(--aura-green) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--aura-green-glow) 24%,var(--surface-card)); }
 .friend-postcard.tone-berry { border-color:color-mix(in srgb,var(--play-violet) 44%,var(--border-subtle)); background:color-mix(in srgb,var(--play-violet-soft) 24%,var(--surface-card)); }
@@ -342,7 +342,7 @@
 .friend-reflection-toggle.is-unlocked { border-color:color-mix(in srgb,var(--aura-green) 42%,var(--border-subtle)); background:var(--aura-green-glow); color:var(--aura-green); }
 .friend-reflection-toggle svg.is-rotated { transform:rotate(180deg); }
 
-.friend-reflection-card { padding:16px 18px; border-radius:18px; border:1px solid color-mix(in srgb,var(--play-violet) 32%,var(--border-subtle)); background:var(--surface-card); box-shadow:0 3px 0 var(--control-lip), var(--surface-highlight); display:flex; flex-direction:column; gap:12px; }
+.friend-reflection-card { padding:16px 18px; border-radius:18px; border:1px solid color-mix(in srgb,var(--play-violet) 26%,var(--border-subtle)); background:var(--surface-card); box-shadow:var(--shadow-sm); display:flex; flex-direction:column; gap:12px; }
 .friend-reflection-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .friend-reflection-kicker { display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; background:var(--play-violet-soft); color:var(--play-violet); font-size:.6875rem; font-weight:700; }
 .friend-reflection-close { width:32px; height:32px; display:grid; place-items:center; border-radius:10px; color:var(--text-muted); }
@@ -361,7 +361,7 @@
 
 /* Aura -> Duo Gifts Sheet & Leave a Coffee */
 .duo-gift-sheet { display:flex; flex-direction:column; gap:16px; }
-.duo-coffee-quick { display:flex; align-items:center; gap:12px; width:100%; padding:14px 16px; text-align:left; border-radius:16px; border:1px solid color-mix(in srgb,var(--accent) 36%,var(--border-subtle)); background:color-mix(in srgb,var(--accent-soft) 34%,var(--surface-card)); box-shadow:0 2px 0 var(--control-lip); transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out); }
+.duo-coffee-quick { display:flex; align-items:center; gap:12px; width:100%; padding:14px 16px; text-align:left; border-radius:16px; border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border-subtle)); background:color-mix(in srgb,var(--accent-soft) 28%,var(--surface-card)); transition:transform var(--duration-micro) var(--ease-out), border-color 140ms var(--ease-out); }
 .duo-coffee-quick:active { transform:scale(.98); }
 .duo-coffee-icon { width:40px; height:40px; flex:0 0 40px; display:grid; place-items:center; border-radius:12px; background:var(--accent-soft); color:var(--accent-text); }
 .duo-coffee-quick strong { display:block; font-size:.9375rem; font-weight:680; color:var(--text-primary); }
@@ -372,7 +372,7 @@
 .duo-gift-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .duo-gift-option { display:flex; flex-direction:column; gap:4px; padding:12px 14px; text-align:left; border-radius:14px; border:1px solid var(--border-subtle); background:var(--surface-1); transition:border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .duo-gift-option:active { transform:scale(.97); }
-.duo-gift-option[aria-pressed='true'] { border-color:var(--accent-text); background:var(--surface-card); box-shadow:0 2px 0 var(--control-lip); }
+.duo-gift-option[aria-pressed='true'] { border-color:var(--accent-text); background:var(--surface-card); }
 .duo-gift-opt-top { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
 .duo-gift-opt-top strong { font-size:.8125rem; font-weight:680; color:var(--text-primary); }
 .duo-gift-opt-top span { font-size:.75rem; font-weight:700; color:var(--aura-gold); font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -383,12 +383,12 @@
 .duo-gift-note-field input:focus { border-color:var(--accent-text); box-shadow:0 0 0 3px var(--accent-soft); }
 
 /* Gentle PWA Home-Screen Install Banner */
-.pwa-install-banner { display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:16px; border:1px solid var(--border-subtle); background:var(--surface-card); box-shadow:0 2px 0 var(--control-lip); }
+.pwa-install-banner { display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:16px; border:1px solid var(--border-subtle); background:var(--surface-card); }
 .pwa-install-icon { width:36px; height:36px; flex:0 0 36px; display:grid; place-items:center; border-radius:11px; background:var(--accent-soft); color:var(--accent-text); }
 .pwa-install-copy { flex:1; min-width:0; }
 .pwa-install-copy strong { display:block; font-size:.875rem; font-weight:660; color:var(--text-primary); }
 .pwa-install-copy small { display:block; margin-top:2px; font-size:.75rem; color:var(--text-muted); line-height:1.4; }
-.pwa-install-cta { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-size:.75rem; font-weight:700; box-shadow:0 2px 0 var(--accent-lip); flex:0 0 auto; }
+.pwa-install-cta { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-size:.75rem; font-weight:680; flex:0 0 auto; }
 .pwa-install-close { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center; border-radius:10px; color:var(--text-muted); }
 
 /* Real-life Plans & "We Hung Out" panel + Decluttered Composer + Menu */

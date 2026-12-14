@@ -42,11 +42,11 @@
 .aura-balance-line strong { font-family:var(--font-display); font-variation-settings:'opsz' 96; font-size:clamp(3rem,5vw,4.35rem); line-height:1.02; letter-spacing:-.04em; font-weight:760; color:var(--aura-gold); font-variant-numeric:tabular-nums; }
 .aura-balance-line span { color:var(--text-muted); font-size:.8125rem; }
 .aura-balance-copy > small { display:block; font-size:.8125rem; color:var(--text-muted); margin-top:8px; line-height:1.5; }
-.aura-rank { position:relative; padding:18px 20px; border:1px solid var(--border-subtle); border-radius:var(--radius-lg); background:var(--surface-1); }
+.aura-rank { position:relative; padding:4px 0 4px 24px; border-left:1px solid var(--border-subtle); background:transparent; }
 .aura-rank > div { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding-right:26px; }
 .aura-rank strong { font-size:.9375rem; font-weight:620; }
 .aura-rank small { color:var(--text-muted); font-size:.75rem; font-variant-numeric:tabular-nums; }
-.aura-rank > svg { position:absolute; right:18px; top:18px; color:var(--aura-gold); }
+.aura-rank > svg { position:absolute; right:0; top:6px; color:var(--aura-gold); }
 .aura-rank-progress { display:block; height:6px; border-radius:var(--radius-full); background:var(--surface-soft-strong); overflow:hidden; margin-top:14px; }
 .aura-rank-progress > i { display:block; height:100%; background:var(--aura-gold); border-radius:inherit; }
 .you-section { padding-top:4px; }
@@ -64,8 +64,8 @@
 .privacy-switch.on i { transform:translateX(18px); background:var(--accent-ink); }
 .account-logout-label { font-size:.8125rem; font-weight:560; color:var(--text-muted); flex:0 0 auto; }
 .game-sound-preview { display:inline-flex; align-items:center; gap:8px; min-height:40px; padding:0 14px; margin:4px 0 6px; border:1px solid var(--border-subtle); border-radius:var(--radius-full); background:var(--surface-card); color:var(--accent-text); font-size:.8125rem; font-weight:560; }
-.transaction-list { border:1px solid var(--border-subtle); border-radius:var(--radius-lg); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-sm); overflow:hidden; }
-.transaction-row { display:flex; justify-content:space-between; gap:20px; align-items:center; padding:14px 20px; border-bottom:1px solid var(--border-subtle); font-size:.875rem; }
+.transaction-list { border-top:1px solid var(--border-subtle); background:transparent; }
+.transaction-row { display:flex; justify-content:space-between; gap:20px; align-items:center; padding:14px 2px; border-bottom:1px solid var(--border-subtle); font-size:.875rem; }
 .transaction-row:last-child { border-bottom:0; }
 .transaction-row > div { min-width:0; }
 .transaction-row strong { display:block; font-size:.875rem; font-weight:580; line-height:1.45; overflow-wrap:anywhere; }
@@ -73,9 +73,9 @@
 .transaction-row b { font-size:.9375rem; font-weight:620; flex:0 0 auto; font-variant-numeric:tabular-nums; }
 .transaction-row b.positive { color:var(--aura-green); }
 .transaction-row b.negative { color:var(--text-muted); }
-.you-empty { color:var(--text-muted); font-size:.875rem; padding:22px 20px; }
-.grudge-list { display:grid; gap:12px; }
-.grudge-card { display:flex; gap:16px; align-items:center; padding:20px 22px; border:1px solid var(--border-subtle); border-radius:var(--radius-lg); background:var(--surface-1); box-shadow:var(--surface-highlight), var(--shadow-sm); transition:transform var(--duration-std) var(--ease-out), box-shadow var(--duration-std) var(--ease-out), border-color 140ms var(--ease-out); }
+.you-empty { color:var(--text-muted); font-size:.875rem; padding:18px 2px; }
+.grudge-list { display:flex; flex-direction:column; border-top:1px solid var(--border-subtle); }
+.grudge-card { display:flex; gap:16px; align-items:center; padding:18px 2px; border-bottom:1px solid var(--border-subtle); background:transparent; transition:background-color 140ms var(--ease-out); }
 .grudge-person-avatar { width:52px; height:52px; flex:0 0 auto; border-radius:50%; }
 .grudge-card-main { min-width:0; flex:1; }
 .grudge-card-top { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
@@ -91,13 +91,13 @@
 .grudge-action-state { font-size:.75rem; color:var(--text-muted); }
 .you-season-note { color:var(--text-muted); font-size:.8125rem; line-height:1.65; margin-top:4px; max-width:64ch; }
 .game-sound-note { color:var(--text-muted); font-size:.8125rem; line-height:1.6; margin:4px 0; }
-.quiet-identity-card { display:flex; align-items:flex-start; gap:16px; padding:20px 22px; border:1px solid color-mix(in srgb,var(--aura-green) 28%,var(--border-subtle)); border-radius:var(--radius-xl); background:color-mix(in srgb,var(--aura-green-glow) 55%,var(--surface-card)); box-shadow:var(--surface-highlight), var(--shadow-card); }
+.quiet-identity-card { display:flex; align-items:flex-start; gap:16px; padding:14px 0 14px 18px; border-left:2px solid var(--aura-green); background:transparent; }
 .quiet-identity-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .quiet-identity-label { font-size:.75rem; font-weight:660; color:var(--aura-green); }
 .quiet-identity-copy strong { font-family:var(--font-display); font-variation-settings:'opsz' 48; font-size:1.3rem; font-weight:720; letter-spacing:-.02em; color:var(--text-primary); }
 .quiet-identity-copy small { font-size:.8125rem; line-height:1.6; color:var(--text-secondary); max-width:56ch; }
 @media(hover:hover) and (pointer:fine) {
-  .grudge-card:hover { transform:translateY(-2px); border-color:var(--border-active); box-shadow:var(--surface-highlight), var(--shadow-md); }
+  .grudge-card:hover { background:var(--surface-soft); }
   .privacy-row:hover,.account-logout-row:hover { background:var(--surface-soft); }
 }
 @media(max-width:680px) {
@@ -106,8 +106,10 @@
   .profile-identity { gap:14px; flex-wrap:wrap; }
   .profile-avatar-button,.identity-avatar { width:62px; height:62px; }
   .identity-copy h2 { font-size:1.5rem; }
-  .profile-aura-row { grid-template-columns:1fr; gap:20px; }
-  .grudge-card { flex-wrap:wrap; padding:18px; }
+  .profile-aura-row { grid-template-columns:1fr; gap:16px; }
+  .aura-rank { border-left:0; border-top:1px solid var(--border-subtle); padding:14px 0 0; }
+  .aura-rank > svg { top:16px; }
+  .grudge-card { flex-wrap:wrap; padding:16px 2px; }
   .grudge-card-side { width:100%; flex-direction:row; align-items:center; justify-content:space-between; }
   .you-duo-summary { gap:10px; }
   .you-duo-summary > div { padding:12px; }

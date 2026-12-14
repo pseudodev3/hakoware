@@ -62,16 +62,16 @@ export const FriendCard = ({ friendship, currentUserId, socialState, socialStatu
             </span>
           </span>
           {hasStoryPills && (
-            <span className="friend-card-story-pills">
-              {story.daysTogether > 1 && <span className="friend-story-pill">{t('Day {count}', { count: story.daysTogether })}</span>}
+            <span className="friend-card-story-meta">
+              {story.daysTogether > 1 && <span>{t('Day {count}', { count: story.daysTogether })}</span>}
               {story.keepsakeCount > 0 && (
-                <span className="friend-story-pill">
+                <span>
                   <Bookmark size={11} aria-hidden="true" />
                   {t(story.keepsakeCount === 1 ? '{count} keepsake' : '{count} keepsakes', { count: story.keepsakeCount })}
                 </span>
               )}
               {story.readyCapsuleCount > 0 && (
-                <span className="friend-story-pill is-ready">
+                <span className="is-ready">
                   <LockOpen size={11} aria-hidden="true" />
                   {t(story.readyCapsuleCount === 1 ? '{count} sealed note ready' : '{count} sealed notes ready', { count: story.readyCapsuleCount })}
                 </span>
