@@ -257,7 +257,7 @@ const resetPasswordHandler = async (req, res) => {
       $set: { password: hashedPassword },
       $inc: { authVersion: 1 },
       $unset: { resetPasswordToken: '', resetPasswordExpire: '' }
-    }, { new: false }).select('_id');
+    }, { returnDocument: 'before' }).select('_id');
     if (!updatedUser) return res.status(400).json({ msg: 'Reset link is invalid or expired' });
     closeUserStreams(updatedUser._id);
     return res.json({ msg: 'Password updated' });

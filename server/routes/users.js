@@ -217,7 +217,7 @@ router.get('/invite-link', auth, inviteLinkReadLimiter, async (req, res) => {
       const updated = await User.findOneAndUpdate(
         { _id: req.user.id, $or: [{ inviteToken: { $exists: false } }, { inviteToken: null }, { inviteToken: '' }] },
         { $set: { inviteToken: generated } },
-        { new: true }
+        { returnDocument: 'after' }
       ).select('+inviteToken');
       user = updated || await User.findById(req.user.id).select('+inviteToken');
     }
