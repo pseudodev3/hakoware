@@ -432,7 +432,7 @@ const sendMessage = async (friendship, viewerId, body) => {
       ? 'Voice message'
       : event.metadata.kind === 'IMAGE'
         ? (isEncrypted ? 'Sent a photo' : (event.metadata.text ? `Photo: ${String(event.metadata.text).slice(0, 110)}` : 'Sent a photo'))
-        : (isEncrypted ? 'Sent an encrypted message' : String(event.metadata.text || '').slice(0, 120));
+        : (isEncrypted ? 'Sent a message' : String(event.metadata.text || '').slice(0, 120));
     // Keep one unread notification per conversation, pointing at the latest message.
     try {
       await Notification.updateOne({
@@ -441,6 +441,11 @@ const sendMessage = async (friendship, viewerId, body) => {
       }, { $set: {
         fromUserId: viewerId, contractEventId: event._id, title: 'Message from your friend',
         message: `${sender}: ${previewSnippet}`,
+        e2ee: event.metadata.e2ee || null,
+        e2eeScopeId: isEncrypted ? id(friendship._id) : null,
+        e2eeSenderId: isEncrypted ? id(viewerId) : null,
+        e2eeActorName: sender,
+        e2eeKind: event.metadata.kind || 'TEXT',
         createdAt: event.createdAt
       } }, { upsert: true });
     } catch (error) {
@@ -455,9 +460,18 @@ const sendMessage = async (friendship, viewerId, body) => {
         ? 'Sent a voice message'
         : event.metadata.kind === 'IMAGE'
           ? (isEncrypted ? 'Sent a photo' : (event.metadata.text ? `Sent a photo: ${String(event.metadata.text).slice(0, 140)}` : 'Sent a photo'))
-          : (isEncrypted ? 'Sent an encrypted message' : String(event.metadata.text || '').slice(0, 160)),
+          : (isEncrypted ? 'Sent a message' : String(event.metadata.text || '').slice(0, 160)),
       url: `/circle/${publicKey(friendship._id, 'contract')}?view=home&event=${id(event._id)}`,
-      tag: `duo-${id(friendship._id)}-${id(event._id)}`
+      tag: `duo-${id(friendship._id)}-${id(event._id)}`,
+      ...(isEncrypted ? {
+        e2eePush: {
+          envelope: event.metadata.e2ee,
+          scopeId: id(friendship._id),
+          senderId: id(viewerId),
+          userId: id(recipientId),
+          kind: event.metadata.kind || 'TEXT'
+        }
+      } : {})
     }, { muted: recipientMuted });
   }
   clearRoomTyping(duoRoomKey(friendship), viewerId);

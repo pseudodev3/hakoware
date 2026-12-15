@@ -104,7 +104,7 @@ const shouldPrunePushError = (status, bodySnippet = '') => {
   return false;
 };
 
-const buildPushPayload = ({ title, body, url = '/', tag = 'hakoware-msg', badgeCount = null, sentAt = null } = {}) => {
+const buildPushPayload = ({ title, body, url = '/', tag = 'hakoware-msg', badgeCount = null, sentAt = null, e2eePush = null } = {}) => {
   const payload = {
     title: String(title || 'Hakoware').slice(0, 80),
     body: String(body || 'You have a new message.').slice(0, 200),
@@ -114,6 +114,28 @@ const buildPushPayload = ({ title, body, url = '/', tag = 'hakoware-msg', badgeC
   };
   if (Number.isInteger(badgeCount) && badgeCount >= 0) {
     payload.badgeCount = Math.min(badgeCount, 99);
+  }
+  if (
+    e2eePush?.envelope?.ct
+    && e2eePush.envelope.ct.length <= 2400
+    && e2eePush.scopeId
+    && e2eePush.senderId
+    && e2eePush.userId
+  ) {
+    const withE2ee = {
+      ...payload,
+      e2ee: {
+        envelope: e2eePush.envelope,
+        scopeId: String(e2eePush.scopeId),
+        senderId: String(e2eePush.senderId),
+        userId: String(e2eePush.userId),
+        kind: String(e2eePush.kind || 'TEXT')
+      }
+    };
+    const serialized = JSON.stringify(withE2ee);
+    if (Buffer.byteLength(serialized, 'utf8') <= 3600) {
+      return serialized;
+    }
   }
   return JSON.stringify(payload);
 };

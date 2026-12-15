@@ -220,6 +220,15 @@ const notificationView = (value) => {
     type: data.type,
     title: data.title,
     message: data.message,
+    ...(data.e2ee ? {
+      e2eePreview: {
+        envelope: data.e2ee,
+        scopeId: String(data.e2eeScopeId || data.friendshipId || data.connectionId || ''),
+        senderId: String(data.e2eeSenderId || data.fromUserId || ''),
+        actorName: String(data.e2eeActorName || ''),
+        kind: String(data.e2eeKind || 'TEXT')
+      }
+    } : {}),
     contractKey: publicKey(data.friendshipId, 'contract'),
     focusEventId: data.contractEventId || null,
     cardTradeId: data.cardTradeId || null,

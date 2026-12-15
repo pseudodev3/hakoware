@@ -237,6 +237,13 @@ const mutate = async (userId, key, action, body) => {
         : action === 'REQUEST'
           ? `${senderLabel} would like to stay in touch. Accept to reveal identities and open chat.`
           : `${maskLabel} revealed themselves as ${actor.displayName}. You can talk now.`,
+      ...(action === 'MESSAGE' && e2ee ? {
+        e2ee,
+        e2eeScopeId: key,
+        e2eeSenderId: userId,
+        e2eeActorName: actor.displayName || 'Connected',
+        e2eeKind: imageId ? 'IMAGE' : 'TEXT'
+      } : {}),
       connectionId: key,
       connectionRevision: connection.revision + 1,
       createdAt: stamp
@@ -264,9 +271,18 @@ const mutate = async (userId, key, action, body) => {
       title: actor.displayName || 'Hakoware',
       body: imageId
         ? (e2ee ? 'Sent a photo' : (text ? `Sent a photo: ${text.slice(0, 140)}` : 'Sent a photo'))
-        : (e2ee ? 'Sent an encrypted message' : text.slice(0, 160)),
+        : (e2ee ? 'Sent a message' : text.slice(0, 160)),
       url: `/?view=contracts&section=connections&connection=${key}`,
-      tag: `conn-${key}-${Date.now()}`
+      tag: `conn-${key}-${Date.now()}`,
+      ...(e2ee ? {
+        e2eePush: {
+          envelope: e2ee,
+          scopeId: key,
+          senderId: userId,
+          userId: id(other),
+          kind: imageId ? 'IMAGE' : 'TEXT'
+        }
+      } : {})
     });
   } else if (action === 'REQUEST') {
     const senderLabel = friendAlready ? actor.displayName : maskFor(actor).displayName;

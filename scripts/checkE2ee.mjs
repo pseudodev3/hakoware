@@ -1,4 +1,7 @@
+/* global URL, atob, TextEncoder, TextDecoder, Response, queueMicrotask */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
 import test from 'node:test';
 import {
   computeSafetyNumber,
@@ -125,4 +128,127 @@ test('Media AES-256-GCM encryption roundtrips photo/voice bytes, rejects tamperi
   assert.equal(unsafe.descriptor.mime, 'application/octet-stream');
   const unsafeDec = await decryptMediaBytes(unsafe.ciphertext, { ...unsafe.descriptor, mime: 'text/html' });
   assert.equal(unsafeDec.mime, 'application/octet-stream');
+});
+
+test('Service Worker public/sw.js decrypts E2EE lock-screen push payloads on-device using IndexedDB identity', async () => {
+  const alice = await generateIdentityKeyPair();
+  const bob = await generateIdentityKeyPair();
+  const alicePriv = await importPrivateKey(alice.privateJwk);
+
+  const scopeId = '65f000000000000000000011';
+  const aliceId = '65f0000000000000000000aa';
+  const bobId = '65f0000000000000000000bb';
+  const plaintext = 'Coffee at 7? ☕️';
+
+  const envelope = await encryptMessageText({
+    myPrivateKey: alicePriv,
+    myPublicKey: alice.publicKey,
+    peerPublicKey: bob.publicKey,
+    scopeId,
+    senderId: aliceId,
+    plaintext
+  });
+
+  const swSource = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+  const idbStore = new Map([[bobId, { userId: bobId, publicKey: bob.publicKey, privateJwk: bob.privateJwk }]]);
+  const listeners = new Map();
+  const shown = [];
+
+  const mockIndexedDb = {
+    open() {
+      const req = {};
+      queueMicrotask(() => {
+        req.result = {
+          objectStoreNames: { contains: (name) => name === 'identities' },
+          close() {},
+          transaction() {
+            return {
+              objectStore() {
+                return {
+                  get(key) {
+                    const g = {};
+                    queueMicrotask(() => {
+                      g.result = idbStore.get(String(key)) || null;
+                      g.onsuccess?.();
+                    });
+                    return g;
+                  }
+                };
+              }
+            };
+          }
+        };
+        req.onsuccess?.();
+      });
+      return req;
+    }
+  };
+
+  const sandbox = {
+    URL,
+    atob,
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    indexedDB: mockIndexedDb,
+    caches: { open: async () => ({ match: async () => null, put: async () => {} }) },
+    Response,
+    fetch: async () => ({ ok: true }),
+    self: {
+      location: { origin: 'https://hakoware.xyz' },
+      navigator: {},
+      clients: { claim: async () => {}, matchAll: async () => [] },
+      skipWaiting() {},
+      registration: {
+        showNotification: async (title, options) => {
+          shown.push({ title, body: options?.body, url: options?.data?.url });
+        }
+      },
+      addEventListener(name, fn) {
+        listeners.set(name, fn);
+      }
+    }
+  };
+
+  vm.runInNewContext(swSource, sandbox);
+  const pushHandler = listeners.get('push');
+  assert.equal(typeof pushHandler, 'function');
+
+  // 1. Unlocked device (Bob's key in IndexedDB) decrypts the real message on lock screen
+  let waitPromise = null;
+  pushHandler({
+    data: {
+      json: () => ({
+        title: 'Alice',
+        body: 'Sent a message',
+        url: '/circle/abc',
+        tag: 'duo-1',
+        e2ee: { envelope, scopeId, senderId: aliceId, userId: bobId, kind: 'TEXT' }
+      })
+    },
+    waitUntil(p) { waitPromise = p; }
+  });
+  await waitPromise;
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].title, 'Alice');
+  assert.equal(shown[0].body, plaintext);
+
+  // 2. Locked device (key missing) falls back gracefully without throwing
+  idbStore.clear();
+  waitPromise = null;
+  pushHandler({
+    data: {
+      json: () => ({
+        title: 'Alice',
+        body: 'Sent a message',
+        url: '/circle/abc',
+        tag: 'duo-2',
+        e2ee: { envelope, scopeId, senderId: aliceId, userId: bobId, kind: 'TEXT' }
+      })
+    },
+    waitUntil(p) { waitPromise = p; }
+  });
+  await waitPromise;
+  assert.equal(shown.length, 2);
+  assert.equal(shown[1].body, 'Sent a message');
 });

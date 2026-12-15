@@ -40,7 +40,9 @@ export const notificationFingerprint = (item) => {
   if (!item) return '';
   const id = String(item._id || item.id || '');
   const version = String(item.focusEventId || item.connectionRevision || item.createdAt || '');
-  const body = String(item.message || '');
+  const body = item.e2eePreview?.envelope?.ct
+    ? String(item.e2eePreview.envelope.ct)
+    : String(item.message || '');
   return `${id}:${version}:${body}`;
 };
 

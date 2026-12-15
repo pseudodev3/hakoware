@@ -72,6 +72,22 @@ test('builds safe clamped JSON push payload with relative URL fallback and badge
 
   const connPush = buildNotificationPush({ type: 'CONNECTION_INVITE', title: 'Stay in touch?', message: 'Accept to reveal', connectionId: 'c456' });
   assert.equal(connPush.url, '/?view=contracts&section=connections&connection=c456');
+
+  const e2eeJson = JSON.parse(buildPushPayload({
+    title: 'Maya',
+    body: 'Sent a message',
+    url: '/circle/contract-abc?view=home',
+    e2eePush: {
+      envelope: { v: 1, alg: 'P256-HKDF-AES256GCM', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb', senderPub: 'c'.repeat(87), recipientPub: 'd'.repeat(87) },
+      scopeId: '65f000000000000000000011',
+      senderId: '65f0000000000000000000aa',
+      userId: '65f0000000000000000000bb',
+      kind: 'TEXT'
+    }
+  }));
+  assert.equal(e2eeJson.body, 'Sent a message');
+  assert.equal(e2eeJson.e2ee.scopeId, '65f000000000000000000011');
+  assert.equal(e2eeJson.e2ee.envelope.alg, 'P256-HKDF-AES256GCM');
 });
 
 test('rotates an existing device push subscription only when old endpoint and auth secret match', async () => {
