@@ -13,6 +13,7 @@ const { deleteObject, getObject, putObject } = require('../services/bucketStorag
 const { prepareCheckinGame } = require('../services/contractGame');
 const { voiceNoteInboxView } = require('../services/clientViews');
 const { matchesAudioSignature } = require('../services/audioValidation');
+const { validateE2eeEnvelope } = require('../services/e2eeValidation');
 const { sendRouteError } = require('../services/httpError');
 
 const AUDIO_TYPES = new Map([
@@ -36,10 +37,12 @@ const uploadLimiter = createRateLimiter({
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024, fields: 8, fieldSize: 6144 },
   fileFilter(req, file, cb) {
     const mime = String(file.mimetype || '').toLowerCase().split(';')[0].trim();
-    if (!AUDIO_TYPES.has(mime)) return cb(new Error('Only supported audio uploads are allowed'));
+    if (!AUDIO_TYPES.has(mime) && mime !== 'application/octet-stream') {
+      return cb(new Error('Only supported audio uploads are allowed'));
+    }
     file.safeMime = mime;
     return cb(null, true);
   }
@@ -70,11 +73,30 @@ router.post('/upload', auth, uploadLimiter, upload.single('audio'), async (req, 
     const sender = await User.findById(req.user.id).select('displayName');
     if (!sender) return res.status(404).json({ msg: 'User not found' });
 
-    const mime = req.file.safeMime || String(req.file.mimetype || '').toLowerCase().split(';')[0].trim();
-    const extension = AUDIO_TYPES.get(mime);
-    if (!extension) return res.status(415).json({ msg: 'Unsupported audio format' });
-    if (!matchesAudioSignature(req.file.buffer, mime)) {
-      return res.status(415).json({ msg: 'Audio content does not match its declared format' });
+    const isEncrypted = String(req.body.encrypted || '') === '1';
+    let mime;
+    let extension;
+    let validatedE2ee = null;
+    if (isEncrypted) {
+      let parsed = null;
+      try {
+        parsed = typeof req.body.e2ee === 'string' ? JSON.parse(req.body.e2ee) : req.body.e2ee;
+      } catch {
+        return res.status(400).json({ msg: 'Invalid encrypted voice metadata' });
+      }
+      validatedE2ee = validateE2eeEnvelope(parsed);
+      if (!req.file.buffer || req.file.buffer.length < 28) {
+        return res.status(400).json({ msg: 'Encrypted voice payload is invalid' });
+      }
+      mime = 'application/octet-stream';
+      extension = '.enc';
+    } else {
+      mime = req.file.safeMime || String(req.file.mimetype || '').toLowerCase().split(';')[0].trim();
+      extension = AUDIO_TYPES.get(mime);
+      if (!extension) return res.status(415).json({ msg: 'Unsupported audio format' });
+      if (!matchesAudioSignature(req.file.buffer, mime)) {
+        return res.status(415).json({ msg: 'Audio content does not match its declared format' });
+      }
     }
     const storageKey = `voice_notes/${req.user.id}/${Date.now()}-${randomUUID()}${extension}`;
     await putObject(storageKey, req.file.buffer, mime);
@@ -87,6 +109,8 @@ router.post('/upload', auth, uploadLimiter, upload.single('audio'), async (req, 
       recipientId,
       filePath: '/pending',
       storageKey,
+      encrypted: isEncrypted,
+      ...(validatedE2ee ? { e2ee: validatedE2ee } : {}),
       duration,
       status: 'PENDING',
       expiresAt: new Date(Date.now() + (30 * 60 * 1000)),
@@ -127,7 +151,7 @@ router.get('/my-inbox', auth, async (req, res) => {
 
 router.get('/:id/audio', auth, async (req, res) => {
   try {
-    const note = await VoiceNote.findById(req.params.id).select('senderId recipientId storageKey status');
+    const note = await VoiceNote.findById(req.params.id).select('senderId recipientId storageKey status encrypted');
     if (!note) return res.status(404).json({ msg: 'Note not found' });
 
     const userId = req.user.id;
@@ -141,9 +165,12 @@ router.get('/:id/audio', auth, async (req, res) => {
     const object = await getObject(note.storageKey);
     const contentType = String(object.headers.get('content-type') || '').toLowerCase().split(';')[0].trim();
     const contentLength = object.headers.get('content-length');
-    res.setHeader('Content-Type', AUDIO_TYPES.has(contentType) ? contentType : 'application/octet-stream');
+    res.setHeader('Content-Type', !note.encrypted && AUDIO_TYPES.has(contentType) ? contentType : 'application/octet-stream');
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Content-Disposition', note.encrypted ? 'attachment' : 'inline');
     if (!object.body) return res.status(404).end();
 
     Readable.fromWeb(object.body).pipe(res);

@@ -4,7 +4,7 @@ import { fetchVoiceNoteAudio, markVoiceNoteListened, sendVoiceNote } from '../..
 import { resolveApiMediaUrl } from '../../../lib/api';
 import { useLanguage } from '../../../i18n/LanguageContext';
 
-export const VoiceMessage = ({ voice }) => {
+export const VoiceMessage = ({ voice, scopeId = null, senderId = null, currentUserId = null }) => {
   const { t } = useLanguage();
   const playerRef = useRef(null);
   const urlRef = useRef(null);
@@ -14,8 +14,26 @@ export const VoiceMessage = ({ voice }) => {
   const [error, setError] = useState('');
   useEffect(() => {
     aliveRef.current = true;
-    return () => { aliveRef.current = false; playerRef.current?.pause(); if (urlRef.current) URL.revokeObjectURL(urlRef.current); };
-  }, []);
+    const onE2eeChange = () => {
+      if (voice?.encrypted) {
+        playerRef.current?.pause();
+        playerRef.current = null;
+        if (urlRef.current) {
+          URL.revokeObjectURL(urlRef.current);
+          urlRef.current = null;
+        }
+        setPlaying(false);
+        setError('');
+      }
+    };
+    window.addEventListener('hakoware-e2ee-change', onE2eeChange);
+    return () => {
+      aliveRef.current = false;
+      window.removeEventListener('hakoware-e2ee-change', onE2eeChange);
+      playerRef.current?.pause();
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    };
+  }, [voice?.encrypted]);
   const toggle = async () => {
     if (loading) return;
     setError('');
@@ -23,7 +41,10 @@ export const VoiceMessage = ({ voice }) => {
     setLoading(true);
     try {
       if (!playerRef.current) {
-        const blob = await fetchVoiceNoteAudio(resolveApiMediaUrl(voice.audioUrl));
+        const e2eeContext = voice?.encrypted && voice?.e2ee
+          ? { encrypted: true, envelope: voice.e2ee, scopeId, senderId, userId: currentUserId }
+          : null;
+        const blob = await fetchVoiceNoteAudio(resolveApiMediaUrl(voice.audioUrl), e2eeContext);
         if (!aliveRef.current) return;
         urlRef.current = URL.createObjectURL(blob);
         const player = new Audio(urlRef.current);
@@ -35,13 +56,19 @@ export const VoiceMessage = ({ voice }) => {
       if (!aliveRef.current) { playerRef.current.pause(); return; }
       setPlaying(true);
       if (voice.isRecipient && !voice.listened) void markVoiceNoteListened(voice.id);
-    } catch { if (aliveRef.current) setError(t('Couldn’t play this note. Try again.')); }
+    } catch (err) {
+      if (aliveRef.current) {
+        setError(err?.code === 'E2EE_LOCKED'
+          ? t('Unlock encrypted messages to play this voice note.')
+          : t('Couldn’t play this note. Try again.'));
+      }
+    }
     finally { if (aliveRef.current) setLoading(false); }
   };
   return <div className={`friend-voice-message ${playing ? 'is-playing' : ''}`}><button type="button" onClick={() => void toggle()} disabled={loading} aria-label={playing ? 'Pause voice message' : 'Play voice message'}>{playing ? <Pause size={17} /> : <Play size={17} />}</button><div className="friend-voice-body"><div className="friend-voice-wave" aria-hidden="true">{[36, 72, 54, 92, 48, 84, 62, 100, 52, 78, 40, 66].map((h, i) => <i key={i} style={{ '--bar-h': `${h}%`, '--bar-d': `${i * 75}ms` }} />)}</div><span><strong>{loading ? t('Loading voice…') : t('Voice note')}</strong><small>{Math.floor((voice.duration || 0) / 60)}:{String(Math.floor((voice.duration || 0) % 60)).padStart(2, '0')}</small></span></div>{error && <p role="status">{error}</p>}</div>;
 };
 
-export const VoiceMessageComposer = ({ friendshipId, onSend, onCancel }) => {
+export const VoiceMessageComposer = ({ friendshipId, partnerId = null, currentUserId = null, onSend, onCancel }) => {
   const { t } = useLanguage();
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -104,7 +131,13 @@ export const VoiceMessageComposer = ({ friendshipId, onSend, onCancel }) => {
     setBusy(true); setError('');
     try {
       if (!uploadedRef.current) {
-        const result = await sendVoiceNote(friendshipId, preview.blob, preview.duration, 'MESSAGE');
+        const result = await sendVoiceNote(
+          friendshipId,
+          preview.blob,
+          preview.duration,
+          'MESSAGE',
+          partnerId && currentUserId ? { userId: currentUserId, peerId: partnerId } : null
+        );
         if (!result.success) throw new Error(result.error || 'Could not upload this voice message');
         uploadedRef.current = result.voiceNoteId;
       }

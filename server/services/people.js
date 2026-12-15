@@ -211,7 +211,13 @@ const mutate = async (userId, key, action, body) => {
         sequence,
         text: e2ee ? '' : text,
         ...(e2ee ? { e2ee } : {}),
-        ...(pendingImg ? { imageId: pendingImg._id, imageWidth: pendingImg.width || null, imageHeight: pendingImg.height || null } : {}),
+        ...(pendingImg ? {
+          imageId: pendingImg._id,
+          imageWidth: pendingImg.width || null,
+          imageHeight: pendingImg.height || null,
+          imageEncrypted: Boolean(pendingImg.encrypted),
+          ...(pendingImg.encrypted && pendingImg.e2ee ? { imageE2ee: pendingImg.e2ee } : {})
+        } : {}),
         ...(replyTo ? { replyTo } : {}),
         createdAt: stamp
       }
@@ -316,7 +322,9 @@ const getChat = async (userId, key, before) => {
           id: id(value.imageId),
           imageUrl: `/api/chat-images/${id(value.imageId)}/file`,
           width: value.imageWidth || null,
-          height: value.imageHeight || null
+          height: value.imageHeight || null,
+          encrypted: Boolean(value.imageEncrypted),
+          e2ee: value.imageEncrypted ? (value.imageE2ee || null) : null
         } : null,
         reactions: deleted ? [] : serializeReactions(value.reactions, userId),
         replyTo: !deleted && value.replyTo?.id ? {

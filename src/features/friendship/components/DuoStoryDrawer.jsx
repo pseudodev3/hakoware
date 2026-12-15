@@ -195,7 +195,13 @@ export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUser
               return (
                 <figure key={photo.id} className="duo-photo-tile">
                   <div className="duo-photo-media">
-                    <ChatPhoto image={photo} alt={caption || `${photo.senderName} ${t('Photo')}`} />
+                    <ChatPhoto
+                      image={photo}
+                      alt={caption || `${photo.senderName} ${t('Photo')}`}
+                      e2eeScopeId={id}
+                      e2eeSenderId={photo.mine ? String(currentUserId || '') : String(partnerId || '')}
+                      currentUserId={String(currentUserId || '')}
+                    />
                   </div>
                   <figcaption className="duo-photo-meta">
                     <span className="duo-photo-caption">

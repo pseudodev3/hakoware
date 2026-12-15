@@ -641,7 +641,9 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               file: job.photo.file,
               width: job.photo.width,
               height: job.photo.height,
-              friendshipId: id
+              friendshipId: id,
+              userId: currentUserId,
+              peerId: partnerId
             });
             job.uploadedImageId = uploaded.id || uploaded._id;
           }
@@ -1381,10 +1383,25 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               ) : (
                 <>
                   {renderReplyQuote(item.replyTo)}
-                  {item.image && <ChatPhoto image={item.image} alt={`${item.actorName} ${t('Photo')}`} onLoaded={followPreview} />}
+                  {item.image && (
+                    <ChatPhoto
+                      image={item.image}
+                      alt={`${item.actorName} ${t('Photo')}`}
+                      onLoaded={followPreview}
+                      e2eeScopeId={id}
+                      e2eeSenderId={item.mine ? String(currentUserId) : partnerId}
+                      currentUserId={String(currentUserId)}
+                      onUnlockRequest={() => setUnlockOpen(true)}
+                    />
+                  )}
                   <div className={`friend-message-body ${hasInlineTextFlow ? 'is-text-flow' : ''} ${item.voice || item.voiceUnavailable ? 'is-voice' : ''} ${item.image && !item.text && !item.e2eeLocked ? 'is-photo-only' : ''}`}>
                     {item.voice ? (
-                      <VoiceMessage voice={item.voice} />
+                      <VoiceMessage
+                        voice={item.voice}
+                        scopeId={id}
+                        senderId={item.mine ? String(currentUserId) : partnerId}
+                        currentUserId={String(currentUserId)}
+                      />
                     ) : item.e2eeLocked ? (
                       <button
                         type="button"
@@ -1416,7 +1433,14 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />{t('Checked in, +{xp} Duo XP', { xp: item.checkin.xp })}</span>}
       </> : <div className="friend-shared-event"><span className="friend-event-label">{item.text}{item.xp > 0 && <small>+{item.xp} {t('Duo XP')}</small>}</span>
         {item.milestone && <button type="button" className="friend-milestone-replay" onClick={() => showGameMoment({ userId: currentUserId, contractId: id, eventId: item.id, type: item.type, milestone: item.milestone })}>{item.type === 'SEASON_COMPLETED' ? t('Relive the season') : t('A shared win. Take a look.')}</button>}
-        {item.voice && <VoiceMessage voice={item.voice} />}
+        {item.voice && (
+          <VoiceMessage
+            voice={item.voice}
+            scopeId={id}
+            senderId={item.mine ? String(currentUserId) : partnerId}
+            currentUserId={String(currentUserId)}
+          />
+        )}
         {item.voiceUnavailable && <small>{t('Older voice check-in, audio isn’t linked here.')}</small>}
         {item.moment && <div className="friend-moment-reveal"><p>{item.moment.prompt}</p>{item.moment.answers.map((answer, index) => <span key={index}><strong>{answer.name}</strong>{answer.value}</span>)}</div>}
         <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
@@ -1973,7 +1997,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             </button>
           </div>
         )}
-        {voiceOpen ? <VoiceMessageComposer friendshipId={id} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { const activeReplyId = replyTo?.id; await send(activeReplyId ? { ...payload, replyToId: activeReplyId } : payload); if (aliveRef.current) { setVoiceOpen(false); setReplyTo(null); } }} /> : <form className={`friend-composer ${(draft.trim() || attachedPhoto) ? 'has-draft' : ''}`} onSubmit={sendText}>
+        {voiceOpen ? <VoiceMessageComposer friendshipId={id} partnerId={partnerId} currentUserId={String(currentUserId)} onCancel={() => { setVoiceOpen(false); composerRef.current?.focus({ preventScroll: true }); }} onSend={async (payload) => { const activeReplyId = replyTo?.id; await send(activeReplyId ? { ...payload, replyToId: activeReplyId } : payload); if (aliveRef.current) { setVoiceOpen(false); setReplyTo(null); } }} /> : <form className={`friend-composer ${(draft.trim() || attachedPhoto) ? 'has-draft' : ''}`} onSubmit={sendText}>
           <button
             type="button"
             className={`friend-compose-circle tool-plus ${plusMenuOpen ? 'is-open' : ''}`}

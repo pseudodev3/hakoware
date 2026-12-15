@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Check, ShieldCheck, Sparkles, Target } from 'lucide-react';
+import { AlertTriangle, BatteryLow, Check, Flame, ShieldCheck, Sparkles, Sun, Target, Zap } from 'lucide-react';
 import { Modal } from '../../../shared/components/Modal';
 import { Button } from '../../../shared/components/Button';
+import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { performCheckin } from '../../../services/friendshipService';
 import { getContractBounty, peekContractBounty } from '../../../services/bountyService';
 import { useDebt } from '../../../hooks/useDebt';
@@ -10,10 +11,10 @@ import { formatShortDate, useLanguage } from '../../../i18n/LanguageContext';
 import './CheckinModal.css';
 
 const CHECKIN_STATUSES = [
-  { id: 'ALIVE', label: 'Alive' },
-  { id: 'LOCKED_IN', label: 'Locked in' },
-  { id: 'BARELY', label: 'Barely' },
-  { id: 'CHAOS', label: 'Chaos' }
+  { id: 'ALIVE', label: 'Alive', Icon: Sun },
+  { id: 'LOCKED_IN', label: 'Locked in', Icon: Flame },
+  { id: 'BARELY', label: 'Barely', Icon: BatteryLow },
+  { id: 'CHAOS', label: 'Chaos', Icon: Zap }
 ];
 
 export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRefresh, showToast }) => {
@@ -85,8 +86,8 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
 
   const handleCheckin = async (creditHunter = false) => {
     if (loading) return;
-    if (bountyLoading) return showToast?.('Arena is still syncing', 'ERROR');
-    if (bountySyncError) return showToast?.('Could not verify the bounty. Reopen this check-in.', 'ERROR');
+    if (bountyLoading) return showToast?.(t('Arena is still syncing'), 'ERROR');
+    if (bountySyncError) return showToast?.(t('Could not verify the bounty. Reopen this check-in.'), 'ERROR');
 
     setLoading(true);
     setError('');
@@ -119,8 +120,8 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
       await onRefresh?.();
       onClose?.();
     } else {
-      setError(result.error || 'Could not check in. Try again.');
-      showToast?.(result.error || 'Could not check in', 'ERROR');
+      setError(result.error || t('Could not check in. Try again.'));
+      showToast?.(result.error || t('Could not check in'), 'ERROR');
       try {
         const refreshedBounty = await getContractBounty(friendship._id || friendship.id, { force: true });
         setBounty(refreshedBounty || null);
@@ -140,14 +141,35 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
   const isChaosTarget = activeChaos && String(activeChaos.targetUserId) === String(currentUserId);
   const checkinBlocked = bountyLoading || bountySyncError;
   const close = () => { if (!loading) onClose?.(); };
+
+  const standingTone = stats.isBankrupt || stats.totalDebt > 0
+    ? 'is-alert'
+    : stats.isRecovering
+      ? 'is-recovering'
+      : 'is-clear';
+  const standingTitle = stats.isBankrupt
+    ? t('Bankruptcy recovery')
+    : stats.isRecovering
+      ? t('Final recovery step')
+      : stats.totalDebt > 0
+        ? t('{count}d overdue', { count: stats.totalDebt })
+        : t('On track');
+  const standingCopy = stats.isBankrupt
+    ? t('Recovery starts now. Drops to {limit}; one clean check-in remains.', { limit: stats.limit })
+    : stats.isRecovering
+      ? t('One more clean check-in completes recovery.')
+      : stats.totalDebt > 0
+        ? t('This check-in clears it.')
+        : t('Inside grace period.');
+
   const actions = pressureReady ? (
     <div className="checkin-proof-actions">
-      <Button type="button" variant="secondary" disabled={checkinBlocked} loading={loading} onClick={() => handleCheckin(false)}>{t('Escape')}</Button>
+      <Button type="button" variant="ghost" disabled={checkinBlocked} loading={loading} onClick={() => handleCheckin(false)}>{t('Escape')}</Button>
       <Button variant="aura" icon={ShieldCheck} disabled={checkinBlocked} loading={loading} onClick={() => handleCheckin(true)}>{t('Credit {name}', { name: bounty.hunterName })}</Button>
     </div>
   ) : (
     <div className="checkin-actions">
-      <Button type="button" variant="secondary" onClick={close} disabled={loading}>{t('Cancel')}</Button>
+      <Button type="button" variant="ghost" onClick={close} disabled={loading}>{t('Cancel')}</Button>
       <Button variant="aura" icon={Check} disabled={checkinBlocked} loading={loading || bountyLoading} onClick={() => handleCheckin(false)}>
         {bountyLoading ? t('Syncing Arena…') : hasOpenBounty ? t('Check in & escape') : t('Check in')}
       </Button>
@@ -156,28 +178,63 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
 
   return (
     <Modal isOpen={isOpen} onClose={close} title={t('Check in with {name}', { name: friend.displayName })} size="md" footer={actions}>
-      <div className="checkin-content">
-        <p className="checkin-intro">{t('A little update for {name}. Keep your shared story going.', { name: friend.displayName })}</p>
+      <div className="checkin-sheet">
+        <div className={`checkin-hero ${standingTone}`}>
+          <UserAvatar person={friend} size="md" decorative />
+          <div className="checkin-hero-copy">
+            <div className="checkin-standing-line">
+              <i className="checkin-standing-dot" aria-hidden="true" />
+              <strong>{standingTitle}</strong>
+            </div>
+            <p>{standingCopy}</p>
+          </div>
+        </div>
+
+        <dl className="checkin-spec-strip" aria-label={t('Check-in summary')}>
+          <div>
+            <dt>{t('Current debt')}</dt>
+            <dd className={stats.totalDebt > 0 ? 'is-debt' : ''}>{stats.totalDebt}d</dd>
+          </div>
+          <div>
+            <dt>{t('Last')}</dt>
+            <dd>{lastCheckinLabel}</dd>
+          </div>
+          <div>
+            <dt>{t('Grace')}</dt>
+            <dd>{stats.limit}d</dd>
+          </div>
+        </dl>
+
         {isChaosTarget && (
-          <div className="checkin-chaos">
-            <Sparkles size={17} strokeWidth={1.8} />
-            <div><strong>{activeChaos.name}</strong><p>{activeChaos.description}</p></div>
+          <div className="checkin-notice is-chaos">
+            <Sparkles size={16} strokeWidth={1.7} aria-hidden="true" />
+            <div>
+              <strong>{activeChaos.name}</strong>
+              <p>{activeChaos.description}</p>
+            </div>
           </div>
         )}
 
         {bountySyncError && (
-          <div className="checkin-bounty-proof sync-error">
-            <div className="checkin-bounty-icon"><AlertTriangle size={18} /></div>
-            <div><span>ARENA SYNC FAILED</span><strong>Bounty not verified.</strong><p>Reopen this check-in before submitting.</p></div>
+          <div className="checkin-notice is-alert" role="alert">
+            <AlertTriangle size={16} strokeWidth={1.7} aria-hidden="true" />
+            <div>
+              <strong>{t('Bounty not verified.')}</strong>
+              <p>{t('Reopen this check-in before submitting.')}</p>
+            </div>
           </div>
         )}
 
         {hasOpenBounty && !bountySyncError && (
-          <div className={`checkin-bounty-proof ${pressureReady ? 'pressure-ready' : ''}`}>
-            <div className="checkin-bounty-icon">{pressureReady ? <ShieldCheck size={18} /> : <Target size={18} />}</div>
+          <div className={`checkin-notice ${pressureReady ? 'is-gold' : 'is-alert'}`}>
+            {pressureReady
+              ? <ShieldCheck size={16} strokeWidth={1.7} aria-hidden="true" />
+              : <Target size={16} strokeWidth={1.7} aria-hidden="true" />}
             <div>
-              <span>{pressureReady ? 'PROOF OF PRESSURE' : 'BOUNTY LIVE'}</span>
-              <strong>{bounty.amount} Aura on this check-in</strong>
+              <span className="checkin-notice-kicker">
+                {pressureReady ? t('Proof of pressure') : t('Live bounty')}
+              </span>
+              <strong>{t('{amount} Aura on this check-in', { amount: bounty.amount })}</strong>
               <p>
                 {fundingBreakdown ? `${fundingBreakdown}. ` : ''}{pressureReady
                   ? `Credit ${bounty.hunterName} only if their pressure brought you back. Otherwise, escape.`
@@ -193,57 +250,38 @@ export const CheckinModal = ({ isOpen, onClose, friendship, currentUserId, onRef
           </div>
         )}
 
-        <div className="checkin-state">
-          <span className={`checkin-debt ${stats.totalDebt > 0 ? 'has-debt' : ''}`}>{stats.totalDebt}</span>
-          <div className="checkin-state-body">
-            <div className="checkin-state-copy">
-              <strong>{t('Current debt')}</strong>
-              <p>
-                {stats.isBankrupt
-                  ? t('Recovery starts now. Drops to {limit}; one clean check-in remains.', { limit: stats.limit })
-                  : stats.isRecovering
-                    ? t('One more clean check-in completes recovery.')
-                    : stats.totalDebt > 0
-                      ? t('This check-in clears it.')
-                      : t('Inside grace period.')}
-              </p>
-            </div>
-            <div className="checkin-meta" aria-label={`Last check-in ${lastCheckinLabel}. Grace ${stats.limit} day${stats.limit === 1 ? '' : 's'}.`}>
-              <span><small>{t('Last')}</small><strong>{lastCheckinLabel}</strong></span>
-              <i aria-hidden="true">·</i>
-              <span><small>{t('Grace')}</small><strong>{stats.limit}d</strong></span>
-            </div>
-          </div>
-        </div>
-
-        <div className="checkin-social">
-          <div className="checkin-social-heading">
+        <div className="checkin-vibe-block">
+          <div className="checkin-vibe-head">
             <span>{t('Add a vibe?')}</span>
             <small>{t('Optional')}</small>
           </div>
-          <div className="checkin-statuses" role="group" aria-label="Check-in status">
-            {CHECKIN_STATUSES.map((item) => (
-              <button
-                type="button"
-                key={item.id}
-                className={checkinStatus === item.id ? 'active' : ''}
-                disabled={loading}
-                onClick={() => setCheckinStatus(current => current === item.id ? '' : item.id)}
-                aria-pressed={checkinStatus === item.id}
-              >
-                {t(item.label)}
-              </button>
-            ))}
+          <div className="checkin-vibe-grid" role="group" aria-label={t('Add a vibe?')}>
+            {CHECKIN_STATUSES.map(({ id, label, Icon }) => {
+              const selected = checkinStatus === id;
+              return (
+                <button
+                  type="button"
+                  key={id}
+                  className={`checkin-vibe-chip ${selected ? 'is-active' : ''}`}
+                  disabled={loading}
+                  onClick={() => setCheckinStatus((current) => (current === id ? '' : id))}
+                  aria-pressed={selected}
+                >
+                  <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t(label)}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <p className="checkin-note">
+        <p className="checkin-footnote">
           {stats.isBankrupt
             ? t('Recovery takes two clean check-ins, at least 20h apart.')
             : t('One check-in every 20h. Resets your side + earns Duo XP.')}
         </p>
-        {error && <p className="checkin-error" role="alert">{error}</p>}
 
+        {error && <p className="checkin-error" role="alert">{error}</p>}
       </div>
     </Modal>
   );

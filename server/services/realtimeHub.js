@@ -151,6 +151,8 @@ const closeAllStreams = () => {
   tickets.clear();
 };
 
+const getConnectedUserIds = () => new Set(clientsByUser.keys());
+
 const getRealtimeStats = () => {
   let activeStreams = 0;
   for (const set of clientsByUser.values()) activeStreams += set.size;
@@ -169,5 +171,6 @@ module.exports = {
   publishToUsers,
   closeUserStreams,
   closeAllStreams,
+  getConnectedUserIds,
   getRealtimeStats
 };

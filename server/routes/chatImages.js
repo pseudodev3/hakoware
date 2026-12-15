@@ -7,6 +7,7 @@ const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const { sendRouteError } = require('../services/httpError');
 const { IMAGE_TYPES, normalizeMime, matchesImageSignature } = require('../services/imageValidation');
+const { validateE2eeEnvelope } = require('../services/e2eeValidation');
 const { deleteObject, getObject, putObject } = require('../services/bucketStorage');
 const ChatImage = require('../models/ChatImage');
 const Friendship = require('../models/Friendship');
@@ -38,7 +39,7 @@ const readLimiter = createRateLimiter({
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_CHAT_IMAGE_BYTES, files: 1, fields: 6, fieldSize: 2048 }
+  limits: { fileSize: MAX_CHAT_IMAGE_BYTES, files: 1, fields: 8, fieldSize: 6144 }
 });
 
 const uploadSingle = (req, res, next) => upload.single('photo')(req, res, (error) => {
@@ -61,10 +62,29 @@ router.post('/upload', auth, uploadLimiter, uploadSingle, async (req, res) => {
   try {
     if (!req.file?.buffer) return res.status(400).json({ msg: 'Choose a photo to send.' });
 
-    const mime = normalizeMime(req.file.mimetype);
-    const ext = IMAGE_TYPES.get(mime);
-    if (!ext || !matchesImageSignature(req.file.buffer, mime)) {
-      return res.status(400).json({ msg: 'Use a valid JPG, PNG, or WebP photo.' });
+    const isEncrypted = String(req.body.encrypted || '') === '1';
+    let mime;
+    let ext;
+    let validatedE2ee = null;
+    if (isEncrypted) {
+      let parsed = null;
+      try {
+        parsed = typeof req.body.e2ee === 'string' ? JSON.parse(req.body.e2ee) : req.body.e2ee;
+      } catch {
+        return res.status(400).json({ msg: 'Invalid encrypted photo metadata.' });
+      }
+      validatedE2ee = validateE2eeEnvelope(parsed);
+      if (req.file.buffer.length < 28 || req.file.buffer.length > MAX_CHAT_IMAGE_BYTES) {
+        return res.status(400).json({ msg: 'Encrypted photo payload is invalid.' });
+      }
+      mime = 'application/octet-stream';
+      ext = '.enc';
+    } else {
+      mime = normalizeMime(req.file.mimetype);
+      ext = IMAGE_TYPES.get(mime);
+      if (!ext || !matchesImageSignature(req.file.buffer, mime)) {
+        return res.status(400).json({ msg: 'Use a valid JPG, PNG, or WebP photo.' });
+      }
     }
 
     const friendshipId = req.body.friendshipId ? String(req.body.friendshipId).trim() : null;
@@ -132,6 +152,8 @@ router.post('/upload', auth, uploadLimiter, uploadSingle, async (req, res) => {
       connectionId: verifiedConnectionId,
       storageKey,
       mime,
+      encrypted: isEncrypted,
+      ...(validatedE2ee ? { e2ee: validatedE2ee } : {}),
       width,
       height,
       status: 'PENDING',
@@ -144,6 +166,7 @@ router.post('/upload', auth, uploadLimiter, uploadSingle, async (req, res) => {
       id: String(record._id),
       width: record.width,
       height: record.height,
+      encrypted: Boolean(record.encrypted),
       imageUrl: `/api/chat-images/${String(record._id)}/file`
     });
   } catch (error) {
@@ -186,12 +209,12 @@ router.get('/:id/file', auth, readLimiter, async (req, res) => {
 
     const object = await getObject(record.storageKey);
     const contentLength = object.headers?.get?.('content-length');
-    res.setHeader('Content-Type', IMAGE_TYPES.has(record.mime) ? record.mime : 'application/octet-stream');
+    res.setHeader('Content-Type', !record.encrypted && IMAGE_TYPES.has(record.mime) ? record.mime : 'application/octet-stream');
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Content-Disposition', record.encrypted ? 'attachment' : 'inline');
     if (!object.body) return res.status(404).end();
     Readable.fromWeb(object.body).on('error', () => res.destroy()).pipe(res);
   } catch (error) {
