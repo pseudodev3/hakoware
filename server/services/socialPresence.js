@@ -188,6 +188,12 @@ const formatPulseEvent = (event, friendship, viewerId) => {
     type: event.type,
     friendshipId: idString(event.friendshipId),
     text,
+    ...(event.type === 'MESSAGE' && metadata.e2ee ? {
+      e2ee: metadata.e2ee,
+      senderId: actorId,
+      actorName: actor,
+      kind: metadata.kind || 'TEXT'
+    } : {}),
     tone,
     createdAt: event.createdAt
   };
