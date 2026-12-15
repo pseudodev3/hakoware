@@ -1,7 +1,12 @@
-/* global self, URL, caches, Response, fetch, atob */
-/* Hakoware Web Push Service Worker (background lock-screen notifications + subscription rotation) */
+/* global self, URL, caches, Response, fetch, atob, indexedDB, crypto, TextEncoder, TextDecoder */
+/* Hakoware Web Push Service Worker (background lock-screen notifications + on-device E2EE decryption + subscription rotation) */
 const META_CACHE = 'hakoware-push-meta-v1';
 const META_KEY = '/__hakoware_push_meta__';
+const E2EE_IDB_NAME = 'hakoware_e2ee_v1';
+const E2EE_IDB_STORE = 'identities';
+const E2EE_ALG = 'P256-HKDF-AES256GCM';
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 const urlBase64ToUint8Array = (base64String) => {
   const clean = String(base64String || '').trim();
@@ -78,6 +83,101 @@ self.addEventListener('message', (event) => {
   }
 });
 
+const readE2eeIdentity = (userId) => new Promise((resolve) => {
+  try {
+    if (typeof indexedDB === 'undefined' || !userId) {
+      resolve(null);
+      return;
+    }
+    const req = indexedDB.open(E2EE_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(E2EE_IDB_STORE)) {
+        db.createObjectStore(E2EE_IDB_STORE, { keyPath: 'userId' });
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      try {
+        if (!db.objectStoreNames.contains(E2EE_IDB_STORE)) {
+          db.close();
+          resolve(null);
+          return;
+        }
+        const tx = db.transaction(E2EE_IDB_STORE, 'readonly');
+        const getReq = tx.objectStore(E2EE_IDB_STORE).get(String(userId));
+        getReq.onsuccess = () => {
+          const val = getReq.result || null;
+          db.close();
+          resolve(val);
+        };
+        getReq.onerror = () => {
+          db.close();
+          resolve(null);
+        };
+      } catch {
+        try { db.close(); } catch { /* ignore */ }
+        resolve(null);
+      }
+    };
+    req.onerror = () => resolve(null);
+  } catch {
+    resolve(null);
+  }
+});
+
+const decryptPushE2ee = async (e2ee) => {
+  try {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+    const env = e2ee?.envelope;
+    if (!env || env.v !== 1 || env.alg !== E2EE_ALG || !env.iv || !env.ct || !e2ee.scopeId || !e2ee.senderId || !e2ee.userId) {
+      return null;
+    }
+    const identity = await readE2eeIdentity(e2ee.userId);
+    if (!identity?.privateJwk || !identity?.publicKey) return null;
+
+    const otherPub = env.senderPub === identity.publicKey
+      ? env.recipientPub
+      : env.recipientPub === identity.publicKey
+        ? env.senderPub
+        : null;
+    if (!otherPub) return null;
+
+    const [myPrivateKey, peerPublicKey] = await Promise.all([
+      crypto.subtle.importKey('jwk', identity.privateJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']),
+      crypto.subtle.importKey('raw', urlBase64ToUint8Array(otherPub), { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+    ]);
+    const sharedBits = await crypto.subtle.deriveBits({ name: 'ECDH', public: peerPublicKey }, myPrivateKey, 256);
+    const hkdfBase = await crypto.subtle.importKey('raw', sharedBits, 'HKDF', false, ['deriveKey']);
+    const convKey = await crypto.subtle.deriveKey(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: textEncoder.encode('hakoware-e2ee-v1'),
+        info: textEncoder.encode(`conv:${String(e2ee.scopeId)}`)
+      },
+      hkdfBase,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+    const plainBytes = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: urlBase64ToUint8Array(env.iv),
+        additionalData: textEncoder.encode(`${String(e2ee.scopeId)}:${String(e2ee.senderId)}`)
+      },
+      convKey,
+      urlBase64ToUint8Array(env.ct)
+    );
+    const text = textDecoder.decode(plainBytes).trim();
+    if (!text) return null;
+    return e2ee.kind === 'IMAGE' ? `Photo: ${text.slice(0, 140)}` : text.slice(0, 160);
+  } catch {
+    return null;
+  }
+};
+
 const displayPushNotification = async (payload) => {
   const options = {
     body: payload.body,
@@ -109,7 +209,8 @@ self.addEventListener('push', (event) => {
     url: '/',
     tag: `hakoware-msg-${now}`,
     badgeCount: null,
-    sentAt: now
+    sentAt: now,
+    e2ee: null
   };
 
   try {
@@ -122,7 +223,8 @@ self.addEventListener('push', (event) => {
           url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
           tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : payload.tag,
           badgeCount: Number.isInteger(parsed.badgeCount) && parsed.badgeCount >= 0 ? parsed.badgeCount : null,
-          sentAt: Number.isFinite(parsed.sentAt) && parsed.sentAt > 0 ? parsed.sentAt : now
+          sentAt: Number.isFinite(parsed.sentAt) && parsed.sentAt > 0 ? parsed.sentAt : now,
+          e2ee: parsed.e2ee && typeof parsed.e2ee === 'object' ? parsed.e2ee : null
         };
       }
     }
@@ -136,6 +238,10 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil((async () => {
+    if (payload.e2ee) {
+      const decryptedBody = await decryptPushE2ee(payload.e2ee);
+      if (decryptedBody) payload.body = decryptedBody;
+    }
     await Promise.allSettled([
       displayPushNotification(payload),
       updateBadge(payload.badgeCount)

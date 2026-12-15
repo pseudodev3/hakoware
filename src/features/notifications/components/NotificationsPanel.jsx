@@ -28,6 +28,7 @@ import {
   syncExistingPushSubscription
 } from '../../../lib/webPushClient';
 import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
+import { decryptEnvelope, peekDecryptedEnvelope } from '../../../services/e2eeService';
 import './NotificationsPanel.css';
 
 const notificationId = (item) => String(item.id || item._id);
@@ -147,6 +148,44 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       playMessageChime(viewerId);
     }
   }, [viewerId, t]);
+  const formatDecryptedNotification = useCallback((item, plainText) => {
+    const p = item?.e2eePreview;
+    if (!p || !plainText) return item;
+    const actor = p.actorName || parseMessageNotification(item, '').sender;
+    const snippet = p.kind === 'IMAGE'
+      ? `${t('Photo')}: ${plainText.slice(0, 110)}`
+      : plainText.slice(0, 140);
+    return {
+      ...item,
+      message: actor ? `${actor}: ${snippet}` : snippet
+    };
+  }, [t]);
+
+  const resolveEncryptedNotifications = useCallback(async (list) => {
+    if (!Array.isArray(list) || !list.length) return [];
+    const results = await Promise.all(list.map(async (item) => {
+      const p = item?.e2eePreview;
+      if (!p?.envelope || !p.scopeId || !p.senderId) return item;
+      const cached = peekDecryptedEnvelope({
+        scopeId: p.scopeId,
+        senderId: p.senderId,
+        envelope: p.envelope
+      });
+      if (cached) return formatDecryptedNotification(item, cached);
+      const res = await decryptEnvelope({
+        userId: viewerId,
+        scopeId: p.scopeId,
+        senderId: p.senderId,
+        envelope: p.envelope
+      });
+      if (res.ok && res.text) {
+        return formatDecryptedNotification(item, res.text);
+      }
+      return item;
+    }));
+    return results;
+  }, [viewerId, formatDecryptedNotification]);
+
   const loadNotifications = useCallback(async ({ force = false, checkIncoming = true } = {}) => {
     if (busyRef.current) return;
     const request = ++requestRef.current;
@@ -156,14 +195,40 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       inFlightRef.current = pending;
       const data = await pending;
       if (request !== requestRef.current || busyRef.current) return;
-      applyItems((data || []).filter((item) => item.type !== 'CONTRACT_INVITE'), { checkIncoming });
+      const filtered = (data || []).filter((item) => item.type !== 'CONTRACT_INVITE');
+      const resolved = await resolveEncryptedNotifications(filtered);
+      if (request !== requestRef.current || busyRef.current) return;
+      applyItems(resolved, { checkIncoming });
       setLoadError(false);
     } catch {
       if (request === requestRef.current) setLoadError(true);
     } finally {
       if (request === requestRef.current) setLoading(false);
     }
-  }, [applyItems]);
+  }, [applyItems, resolveEncryptedNotifications]);
+
+  useEffect(() => {
+    let active = true;
+    const onE2eeChange = () => {
+      const current = itemsRef.current || [];
+      if (!current.some((item) => item?.e2eePreview?.envelope)) return;
+      void resolveEncryptedNotifications(current).then((resolved) => {
+        if (!active) return;
+        itemsRef.current = resolved;
+        setNotifications(resolved);
+        setIncomingAlert((prev) => {
+          if (!prev) return prev;
+          const prevId = notificationId(prev);
+          return resolved.find((item) => notificationId(item) === prevId) || prev;
+        });
+      });
+    };
+    window.addEventListener('hakoware-e2ee-change', onE2eeChange);
+    return () => {
+      active = false;
+      window.removeEventListener('hakoware-e2ee-change', onE2eeChange);
+    };
+  }, [resolveEncryptedNotifications]);
   useEffect(() => {
     let active = true;
     const syncPushStatus = async () => {
