@@ -295,3 +295,79 @@ export const decryptMessageText = async ({
   );
   return textDecoder.decode(decrypted);
 };
+
+const SAFE_MEDIA_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'audio/webm',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/mpeg',
+  'audio/ogg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/aac'
+]);
+
+const sanitizeMediaMime = (raw) => {
+  const clean = String(raw || '').toLowerCase().split(';')[0].trim();
+  return SAFE_MEDIA_MIMES.has(clean) ? clean : 'application/octet-stream';
+};
+
+export const encryptMediaBytes = async (inputBytes, mimeType = 'application/octet-stream') => {
+  const plain = inputBytes instanceof Uint8Array ? inputBytes : new Uint8Array(inputBytes);
+  const rawKey = new Uint8Array(32);
+  const iv = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(rawKey);
+  globalThis.crypto.getRandomValues(iv);
+  const key = await globalThis.crypto.subtle.importKey(
+    'raw',
+    rawKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const encrypted = await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    plain
+  );
+  return {
+    ciphertext: new Uint8Array(encrypted),
+    descriptor: {
+      v: 1,
+      key: toBase64Url(rawKey),
+      iv: toBase64Url(iv),
+      mime: sanitizeMediaMime(mimeType)
+    }
+  };
+};
+
+export const decryptMediaBytes = async (ciphertextBytes, descriptor) => {
+  if (!descriptor || descriptor.v !== 1 || !descriptor.key || !descriptor.iv) {
+    throw new Error('Invalid encrypted media metadata.');
+  }
+  const rawKey = fromBase64Url(descriptor.key);
+  const iv = fromBase64Url(descriptor.iv);
+  if (rawKey.length !== 32 || iv.length !== 12) {
+    throw new Error('Invalid encrypted media key.');
+  }
+  const key = await globalThis.crypto.subtle.importKey(
+    'raw',
+    rawKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt']
+  );
+  const ct = ciphertextBytes instanceof Uint8Array ? ciphertextBytes : new Uint8Array(ciphertextBytes);
+  const plain = await globalThis.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    ct
+  );
+  return {
+    bytes: new Uint8Array(plain),
+    mime: sanitizeMediaMime(descriptor.mime)
+  };
+};

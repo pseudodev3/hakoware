@@ -374,16 +374,18 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         const conn = latestConnectionRef.current || data?.connection;
         if (!conn) break;
         try {
+          const partnerIdForSend = String(conn.partner?.id || conn.partner?._id || conn.partner?.uid || '');
           if (job.photo && !job.uploadedImageId) {
             const uploaded = await uploadChatPhoto({
               file: job.photo.file,
               width: job.photo.width,
               height: job.photo.height,
-              connectionId
+              connectionId: conn.id || connectionId,
+              userId,
+              peerId: partnerIdForSend
             });
             job.uploadedImageId = uploaded.id || uploaded._id;
           }
-          const partnerIdForSend = String(conn.partner?.id || conn.partner?._id || conn.partner?.uid || '');
           let encryptedPayload = null;
           if (job.text && partnerIdForSend) {
             const enc = await encryptForPeer({
@@ -818,7 +820,17 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                             <span>{message.replyTo.text}</span>
                           </button>
                         )}
-                        {message.image && <ChatPhoto image={message.image} alt={t('Photo')} onLoaded={followPreview} />}
+                        {message.image && (
+                          <ChatPhoto
+                            image={message.image}
+                            alt={t('Photo')}
+                            onLoaded={followPreview}
+                            e2eeScopeId={data?.connection?.id || connectionId}
+                            e2eeSenderId={message.fromMe ? userId : connPartnerId}
+                            currentUserId={userId}
+                            onUnlockRequest={() => setUnlockOpen(true)}
+                          />
+                        )}
                         <div className={`connection-message-body ${message.text && !message.e2eeLocked ? 'is-text-flow' : ''} ${message.image && !message.text && !message.e2eeLocked ? 'is-photo-only' : ''}`}>
                           {message.e2eeLocked ? (
                             <>

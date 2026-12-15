@@ -6,6 +6,8 @@ const ChatImageSchema = new mongoose.Schema({
   connectionId: { type: String, default: null, maxlength: 24 },
   storageKey: { type: String, required: true },
   mime: { type: String, required: true },
+  encrypted: { type: Boolean, default: false },
+  e2ee: { type: mongoose.Schema.Types.Mixed, default: null },
   width: { type: Number, default: null, min: 1, max: 10000 },
   height: { type: Number, default: null, min: 1, max: 10000 },
   status: { type: String, enum: ['PENDING', 'COMMITTED'], default: 'PENDING' },

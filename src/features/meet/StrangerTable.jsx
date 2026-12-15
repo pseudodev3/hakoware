@@ -49,9 +49,9 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
 
   useEffect(() => {
     const active = state?.status === 'WAITING' || state?.status === 'CHATTING';
-    if (!active) return undefined;
+    const intervalMs = active ? 2500 : 15000;
     const poll = () => { if (document.visibilityState === 'visible') void load(); };
-    const timer = setInterval(poll, 2500);
+    const timer = setInterval(poll, intervalMs);
     document.addEventListener('visibilitychange', poll);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
   }, [state?.status, load]);
@@ -132,6 +132,24 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
           </div>
           <span className="stranger-eyebrow">{t('Stranger Table')}</span>
           <h1>{t('Talk to someone new.')}</h1>
+          {typeof state.onlineCount === 'number' && (
+            <p className="stranger-online-line" role="status">
+              <i className="stranger-online-dot" aria-hidden="true" />
+              <span>
+                {state.onlineCount === 1
+                  ? t('1 person online')
+                  : t('{count} people online', { count: state.onlineCount })}
+                {state.waitingCount > 0 && (
+                  <>
+                    {' · '}
+                    {state.waitingCount === 1
+                      ? t('1 waiting at the table')
+                      : t('{count} waiting at the table', { count: state.waitingCount })}
+                  </>
+                )}
+              </span>
+            </p>
+          )}
           <p>
             {t('No real names, no profiles, no history. Messages disappear when either of you leaves, unless you both choose to save a seat at your Table.')}
           </p>
@@ -163,6 +181,16 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
             <LoaderCircle size={24} className="stranger-spin" />
           </div>
           <h1>{t('Waiting across the table…')}</h1>
+          {typeof state.onlineCount === 'number' && (
+            <p className="stranger-online-line" role="status">
+              <i className="stranger-online-dot" aria-hidden="true" />
+              <span>
+                {state.onlineCount === 1
+                  ? t('1 person online')
+                  : t('{count} people online', { count: state.onlineCount })}
+              </span>
+            </p>
+          )}
           <p>
             {isZh
               ? <>你当前以 <b>{state.myMask?.displayName || 'Quiet Guest'}</b> 身份入座。一旦有另一位陌生人进来，对话就会在这里开启。</>

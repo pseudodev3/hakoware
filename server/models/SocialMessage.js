@@ -8,6 +8,8 @@ const schema = new mongoose.Schema({
   imageId: { type: mongoose.Schema.Types.ObjectId, ref: 'ChatImage', default: null },
   imageWidth: { type: Number, default: null },
   imageHeight: { type: Number, default: null },
+  imageEncrypted: { type: Boolean, default: false },
+  imageE2ee: { type: mongoose.Schema.Types.Mixed, default: null },
   replyTo: {
     id: { type: String },
     senderId: { type: String },

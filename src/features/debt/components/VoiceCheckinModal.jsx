@@ -194,7 +194,14 @@ export const VoiceCheckinModal = ({ isOpen, onClose, friendship, currentUserId, 
     const bountyCreditId = creditHunter && pressureReady ? bounty._id : null;
     const bountyDecision = pressureReady ? (creditHunter ? 'CREDIT' : 'ESCAPE') : null;
 
-    const voice = await sendVoiceNote(contractId, audioBlob, recordingTime);
+    const peerId = String(friend?._id || friend?.id || friend || '');
+    const voice = await sendVoiceNote(
+      contractId,
+      audioBlob,
+      recordingTime,
+      'CHECKIN',
+      peerId && currentUserId ? { userId: String(currentUserId), peerId } : null
+    );
     if (!voice.success) {
       showToast?.(voice.error || 'Could not upload the voice check-in', 'ERROR');
       setLoading(false);

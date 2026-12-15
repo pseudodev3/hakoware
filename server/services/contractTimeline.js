@@ -148,7 +148,9 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     voice: committedVoice ? {
       id: id(voice._id), audioUrl: `/api/voice-notes/${id(voice._id)}/audio`,
       duration: Number(voice.duration) || 0, listened: Boolean(voice.listened),
-      isRecipient: id(voice.recipientId) === id(viewerId)
+      isRecipient: id(voice.recipientId) === id(viewerId),
+      encrypted: Boolean(voice.encrypted),
+      e2ee: voice.encrypted ? (voice.e2ee || null) : null
     } : null,
     // Older voice check-ins did not store a note reference; expose that absence honestly.
     voiceUnavailable: !deleted && (event.type === 'VOICE_CHECKIN' || meta.kind === 'VOICE') && !committedVoice,
@@ -156,7 +158,9 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
       id: id(image._id),
       imageUrl: `/api/chat-images/${id(image._id)}/file`,
       width: image.width || null,
-      height: image.height || null
+      height: image.height || null,
+      encrypted: Boolean(image.encrypted),
+      e2ee: image.encrypted ? (image.e2ee || null) : null
     } : null,
     imageUnavailable: !deleted && meta.kind === 'IMAGE' && !committedImage,
     moment: reveal ? {
@@ -171,8 +175,8 @@ const enrichEvents = async (events, friendship, viewerId) => {
   const imageIds = events.map((event) => event.metadata?.imageId).filter((value) => mongoose.isValidObjectId(value));
   const momentIds = events.filter((event) => event.type.endsWith('_REVEALED')).map((event) => event.metadata?.momentId).filter((value) => mongoose.isValidObjectId(value));
   const [voices, images, moments] = await Promise.all([
-    voiceIds.length ? VoiceNote.find({ _id: { $in: voiceIds }, friendshipId: friendship._id, $or: [{ status: 'COMMITTED' }, { status: { $exists: false } }] }).select('_id friendshipId senderId recipientId duration listened status').lean() : [],
-    imageIds.length ? ChatImage.find({ _id: { $in: imageIds }, friendshipId: friendship._id, status: 'COMMITTED' }).select('_id friendshipId senderId width height status').lean() : [],
+    voiceIds.length ? VoiceNote.find({ _id: { $in: voiceIds }, friendshipId: friendship._id, $or: [{ status: 'COMMITTED' }, { status: { $exists: false } }] }).select('_id friendshipId senderId recipientId duration listened status encrypted e2ee').lean() : [],
+    imageIds.length ? ChatImage.find({ _id: { $in: imageIds }, friendshipId: friendship._id, status: 'COMMITTED' }).select('_id friendshipId senderId width height status encrypted e2ee').lean() : [],
     momentIds.length ? ContractMoment.find({ _id: { $in: momentIds }, friendshipId: friendship._id, status: 'RESOLVED' }).select('friendshipId type status promptText responses').lean() : []
   ]);
   const voiceById = new Map(voices.map((voice) => [id(voice._id), voice]));

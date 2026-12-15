@@ -1,4 +1,5 @@
 import { api, API_BASE_URL } from './api';
+import { decryptMediaForPeer, encryptMediaForPeer } from '../services/e2eeService';
 
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -7,6 +8,20 @@ const BLOB_CACHE_LIMIT = 80;
 
 const blobUrlCache = new Map();
 const inFlightCache = new Map();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('hakoware-e2ee-change', (event) => {
+    const status = event?.detail?.status;
+    if (status === 'idle' || status === 'locked') {
+      for (const [k, url] of blobUrlCache.entries()) {
+        if (k.includes(':e2ee:')) {
+          URL.revokeObjectURL(url);
+          blobUrlCache.delete(k);
+        }
+      }
+    }
+  });
+}
 
 const tokenScope = () => {
   try {
@@ -63,9 +78,36 @@ export const prepareChatPhoto = async (file) => {
   }
 };
 
-export const uploadChatPhoto = async ({ file, width, height, friendshipId = null, connectionId = null }) => {
+export const uploadChatPhoto = async ({
+  file,
+  width,
+  height,
+  friendshipId = null,
+  connectionId = null,
+  userId = null,
+  peerId = null
+}) => {
   const form = new FormData();
-  form.append('photo', file);
+  const scopeId = friendshipId || connectionId;
+  let uploadedEncrypted = false;
+  if (userId && peerId && scopeId) {
+    const enc = await encryptMediaForPeer({
+      userId,
+      peerId,
+      scopeId,
+      blob: file,
+      mimeType: file.type || 'image/jpeg'
+    });
+    if (enc.encrypted && enc.ciphertextBlob && enc.e2ee) {
+      form.append('photo', enc.ciphertextBlob, 'photo.enc');
+      form.append('encrypted', '1');
+      form.append('e2ee', JSON.stringify(enc.e2ee));
+      uploadedEncrypted = true;
+    }
+  }
+  if (!uploadedEncrypted) {
+    form.append('photo', file);
+  }
   if (friendshipId) form.append('friendshipId', String(friendshipId));
   if (connectionId) form.append('connectionId', String(connectionId));
   if (width) form.append('width', String(width));
@@ -73,12 +115,15 @@ export const uploadChatPhoto = async ({ file, width, height, friendshipId = null
   return api.upload('/chat-images/upload', form);
 };
 
-export const fetchChatPhotoUrl = async (imageUrl) => {
+export const fetchChatPhotoUrl = async (imageUrl, e2eeContext = null) => {
   const raw = String(imageUrl || '').trim();
   if (!raw) throw new Error('Photo unavailable.');
   if (raw.startsWith('blob:') || raw.startsWith('data:')) return raw;
 
-  const key = `${tokenScope()}:${raw}`;
+  const isE2ee = Boolean(e2eeContext?.encrypted && e2eeContext?.envelope);
+  const key = isE2ee
+    ? `${tokenScope()}:e2ee:${e2eeContext.scopeId || ''}:${raw}`
+    : `${tokenScope()}:${raw}`;
   if (blobUrlCache.has(key)) {
     const existing = blobUrlCache.get(key);
     blobUrlCache.delete(key);
@@ -95,7 +140,25 @@ export const fetchChatPhotoUrl = async (imageUrl) => {
       headers: token ? { 'x-auth-token': token } : {}
     });
     if (!response.ok) throw new Error('Photo unavailable.');
-    const blob = await response.blob();
+    let blob;
+    if (isE2ee) {
+      const ciphertextBuffer = await response.arrayBuffer();
+      const decrypted = await decryptMediaForPeer({
+        userId: e2eeContext.userId,
+        scopeId: e2eeContext.scopeId,
+        senderId: e2eeContext.senderId,
+        envelope: e2eeContext.envelope,
+        ciphertextBuffer
+      });
+      if (!decrypted.ok || !decrypted.blob) {
+        const err = new Error(decrypted.locked ? 'Encrypted photo' : 'Photo unavailable.');
+        if (decrypted.locked) err.code = 'E2EE_LOCKED';
+        throw err;
+      }
+      blob = decrypted.blob;
+    } else {
+      blob = await response.blob();
+    }
     const objectUrl = URL.createObjectURL(blob);
     blobUrlCache.set(key, objectUrl);
     if (blobUrlCache.size > BLOB_CACHE_LIMIT) {

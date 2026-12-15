@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Clock3, Dice5, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock3, Dice5, ShieldCheck, Trash2, X } from 'lucide-react';
 import { Modal } from '../../../shared/components/Modal';
 import { Input } from '../../../shared/components/Input';
 import { Button } from '../../../shared/components/Button';
+import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { api } from '../../../lib/api';
 import './FriendshipSettingsModal.css';
 import { DuoCover, DuoIdentity } from '../../../shared/components/DuoIdentity';
@@ -40,6 +41,7 @@ export const FriendshipSettingsModal = ({
 
   const [limit, setLimit] = useState(7);
   const [loading, setLoading] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [identity, setIdentity] = useState({ name: '', palette: 'citron', cover: 'monolith' });
   const [identityBusy, setIdentityBusy] = useState(false);
@@ -61,7 +63,10 @@ export const FriendshipSettingsModal = ({
   }, [isOpen, friendship?._id, initialName, initialPalette, initialCover]);
 
   useEffect(() => {
-    if (isOpen) setLimit(perspective?.limit || 7);
+    if (isOpen) {
+      setLimit(perspective?.limit || 7);
+      setConfirmEnd(false);
+    }
   }, [isOpen, perspective?.limit, friendship?._id]);
 
   if (!friendship || !friend) return null;
@@ -261,7 +266,7 @@ export const FriendshipSettingsModal = ({
   };
 
   const terminate = async () => {
-    if (!window.confirm(t('End your contract with {name}?', { name: friend.displayName }))) return;
+    if (deleteLoading) return;
     setDeleteLoading(true);
     try {
       await api.delete(`/friendships/${id}`);
@@ -276,21 +281,39 @@ export const FriendshipSettingsModal = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={t('Contract with {name}', { name: friend.displayName })} size="md">
-      <div className="contract-settings-content">
-        <section className={`contract-rule-summary ${isChaos ? 'chaos' : ''}`}>
-          <span className="contract-rule-icon">
-            {isChaos ? <Dice5 size={18} /> : <ShieldCheck size={18} />}
-          </span>
-          <div className="contract-rule-copy">
-            <strong>{t(modeName)}</strong>
-            <p>{perspective?.limit || 7}d · {t('Season {count}', { count: season.number || 1 })} · {t('Duo')} {t('Lv. {level}', { level: friendship.duoLevel || 1 })}</p>
+    <Modal isOpen={isOpen} onClose={() => { if (!deleteLoading && !loading) onClose(); }} title={t('Contract with {name}', { name: friend.displayName })} size="md">
+      <div className="contract-settings-sheet">
+        <div className="contract-pact-hero">
+          <UserAvatar person={friend} size="md" decorative />
+          <div className="contract-pact-hero-copy">
+            <div className="contract-pact-mode-line">
+              {isChaos
+                ? <Dice5 size={15} strokeWidth={1.75} className="is-chaos" aria-hidden="true" />
+                : <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />}
+              <strong>{t(modeName)}</strong>
+            </div>
+            <p>{friend.username ? `@${friend.username}` : friend.displayName}</p>
           </div>
-        </section>
+        </div>
+
+        <dl className="contract-pact-specs" aria-label={t('Contract details')}>
+          <div>
+            <dt>{t('Grace')}</dt>
+            <dd>{perspective?.limit || 7}d</dd>
+          </div>
+          <div>
+            <dt>{t('Seasons')}</dt>
+            <dd>{t('Season {count}', { count: season.number || 1 })}</dd>
+          </div>
+          <div>
+            <dt>{t('Duo')}</dt>
+            <dd>{t('Lv. {level}', { level: friendship.duoLevel || 1 })}</dd>
+          </div>
+        </dl>
 
         {isCustom ? (
           <form className="contract-settings-form" onSubmit={updateLimit}>
-            <div>
+            <div className="contract-settings-form-head">
               <h3>{t('Your grace period')}</h3>
               <p>{t('Set your check-in window.')}</p>
             </div>
@@ -309,22 +332,25 @@ export const FriendshipSettingsModal = ({
                 ? t('Debt starts after 1 day of silence.')
                 : t('Debt starts after {limit} days of silence.', { limit })}
             </p>
-            <Button variant="primary" type="submit" loading={loading}>{t('Save rule')}</Button>
+            <div className="contract-settings-form-actions">
+              <Button variant="aura" type="submit" loading={loading}>{t('Save rule')}</Button>
+            </div>
           </form>
         ) : (
-          <section className="fixed-rule-panel">
-            <Clock3 size={17} strokeWidth={1.8} />
-            <div>
+          <div className="fixed-rule-row">
+            <Clock3 size={16} strokeWidth={1.7} aria-hidden="true" />
+            <span>
               <strong>{t('{limit}-day grace period', { limit: perspective?.limit || 7 })}</strong>
-              <p>{t('Fixed for this season.')}</p>
-            </div>
-          </section>
+              {' · '}
+              {t('Fixed for this season.')}
+            </span>
+          </div>
         )}
 
         {isChaos && (
-          <section className="chaos-settings-panel">
-            <div>
-              <span>Chaos level</span>
+          <div className="chaos-settings-strip">
+            <div className="chaos-settings-head">
+              <span>{t('Chaos level')}</span>
               <strong>{friendship.chaos?.level || 1} / 5</strong>
             </div>
             <p>
@@ -332,19 +358,45 @@ export const FriendshipSettingsModal = ({
                 ? `${friendship.chaos.activeEvent.name} is active now.`
                 : friendship.chaos?.nextEventAt
                   ? `Next anomaly can strike around ${new Date(friendship.chaos.nextEventAt).toLocaleString()}.`
-                  : 'Next anomaly unscheduled.'}
+                  : t('Next anomaly unscheduled.')}
             </p>
-          </section>
+          </div>
         )}
 
-        <div className="contract-danger">
-          <div>
-            <strong>{t('End contract')}</strong>
-            <p>{t('Ends the season and connection. Open bounty escrow is refunded. Can’t be undone.')}</p>
-          </div>
-          <Button variant="danger" icon={Trash2} loading={deleteLoading} onClick={terminate}>
-            {t('End contract')}
-          </Button>
+        <div className={`contract-end-zone ${confirmEnd ? 'is-confirming' : ''}`}>
+          {!confirmEnd ? (
+            <div className="contract-end-row">
+              <div className="contract-end-copy">
+                <strong>{t('End contract')}</strong>
+                <p>{t('Ends the season and connection. Open bounty escrow is refunded.')}</p>
+              </div>
+              <button
+                type="button"
+                className="contract-end-trigger"
+                disabled={loading || deleteLoading}
+                onClick={() => setConfirmEnd(true)}
+              >
+                <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
+                <span>{t('End contract')}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="contract-end-confirm" role="alertdialog" aria-label={t('End your contract with {name}?', { name: friend.displayName })}>
+              <div className="contract-end-confirm-head">
+                <AlertTriangle size={16} strokeWidth={1.8} aria-hidden="true" />
+                <strong>{t('End your contract with {name}?', { name: friend.displayName })}</strong>
+              </div>
+              <p>{t('Ends the season and connection. Open bounty escrow is refunded. Can’t be undone.')}</p>
+              <div className="contract-end-confirm-actions">
+                <Button variant="ghost" type="button" disabled={deleteLoading} onClick={() => setConfirmEnd(false)}>
+                  {t('Keep contract')}
+                </Button>
+                <Button variant="danger" icon={Trash2} loading={deleteLoading} onClick={terminate}>
+                  {t('Yes, end contract')}
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Modal>

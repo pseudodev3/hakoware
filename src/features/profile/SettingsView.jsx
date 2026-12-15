@@ -373,7 +373,7 @@ export const SettingsView = ({ showToast, onNavigate }) => {
             <strong>{t('End-to-end encryption')}</strong>
             <small>
               {e2ee.status === 'ready'
-                ? t('Active on this device. Text messages and photo captions are encrypted before leaving your device.')
+                ? t('Active on this device. Messages, photos, and voice notes are encrypted before leaving your device.')
                 : e2ee.status === 'locked'
                   ? t('Locked on this device. Unlock with your password or recovery key to read encrypted chats.')
                   : t('Setting up encryption keys for your chats.')}

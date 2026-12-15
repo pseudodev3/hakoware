@@ -2,8 +2,10 @@ import { api } from '../lib/api';
 import {
   computePublicKeyFingerprint,
   computeSafetyNumber,
+  decryptMediaBytes,
   decryptMessageText,
   deriveConversationKey,
+  encryptMediaBytes,
   encryptMessageText,
   exportPublicKeyFromJwk,
   generateIdentityKeyPair,
@@ -494,4 +496,55 @@ export const getDuoSafetyNumber = async (peerId) => {
   const peer = await getPeerE2eeKey(peerId);
   if (!peer?.publicKey) return null;
   return computeSafetyNumber(memory.publicKey, peer.publicKey);
+};
+
+export const encryptMediaForPeer = async ({ userId, peerId, scopeId, blob, mimeType }) => {
+  if (!blob || !peerId || !scopeId || !isWebCryptoSupported()) {
+    return { encrypted: false, ciphertextBlob: null, e2ee: null };
+  }
+  const uid = String(userId || memory.userId || '');
+  if (memory.userId !== uid || memory.status !== 'ready') {
+    await restoreE2eeSession(uid);
+  }
+  if (memory.status !== 'ready' || !memory.privateKey || !memory.publicKey) {
+    return { encrypted: false, ciphertextBlob: null, e2ee: null };
+  }
+  const peer = await getPeerE2eeKey(peerId);
+  if (!peer?.publicKey) {
+    return { encrypted: false, ciphertextBlob: null, e2ee: null };
+  }
+  const plainBuffer = await blob.arrayBuffer();
+  const { ciphertext, descriptor } = await encryptMediaBytes(plainBuffer, mimeType || blob.type);
+  const convKey = await getConversationKeyCached(peer.publicKey, scopeId);
+  const envelope = await encryptMessageText({
+    myPrivateKey: memory.privateKey,
+    myPublicKey: memory.publicKey,
+    peerPublicKey: peer.publicKey,
+    scopeId,
+    senderId: uid,
+    plaintext: JSON.stringify(descriptor),
+    conversationKey: convKey
+  });
+  return {
+    encrypted: true,
+    ciphertextBlob: new Blob([ciphertext], { type: 'application/octet-stream' }),
+    e2ee: envelope
+  };
+};
+
+export const decryptMediaForPeer = async ({ userId, scopeId, senderId, envelope, ciphertextBuffer }) => {
+  if (!envelope || !ciphertextBuffer) {
+    return { ok: false, locked: false, blob: null };
+  }
+  const unwrapped = await decryptEnvelope({ userId, scopeId, senderId, envelope });
+  if (!unwrapped.ok) {
+    return { ok: false, locked: Boolean(unwrapped.locked), blob: null };
+  }
+  try {
+    const descriptor = JSON.parse(unwrapped.text);
+    const { bytes, mime } = await decryptMediaBytes(ciphertextBuffer, descriptor);
+    return { ok: true, locked: false, blob: new Blob([bytes], { type: mime }) };
+  } catch {
+    return { ok: false, locked: true, blob: null };
+  }
 };

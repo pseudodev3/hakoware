@@ -128,7 +128,7 @@ const getStory = async (friendship, viewerId) => {
       _id: { $in: photoImageIds },
       friendshipId: fresh._id,
       status: 'COMMITTED'
-    }).select('_id width height').lean()
+    }).select('_id width height encrypted e2ee').lean()
     : [];
   const photoById = new Map(photoRecords.map((rec) => [id(rec._id), rec]));
   const photos = photoEvents
@@ -147,6 +147,8 @@ const getStory = async (friendship, viewerId) => {
         imageUrl: `/api/chat-images/${id(img._id)}/file`,
         width: img.width || null,
         height: img.height || null,
+        encrypted: Boolean(img.encrypted),
+        imageE2ee: img.encrypted ? (img.e2ee || null) : null,
         caption: evt.metadata?.e2ee ? '' : String(evt.metadata?.text || ''),
         e2ee: evt.metadata?.e2ee || null,
         mine: fromMe,

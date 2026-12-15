@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeSafetyNumber,
+  decryptMediaBytes,
   decryptMessageText,
+  encryptMediaBytes,
   encryptMessageText,
   exportPublicKeyFromJwk,
   generateIdentityKeyPair,
@@ -99,4 +101,28 @@ test('Safety number is symmetric regardless of party ordering', async () => {
   const numBA = await computeSafetyNumber(bob.publicKey, alice.publicKey);
   assert.equal(numAB, numBA);
   assert.match(numAB, /^[A-F0-9]{4}( [A-F0-9]{4}){5}$/);
+});
+
+test('Media AES-256-GCM encryption roundtrips photo/voice bytes, rejects tampering, and sanitizes unsafe MIME types', async () => {
+  const sampleJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const { ciphertext, descriptor } = await encryptMediaBytes(sampleJpeg, 'image/jpeg');
+
+  assert.equal(descriptor.v, 1);
+  assert.equal(descriptor.mime, 'image/jpeg');
+  assert.notDeepEqual(ciphertext.slice(0, 4), sampleJpeg.slice(0, 4));
+
+  const decoded = await decryptMediaBytes(ciphertext, descriptor);
+  assert.equal(decoded.mime, 'image/jpeg');
+  assert.deepEqual(decoded.bytes, sampleJpeg);
+
+  // Tampering with ciphertext must fail GCM verification
+  const tampered = new Uint8Array(ciphertext);
+  tampered[0] ^= 0xff;
+  await assert.rejects(() => decryptMediaBytes(tampered, descriptor));
+
+  // Unsafe MIME (like SVG/HTML) must be downgraded to application/octet-stream
+  const unsafe = await encryptMediaBytes(sampleJpeg, 'image/svg+xml');
+  assert.equal(unsafe.descriptor.mime, 'application/octet-stream');
+  const unsafeDec = await decryptMediaBytes(unsafe.ciphertext, { ...unsafe.descriptor, mime: 'text/html' });
+  assert.equal(unsafeDec.mime, 'application/octet-stream');
 });

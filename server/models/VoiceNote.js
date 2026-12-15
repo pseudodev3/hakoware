@@ -7,6 +7,8 @@ const VoiceNoteSchema = new mongoose.Schema({
   recipientId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   filePath: { type: String, required: true },
   storageKey: { type: String, default: null },
+  encrypted: { type: Boolean, default: false },
+  e2ee: { type: mongoose.Schema.Types.Mixed, default: null },
   duration: Number,
   status: { type: String, enum: ['PENDING', 'COMMITTED'], default: 'PENDING', index: true },
   expiresAt: { type: Date, default: null, index: true },

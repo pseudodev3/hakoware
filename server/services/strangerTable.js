@@ -1,10 +1,13 @@
 const { randomUUID } = require('node:crypto');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const Queue = require('../models/OpenTableQueue');
 const Connection = require('../models/SocialConnection');
 const people = require('./people');
 const { maskFor } = require('./quietIdentity');
+const { getOnlineUserIds } = require('./chatPresence');
+const { getConnectedUserIds } = require('./realtimeHub');
 
 const WAIT_LEASE_MS = 90 * 1000;
 const ROOM_IDLE_MS = 20 * 60 * 1000;
@@ -35,9 +38,42 @@ const isAliveSeat = (seat, now) => {
   return false;
 };
 
-const serializeState = async (seats, userId) => {
+const computeLiveCounts = async (seats, uid, isTestAccount = false, now = Date.now()) => {
+  const alive = (seats || []).filter((s) => isAliveSeat(s, now));
+  const waitingOthers = alive.filter((s) => s.kind === 'WAITING' && s.userId !== uid).length;
+  const atTableCount = alive.reduce(
+    (sum, s) => sum + (s.kind === 'ROOM' ? (s.users?.length || 2) : s.kind === 'WAITING' ? 1 : 0),
+    0
+  );
+  const candidateIds = new Set([uid]);
+  for (const activeId of getConnectedUserIds()) candidateIds.add(activeId);
+  for (const activeId of getOnlineUserIds(now)) candidateIds.add(activeId);
+  for (const s of alive) {
+    if (s.kind === 'WAITING' && s.userId) candidateIds.add(String(s.userId));
+    if (s.kind === 'ROOM' && Array.isArray(s.users)) {
+      for (const u of s.users) if (u) candidateIds.add(String(u));
+    }
+  }
+  const validObjectIds = [...candidateIds].filter((v) => mongoose.isValidObjectId(v));
+  let onlineCount = validObjectIds.length || 1;
+  if (validObjectIds.length > 0) {
+    try {
+      const count = await User.countDocuments({
+        _id: { $in: validObjectIds },
+        ...(isTestAccount ? { isTestAccount: true } : { isTestAccount: { $ne: true } })
+      });
+      onlineCount = Math.max(1, count);
+    } catch {
+      onlineCount = Math.max(1, validObjectIds.length);
+    }
+  }
+  return { onlineCount, waitingCount: waitingOthers, atTableCount };
+};
+
+const serializeState = async (seats, userId, isTestAccount = false) => {
   const uid = id(userId);
   const now = Date.now();
+  const live = await computeLiveCounts(seats, uid, isTestAccount, now);
   const room = (seats || []).find((s) => s.kind === 'ROOM' && isAliveSeat(s, now) && (s.users || []).includes(uid));
   if (room) {
     const otherId = room.users.find((u) => u !== uid);
@@ -48,6 +84,7 @@ const serializeState = async (seats, userId) => {
       const otherUser = await User.findById(otherId).select('displayName username avatar avatarFrame').lean();
       return {
         status: 'GRADUATED',
+        ...live,
         roomId: room.roomId,
         friendshipId: String(room.friendshipId),
         partner: otherUser ? { displayName: otherUser.displayName, username: otherUser.username || null } : { displayName: 'Your new Duo', username: null },
@@ -62,6 +99,7 @@ const serializeState = async (seats, userId) => {
     }
     return {
       status: 'CHATTING',
+      ...live,
       roomId: room.roomId,
       strangerMask: maskFor(otherId),
       myMask: maskFor(uid),
@@ -77,13 +115,13 @@ const serializeState = async (seats, userId) => {
   }
   const waiting = (seats || []).find((s) => s.kind === 'WAITING' && isAliveSeat(s, now) && s.userId === uid);
   if (waiting) {
-    return { status: 'WAITING', ticketId: waiting.ticketId, myMask: maskFor(uid) };
+    return { status: 'WAITING', ...live, ticketId: waiting.ticketId, myMask: maskFor(uid) };
   }
-  return { status: 'IDLE', myMask: maskFor(uid) };
+  return { status: 'IDLE', ...live, myMask: maskFor(uid) };
 };
 
 const getStrangerTable = async (userId) => {
-  const { key } = await scope(userId);
+  const { user, key } = await scope(userId);
   const queue = await readQueue(key);
   const uid = id(userId);
   const now = Date.now();
@@ -94,7 +132,7 @@ const getStrangerTable = async (userId) => {
       { $set: { 'seats.$.expiresAt': new Date(now + WAIT_LEASE_MS).toISOString() }, $inc: { revision: 1 } }
     );
   }
-  return serializeState(queue?.seats || [], uid);
+  return serializeState(queue?.seats || [], uid, Boolean(user.isTestAccount));
 };
 
 const enterStrangerTable = async (userId) => {
@@ -108,10 +146,10 @@ const enterStrangerTable = async (userId) => {
     const seats = (queue?.seats || []).filter((s) => isAliveSeat(s, now));
 
     const existingRoom = seats.find((s) => s.kind === 'ROOM' && (s.users || []).includes(uid));
-    if (existingRoom) return serializeState(seats, uid);
+    if (existingRoom) return serializeState(seats, uid, Boolean(user.isTestAccount));
 
     const existingWait = seats.find((s) => s.kind === 'WAITING' && s.userId === uid);
-    if (existingWait) return serializeState(seats, uid);
+    if (existingWait) return serializeState(seats, uid, Boolean(user.isTestAccount));
 
     const waitingOthers = seats.filter((s) => s.kind === 'WAITING' && s.userId !== uid);
     let partnerSeat = null;
@@ -155,7 +193,7 @@ const enterStrangerTable = async (userId) => {
       { _id: key, revision: queue.revision },
       { $set: { seats: nextSeats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return serializeState(nextSeats, uid);
+    if (updated.matchedCount) return serializeState(nextSeats, uid, Boolean(user.isTestAccount));
   }
   fail(409, 'Table shifted. Tap again to sit down.');
 };
@@ -163,7 +201,7 @@ const enterStrangerTable = async (userId) => {
 const sendStrangerMessage = async (userId, body = {}) => {
   const text = String(body.text || '').trim();
   if (!text || text.length > MAX_TEXT) fail(400, `Write a message (up to ${MAX_TEXT} characters).`);
-  const { key } = await scope(userId);
+  const { user, key } = await scope(userId);
   const uid = id(userId);
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -188,13 +226,13 @@ const sendStrangerMessage = async (userId, body = {}) => {
       { _id: key, revision: queue.revision },
       { $set: { seats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return serializeState(seats, uid);
+    if (updated.matchedCount) return serializeState(seats, uid, Boolean(user.isTestAccount));
   }
   fail(409, 'Could not send message. Try once more.');
 };
 
 const keepStrangerAtTable = async (userId) => {
-  const { key } = await scope(userId);
+  const { user, key } = await scope(userId);
   const uid = id(userId);
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -251,17 +289,17 @@ const keepStrangerAtTable = async (userId) => {
       { _id: key, revision: queue.revision },
       { $set: { seats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return serializeState(seats, uid);
+    if (updated.matchedCount) return serializeState(seats, uid, Boolean(user.isTestAccount));
   }
   fail(409, 'Could not update your seat. Try again.');
 };
 
 const leaveStrangerTable = async (userId) => {
-  const { key } = await scope(userId);
+  const { user, key } = await scope(userId);
   const uid = id(userId);
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const queue = await readQueue(key);
-    if (!queue) return { status: 'IDLE', myMask: maskFor(uid) };
+    if (!queue) return serializeState([], uid, Boolean(user.isTestAccount));
     const now = Date.now();
     const seats = (queue.seats || []).filter((s) => {
       if (!isAliveSeat(s, now)) return false;
@@ -273,9 +311,9 @@ const leaveStrangerTable = async (userId) => {
       { _id: key, revision: queue.revision },
       { $set: { seats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return { status: 'IDLE', myMask: maskFor(uid) };
+    if (updated.matchedCount) return serializeState(seats, uid, Boolean(user.isTestAccount));
   }
-  return { status: 'IDLE', myMask: maskFor(uid) };
+  return serializeState([], uid, Boolean(user.isTestAccount));
 };
 
 module.exports = {

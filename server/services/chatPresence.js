@@ -116,6 +116,14 @@ const getRoomPresence = (roomKey, partnerId, now = Date.now()) => {
   };
 };
 
+const getOnlineUserIds = (now = Date.now(), windowMs = 2 * 60 * 1000) => {
+  const ids = new Set();
+  for (const [uid, ts] of userLastActive) {
+    if (now - ts <= windowMs) ids.add(uid);
+  }
+  return ids;
+};
+
 const resetPresenceForTest = () => {
   userLastActive.clear();
   roomTyping.clear();
@@ -130,5 +138,6 @@ module.exports = {
   clearRoomTyping,
   getUserActive,
   getRoomPresence,
+  getOnlineUserIds,
   resetPresenceForTest
 };
