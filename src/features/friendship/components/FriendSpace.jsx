@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bookmark, Cake, Check, CheckCheck, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Send, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check, CheckCheck, ChevronDown, ChevronUp, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Search, Send, ShieldCheck, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
 import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
 import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import { useAuth } from '../../../contexts/AuthContext';
-import { deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood } from '../../../services/friendshipService';
+import { deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood, toggleDuoMute } from '../../../services/friendshipService';
+import { decryptEnvelope, encryptForPeer, getDuoSafetyNumber, getE2eeSnapshot, getPeerE2eeKey, unlockE2eeWithSecret } from '../../../services/e2eeService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
 import { QUICK_REACTION_EMOJIS } from '../../../lib/customEmoji';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
@@ -48,11 +49,22 @@ const EDIT_WINDOW_MS = 15 * 60 * 1000;
 const canEditItem = (item) => Boolean(
   item?.mine
   && !item.deleted
+  && !item.e2eeLocked
+  && !item.e2eePending
   && item.type === 'MESSAGE'
   && item.text
   && !item.voice
   && Date.now() - new Date(item.createdAt).getTime() <= EDIT_WINDOW_MS
 );
+const e2eeEnvelopeKey = (itemId, env, prefix = 'msg') => (
+  env?.iv && env?.ct ? `${prefix}:${itemId}:${env.iv}:${env.ct}` : null
+);
+const computeUnreadAnchor = (social) => {
+  const unseenMsgs = (social?.unseenActivity || []).filter((entry) => entry.type === 'MESSAGE' || entry.type === 'CARE_POSTCARD');
+  if (!unseenMsgs.length) return null;
+  const oldest = unseenMsgs.slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))[0];
+  return oldest?.id || null;
+};
 const WARM_REACTIONS = QUICK_REACTION_EMOJIS;
 const MOOD_COASTERS = [
   { id: 'COZY', label: 'Cozy', emoji: '☕', tone: 'tangerine' },
@@ -78,6 +90,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const { lang, t } = useLanguage();
   const id = friendship._id || friendship.id;
   const { partner } = getContractSides(friendship, currentUserId);
+  const partnerId = String(partner?._id || partner?.id || partner?.uid || '');
   const summary = friendSummary(friendship, currentUserId, t);
   const [panel, setPanel] = useState(initialContract ? 'contract' : 'chat');
   const contractOpen = panel === 'contract';
@@ -86,6 +99,25 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const overlayOpen = panel !== 'chat';
   const overlayOpenRef = useRef(overlayOpen);
   overlayOpenRef.current = overlayOpen;
+  const [e2eeState, setE2eeState] = useState(() => getE2eeSnapshot());
+  const [e2eeActive, setE2eeActive] = useState(false);
+  const [safetyNumber, setSafetyNumber] = useState(null);
+  const [safetyOpen, setSafetyOpen] = useState(false);
+  const [decryptedMap, setDecryptedMap] = useState(() => ({}));
+  const decryptedMapRef = useRef(decryptedMap);
+  decryptedMapRef.current = decryptedMap;
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockKind, setUnlockKind] = useState('password');
+  const [unlockSecret, setUnlockSecret] = useState('');
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchCursor, setSearchCursor] = useState(0);
+  const searchInputRef = useRef(null);
+  const [unreadAnchorId, setUnreadAnchorId] = useState(() => computeUnreadAnchor(socialState));
+  const [muted, setMuted] = useState(() => Boolean(peekContractTimeline(id)?.muted));
+  const [muteBusy, setMuteBusy] = useState(false);
   const [postcardOpen, setPostcardOpen] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
   const [coffeeBusy, setCoffeeBusy] = useState(false);
@@ -245,6 +277,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         initialRef.current = false;
       } else if (nearBottomRef.current) scrollRef.current = { bottom: true };
       setRoom((previous) => ({ ...data, items: mergeItems(previous.items, data.items), nextCursor: previous.hasMore ? previous.nextCursor : data.nextCursor, hasMore: previous.hasMore || data.hasMore }));
+      if (typeof data.muted === 'boolean') setMuted(data.muted);
       if (data.presence) {
         prevPartnerTypingRef.current = Boolean(data.presence.typing);
         setPresence(data.presence);
@@ -256,6 +289,178 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     } catch (err) { if (aliveRef.current && request === requestRef.current) { setError(err.message || 'Could not load your conversation'); if (err.status === 404 || err.status === 403) setUnavailable(true); } }
     finally { if (aliveRef.current && request === requestRef.current) setLoading(false); }
   }, [id, focusEventId, acknowledge, syncReads]);
+  useEffect(() => {
+    const syncE2ee = (event) => setE2eeState(event?.detail || getE2eeSnapshot());
+    window.addEventListener('hakoware-e2ee-change', syncE2ee);
+    return () => window.removeEventListener('hakoware-e2ee-change', syncE2ee);
+  }, []);
+  useEffect(() => {
+    setUnreadAnchorId(computeUnreadAnchor(socialState));
+    setSearchOpen(false);
+    setSearchQuery('');
+    setSafetyOpen(false);
+    setUnlockOpen(false);
+    setUnlockError('');
+    setUnlockSecret('');
+    setMuted(Boolean(peekContractTimeline(id)?.muted));
+  }, [id]);
+  useEffect(() => {
+    if (!partnerId) {
+      setE2eeActive(false);
+      setSafetyNumber(null);
+      return undefined;
+    }
+    let active = true;
+    void (async () => {
+      const peer = await getPeerE2eeKey(partnerId);
+      if (!active) return;
+      const ready = Boolean(e2eeState.status === 'ready' && peer?.publicKey);
+      setE2eeActive(ready);
+      if (ready) {
+        const num = await getDuoSafetyNumber(partnerId);
+        if (active) setSafetyNumber(num);
+      } else {
+        setSafetyNumber(null);
+      }
+    })();
+    return () => { active = false; };
+  }, [partnerId, e2eeState.status, e2eeState.publicKey]);
+  useEffect(() => {
+    const targets = [...room.items, ...(room.focusItem ? [room.focusItem] : [])];
+    const jobs = [];
+    for (const entry of targets) {
+      if (!entry || entry.deleted) continue;
+      if (entry.e2ee) {
+        const cacheKey = e2eeEnvelopeKey(entry.id, entry.e2ee, 'msg');
+        const existing = cacheKey ? decryptedMapRef.current[cacheKey] : null;
+        if (cacheKey && !existing?.ok) {
+          jobs.push({
+            cacheKey,
+            envelope: entry.e2ee,
+            senderId: entry.mine ? String(currentUserId) : partnerId
+          });
+        }
+      }
+      if (entry.replyTo?.e2ee && !entry.replyTo.deleted) {
+        const replyKey = e2eeEnvelopeKey(entry.id, entry.replyTo.e2ee, 'reply');
+        const existing = replyKey ? decryptedMapRef.current[replyKey] : null;
+        if (replyKey && !existing?.ok) {
+          jobs.push({
+            cacheKey: replyKey,
+            envelope: entry.replyTo.e2ee,
+            senderId: entry.replyTo.mine ? String(currentUserId) : partnerId
+          });
+        }
+      }
+    }
+    if (!jobs.length) return undefined;
+    let active = true;
+    void (async () => {
+      const updates = {};
+      for (const job of jobs) {
+        const res = await decryptEnvelope({
+          userId: currentUserId,
+          scopeId: id,
+          senderId: job.senderId,
+          envelope: job.envelope
+        });
+        if (!active) return;
+        updates[job.cacheKey] = res;
+      }
+      if (active && Object.keys(updates).length) {
+        setDecryptedMap((prev) => ({ ...prev, ...updates }));
+      }
+    })();
+    return () => { active = false; };
+  }, [room.items, room.focusItem, id, currentUserId, partnerId, e2eeState.status, e2eeState.publicKey]);
+  const resolveItem = useCallback((raw) => {
+    if (!raw) return raw;
+    let resolvedText = raw.text;
+    let e2eeLocked = false;
+    let e2eePending = false;
+    if (raw.e2ee && !raw.deleted) {
+      const key = e2eeEnvelopeKey(raw.id, raw.e2ee, 'msg');
+      const entry = key ? decryptedMap[key] : null;
+      if (entry?.ok) {
+        resolvedText = entry.text;
+      } else if (entry?.locked || e2eeState.status === 'locked' || e2eeState.status === 'unsupported') {
+        resolvedText = '';
+        e2eeLocked = true;
+      } else {
+        resolvedText = '';
+        e2eePending = true;
+      }
+    }
+    let resolvedReplyTo = raw.replyTo;
+    if (raw.replyTo?.e2ee && !raw.replyTo.deleted) {
+      const rKey = e2eeEnvelopeKey(raw.id, raw.replyTo.e2ee, 'reply');
+      const rEntry = rKey ? decryptedMap[rKey] : null;
+      resolvedReplyTo = {
+        ...raw.replyTo,
+        text: rEntry?.ok ? rEntry.text : t('Encrypted message')
+      };
+    }
+    if (resolvedText === raw.text && resolvedReplyTo === raw.replyTo && !e2eeLocked && !e2eePending && !raw.e2ee) {
+      return raw;
+    }
+    return {
+      ...raw,
+      text: resolvedText,
+      replyTo: resolvedReplyTo,
+      e2eeLocked,
+      e2eePending,
+      e2eeEncrypted: Boolean(raw.e2ee)
+    };
+  }, [decryptedMap, e2eeState.status, t]);
+  const resolvedItems = useMemo(() => room.items.map(resolveItem), [room.items, resolveItem]);
+  const resolvedFocusItem = useMemo(() => (room.focusItem ? resolveItem(room.focusItem) : null), [room.focusItem, resolveItem]);
+  const hasLockedMessages = useMemo(
+    () => resolvedItems.some((item) => item.e2eeLocked) || Boolean(resolvedFocusItem?.e2eeLocked),
+    [resolvedItems, resolvedFocusItem]
+  );
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!searchOpen || !q) return [];
+    return resolvedItems
+      .filter((item) => !item.deleted && !item.e2eeLocked && messageTypes.has(item.type) && String(item.text || '').toLowerCase().includes(q))
+      .map((item) => item.id);
+  }, [searchOpen, searchQuery, resolvedItems]);
+  const handleUnlockE2ee = async (event) => {
+    event.preventDefault();
+    if (unlockBusy || !unlockSecret.trim()) return;
+    setUnlockBusy(true);
+    setUnlockError('');
+    try {
+      await unlockE2eeWithSecret(currentUserId, unlockSecret.trim(), unlockKind);
+      if (!aliveRef.current) return;
+      setUnlockSecret('');
+      setUnlockOpen(false);
+      setDecryptedMap({});
+    } catch (err) {
+      if (aliveRef.current) setUnlockError(err.message || t('Could not unlock your messages.'));
+    } finally {
+      if (aliveRef.current) setUnlockBusy(false);
+    }
+  };
+  const handleToggleMute = async () => {
+    if (muteBusy) return;
+    setMuteBusy(true);
+    try {
+      const result = await toggleDuoMute(id);
+      if (!aliveRef.current) return;
+      const nextMuted = Boolean(result?.muted);
+      setMuted(nextMuted);
+      setRoom((previous) => {
+        const next = { ...previous, muted: nextMuted };
+        seedContractTimeline(id, next);
+        return next;
+      });
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not update alert settings.'));
+    } finally {
+      if (aliveRef.current) setMuteBusy(false);
+    }
+  };
   useEffect(() => {
     initialRef.current = true;
     nearBottomRef.current = true;
@@ -440,15 +645,31 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             });
             job.uploadedImageId = uploaded.id || uploaded._id;
           }
+          let encryptedPayload = null;
+          if (job.text && partnerId) {
+            const enc = await encryptForPeer({
+              userId: currentUserId,
+              peerId: partnerId,
+              scopeId: id,
+              plaintext: job.text
+            });
+            if (enc.encrypted && enc.e2ee) encryptedPayload = enc.e2ee;
+          }
           const payload = {
             clientId: job.clientId,
-            ...(job.text ? { text: job.text } : {}),
+            ...(encryptedPayload ? { e2ee: encryptedPayload } : (job.text ? { text: job.text } : {})),
             ...(job.uploadedImageId ? { imageId: job.uploadedImageId } : {}),
             ...(job.replyToId ? { replyToId: job.replyToId } : {})
           };
           const result = await sendContractMessage(id, payload);
           if (!aliveRef.current) break;
           anySucceeded = true;
+          if (result.item?.e2ee && job.text) {
+            const cacheKey = e2eeEnvelopeKey(result.item.id, result.item.e2ee, 'msg');
+            if (cacheKey) {
+              setDecryptedMap((prev) => ({ ...prev, [cacheKey]: { ok: true, locked: false, text: job.text } }));
+            }
+          }
           if (result.item?.checkin?.status === 'CHECKED_IN') playGameSound('checkin', currentUserId, result.item.id);
           if (nearBottomRef.current) scrollRef.current = { bottom: true };
           setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
@@ -476,7 +697,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         void callbacks.current.onRefresh?.();
       }
     }
-  }, [id, currentUserId, load, t]);
+  }, [id, currentUserId, partnerId, load, t]);
   const clearAttachedPhoto = useCallback(() => {
     setAttachedPhoto((current) => {
       if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
@@ -520,8 +741,24 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setEditBusy(true);
     setError('');
     try {
-      const result = await editContractMessage(id, editingItem.id, nextText);
+      let editPayload = nextText;
+      if ((e2eeActive || editingItem.e2eeEncrypted) && partnerId) {
+        const enc = await encryptForPeer({
+          userId: currentUserId,
+          peerId: partnerId,
+          scopeId: id,
+          plaintext: nextText
+        });
+        if (enc.encrypted && enc.e2ee) editPayload = { e2ee: enc.e2ee };
+      }
+      const result = await editContractMessage(id, editingItem.id, editPayload);
       if (!aliveRef.current) return;
+      if (result?.item?.e2ee) {
+        const cacheKey = e2eeEnvelopeKey(result.item.id, result.item.e2ee, 'msg');
+        if (cacheKey) {
+          setDecryptedMap((prev) => ({ ...prev, [cacheKey]: { ok: true, locked: false, text: nextText } }));
+        }
+      }
       if (result?.item) {
         setRoom((previous) => {
           const next = {
@@ -568,6 +805,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setDraft('');
     setAttachedPhoto(null);
     setReplyTo(null);
+    setUnreadAnchorId(null);
     setPlusMenuOpen(false);
     setActionMenu(null);
     nearBottomRef.current = true;
@@ -607,11 +845,14 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     });
   };
   const handleKeep = async (item) => {
-    if (!item?.id || item.kept || keepingId) return;
+    if (!item?.id || item.kept || item.e2eeLocked || keepingId) return;
     setActionMenu(null);
     setKeepingId(item.id);
     try {
-      await saveDuoKeepsake(id, { eventId: item.id });
+      await saveDuoKeepsake(id, {
+        eventId: item.id,
+        ...(item.e2eeEncrypted && item.text ? { text: item.text } : {})
+      });
       if (!aliveRef.current) return;
       setRoom((previous) => ({
         ...previous,
@@ -720,7 +961,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setReplyTo(null);
     clearAttachedPhoto();
     setPlusMenuOpen(false);
-    setEditingItem({ id: item.id, text: item.text });
+    setEditingItem({ id: item.id, text: item.text, e2eeEncrypted: Boolean(item.e2eeEncrypted) });
     setDraft(item.text || '');
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   };
@@ -814,11 +1055,13 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       kind: item.type === 'CARE_POSTCARD' ? 'POSTCARD' : (item.voice ? 'VOICE' : item.image ? 'IMAGE' : 'TEXT'),
       text: item.voice
         ? t('Voice message')
-        : String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (item.image ? t('Photo') : '')
+        : item.e2eeLocked
+          ? t('Encrypted message')
+          : String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (item.image ? t('Photo') : '')
     });
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   };
-  const jumpToMessage = (targetId) => {
+  const jumpToMessage = useCallback((targetId) => {
     if (!targetId || !listRef.current) return;
     const node = Array.from(listRef.current.querySelectorAll('[data-friend-event]')).find((element) => element.dataset.friendEvent === targetId);
     if (!node) return;
@@ -826,6 +1069,22 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setJumpHighlightId(targetId);
     if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current);
     jumpTimerRef.current = setTimeout(() => setJumpHighlightId(null), 1400);
+  }, []);
+  useEffect(() => {
+    if (!searchOpen) return;
+    if (!searchMatches.length) {
+      setSearchCursor(0);
+      return;
+    }
+    const latestIdx = searchMatches.length - 1;
+    setSearchCursor(latestIdx);
+    jumpToMessage(searchMatches[latestIdx]);
+  }, [searchOpen, searchQuery, searchMatches, jumpToMessage]);
+  const stepSearch = (delta) => {
+    if (!searchMatches.length) return;
+    const nextIdx = (searchCursor + delta + searchMatches.length) % searchMatches.length;
+    setSearchCursor(nextIdx);
+    jumpToMessage(searchMatches[nextIdx]);
   };
   const handleQuickCoffee = async () => {
     if (coffeeBusy || coffeeSent) return;
@@ -1065,14 +1324,14 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 <span>{item.mine ? t('To {name}', { name: partner?.displayName || t('Your friend') }) : t('From {name}', { name: item.actorName })}</span>
               </div>
             </div>
+            {renderReactions(item)}
           </div>
           {renderActionTrigger(item)}
         </div>
-        {renderReactions(item)}
         {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />{t('Checked in, +{xp} Duo XP', { xp: item.checkin.xp })}</span>}
       </article>;
     }
-    const canKeepMessage = !item.deleted && Boolean(item.text) && !item.voice;
+    const canKeepMessage = !item.deleted && !item.e2eeLocked && !item.e2eePending && Boolean(item.text) && !item.voice;
     const timeFormatted = new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' });
     const messageMeta = (
       <span className="friend-message-meta">
@@ -1082,7 +1341,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {item.receipt && <span className={`friend-message-receipt ${item.receipt.status === 'READ' ? 'is-read' : ''}`} role="img" aria-label={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')} title={item.receipt.status === 'READ' ? t('Read by your friend') : t('Sent')}>{item.receipt.status === 'READ' ? <CheckCheck size={15} /> : <Check size={15} />}</span>}
       </span>
     );
-    const hasInlineTextFlow = Boolean(item.text) && !item.voice && !item.voiceUnavailable && !item.imageUnavailable;
+    const hasInlineTextFlow = Boolean(item.text) && !item.e2eeLocked && !item.e2eePending && !item.voice && !item.voiceUnavailable && !item.imageUnavailable;
     const activeSwipeDx = swipeState.id === item.id ? swipeState.dx : 0;
     return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event ${conversation ? 'conversation' : 'shared-event'} ${routine ? 'is-routine' : ''} ${item.mine ? 'mine' : 'theirs'} ${groupedBefore ? 'is-grouped-before' : ''} ${groupedAfter ? 'is-grouped-after' : ''} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
       {conversation ? <>
@@ -1123,9 +1382,20 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 <>
                   {renderReplyQuote(item.replyTo)}
                   {item.image && <ChatPhoto image={item.image} alt={`${item.actorName} ${t('Photo')}`} onLoaded={followPreview} />}
-                  <div className={`friend-message-body ${hasInlineTextFlow ? 'is-text-flow' : ''} ${item.voice || item.voiceUnavailable ? 'is-voice' : ''} ${item.image && !item.text ? 'is-photo-only' : ''}`}>
+                  <div className={`friend-message-body ${hasInlineTextFlow ? 'is-text-flow' : ''} ${item.voice || item.voiceUnavailable ? 'is-voice' : ''} ${item.image && !item.text && !item.e2eeLocked ? 'is-photo-only' : ''}`}>
                     {item.voice ? (
                       <VoiceMessage voice={item.voice} />
+                    ) : item.e2eeLocked ? (
+                      <button
+                        type="button"
+                        className="friend-message-locked-copy"
+                        onClick={(event) => { event.stopPropagation(); setUnlockOpen(true); }}
+                      >
+                        <Lock size={12} aria-hidden="true" />
+                        <span>{t('Encrypted message · Unlock to read')}</span>
+                      </button>
+                    ) : item.e2eePending ? (
+                      <p className="friend-message-deleted-copy">{t('Decrypting…')}</p>
                     ) : hasInlineTextFlow ? (
                       <ChatMessageText text={item.text} kind="duo" messageId={item.id} onLayout={followPreview} meta={messageMeta} />
                     ) : item.text ? (
@@ -1139,10 +1409,10 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 </>
               )}
             </div>
+            {!item.deleted && renderReactions(item)}
           </div>
           {!item.deleted && renderActionTrigger(item)}
         </div>
-        {!item.deleted && renderReactions(item)}
         {item.checkin?.status === 'CHECKED_IN' && <span className="friend-message-checkin"><Check size={13} />{t('Checked in, +{xp} Duo XP', { xp: item.checkin.xp })}</span>}
       </> : <div className="friend-shared-event"><span className="friend-event-label">{item.text}{item.xp > 0 && <small>+{item.xp} {t('Duo XP')}</small>}</span>
         {item.milestone && <button type="button" className="friend-milestone-replay" onClick={() => showGameMoment({ userId: currentUserId, contractId: id, eventId: item.id, type: item.type, milestone: item.milestone })}>{item.type === 'SEASON_COMPLETED' ? t('Relive the season') : t('A shared win. Take a look.')}</button>}
@@ -1154,7 +1424,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </div>}
     </article>;
   };
-  const focusOutsidePage = room.focusItem && !room.items.some((item) => item.id === room.focusItem.id);
+  const focusOutsidePage = resolvedFocusItem && !resolvedItems.some((item) => item.id === resolvedFocusItem.id);
   const presenceStatus = formatPresenceStatus(presence, t);
   const partnerFirst = (partner?.displayName || t('Your friend')).trim().split(/\s+/)[0];
   const hasPlanAlert = Boolean((room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe) || room.plans?.items?.some((p) => p.partnerConfirmed && !p.myConfirmed));
@@ -1182,6 +1452,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       <div className="friend-space-identity">
         <h1>
           <span>{friendship.identity?.name || partner?.displayName || t('Your friend')}</span>
+          {muted && <BellOff size={13} className="friend-header-muted-icon" aria-label={t('Notifications muted')} title={t('Notifications muted')} />}
           {activePanelLabel && <em className="friend-header-view-crumb">· {activePanelLabel}</em>}
         </h1>
         <div className="friend-identity-chips">
@@ -1317,6 +1588,46 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 type="button"
                 role="menuitem"
                 className="friend-header-menu-item"
+                onClick={() => runHeaderAction(() => {
+                  openPanel('chat');
+                  setSearchOpen(true);
+                  requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
+                })}
+              >
+                <Search size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy"><strong>{t('Search chat')}</strong></span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
+                disabled={muteBusy}
+                onClick={() => runHeaderAction(() => void handleToggleMute())}
+              >
+                {muted ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />}
+                <span className="friend-header-menu-copy">
+                  <strong>{muted ? t('Unmute notifications') : t('Mute notifications')}</strong>
+                  <small>{muted ? t('Push alerts are paused for this Duo') : t('Pause push alerts for this Duo')}</small>
+                </span>
+              </button>
+              {e2eeActive && safetyNumber && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="friend-header-menu-item"
+                  onClick={() => runHeaderAction(() => { openPanel('chat'); setSafetyOpen((v) => !v); })}
+                >
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  <span className="friend-header-menu-copy">
+                    <strong>{t('End-to-end encrypted')}</strong>
+                    <small>{t('Verify safety number')}</small>
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
                 onClick={() => runHeaderAction(() => onAction('STYLE_DUO', friendship))}
               >
                 <Palette size={16} aria-hidden="true" />
@@ -1327,6 +1638,100 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         )}
       </div>
     </header>
+    {!overlayOpen && searchOpen && (
+      <div className="friend-inline-strip friend-search-strip" role="search" aria-label={t('Search chat')}>
+        <Search size={15} className="friend-inline-strip-icon" aria-hidden="true" />
+        <input
+          ref={searchInputRef}
+          type="search"
+          className="friend-search-input"
+          placeholder={t('Search messages in this chat…')}
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') { setSearchOpen(false); setSearchQuery(''); }
+            if (event.key === 'Enter' && searchMatches.length) {
+              event.preventDefault();
+              stepSearch(event.shiftKey ? 1 : -1);
+            }
+          }}
+        />
+        {searchQuery.trim() && (
+          <span className="friend-search-count" role="status">
+            {searchMatches.length ? `${searchCursor + 1} / ${searchMatches.length}` : t('No matches')}
+          </span>
+        )}
+        <div className="friend-search-nav">
+          <button type="button" disabled={!searchMatches.length} aria-label={t('Previous match')} onClick={() => stepSearch(-1)}>
+            <ChevronUp size={16} />
+          </button>
+          <button type="button" disabled={!searchMatches.length} aria-label={t('Next match')} onClick={() => stepSearch(1)}>
+            <ChevronDown size={16} />
+          </button>
+          <button type="button" aria-label={t('Close search')} onClick={() => { setSearchOpen(false); setSearchQuery(''); }}>
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+    )}
+    {!overlayOpen && safetyOpen && safetyNumber && (
+      <div className="friend-inline-strip friend-safety-strip" role="region" aria-label={t('Safety number')}>
+        <ShieldCheck size={16} className="friend-inline-strip-icon is-ok" aria-hidden="true" />
+        <div className="friend-safety-copy">
+          <strong>{t('Messages are end-to-end encrypted')}</strong>
+          <small>{t('Compare this safety number with {name} to verify your encryption keys:', { name: partnerFirst })}</small>
+          <code className="friend-safety-code">{safetyNumber}</code>
+        </div>
+        <button type="button" className="friend-strip-close" aria-label={t('Close')} onClick={() => setSafetyOpen(false)}>
+          <X size={15} />
+        </button>
+      </div>
+    )}
+    {!overlayOpen && (e2eeState.status === 'locked' || hasLockedMessages) && (
+      <div className="friend-inline-strip friend-unlock-strip" role="region" aria-label={t('Encrypted messages')}>
+        <div className="friend-unlock-head">
+          <Lock size={15} className="friend-inline-strip-icon" aria-hidden="true" />
+          <div className="friend-unlock-copy">
+            <strong>{t('Encrypted messages are locked on this device')}</strong>
+            <small>{t('Enter your account password or recovery key to read encrypted chat history.')}</small>
+          </div>
+          {!unlockOpen && (
+            <button type="button" className="friend-unlock-trigger" onClick={() => setUnlockOpen(true)}>
+              {t('Unlock')}
+            </button>
+          )}
+        </div>
+        {unlockOpen && (
+          <form className="friend-unlock-form" onSubmit={handleUnlockE2ee}>
+            <div className="friend-unlock-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={unlockKind === 'password'} className={unlockKind === 'password' ? 'is-active' : ''} onClick={() => { setUnlockKind('password'); setUnlockError(''); }}>
+                {t('Password')}
+              </button>
+              <button type="button" role="tab" aria-selected={unlockKind === 'recovery'} className={unlockKind === 'recovery' ? 'is-active' : ''} onClick={() => { setUnlockKind('recovery'); setUnlockError(''); }}>
+                {t('Recovery key')}
+              </button>
+            </div>
+            <div className="friend-unlock-row">
+              <input
+                type={unlockKind === 'password' ? 'password' : 'text'}
+                autoComplete={unlockKind === 'password' ? 'current-password' : 'off'}
+                placeholder={unlockKind === 'password' ? t('Account password') : 'HKW-XXXX-XXXX-XXXX-XXXX-XXXX'}
+                value={unlockSecret}
+                onChange={(event) => setUnlockSecret(event.target.value)}
+                required
+              />
+              <button type="submit" className="friend-unlock-submit" disabled={unlockBusy || !unlockSecret.trim()}>
+                {unlockBusy ? t('Unlocking…') : t('Unlock')}
+              </button>
+              <button type="button" className="friend-strip-close" aria-label={t('Close')} onClick={() => setUnlockOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            {unlockError && <p className="friend-unlock-error" role="alert">{unlockError}</p>}
+          </form>
+        )}
+      </div>
+    )}
     {showHealth && <div className={`friend-space-health ${summary.tone}`}><span><i aria-hidden="true" />{summary.label}</span><button type="button" className="friend-health-cta" onClick={() => onAction(friendship.season?.status === 'COMPLETE' ? 'RECAP' : 'CHECKIN', friendship)} disabled={friendship.season?.status !== 'COMPLETE' && !checkinAvailable}>{friendship.season?.status === 'COMPLETE' ? t('See recap') : checkinAvailable ? t('Check in') : t('Checked in')}<Check size={13} /></button></div>}
     {!overlayOpen && readyCapsules > 0 && (
       <button type="button" className="friend-space-capsule-banner" onClick={() => openPanel('story')}>
@@ -1448,7 +1853,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </div>
     )}
     {summary.needsAction && !overlayOpen && <button className="friend-space-attention" onClick={() => openContract(true)}><span>{summary.detail}</span></button>}
-    {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>{t('Back to conversation')} <MessageCircle size={16} /></button></div> : plansOpen ? <div className="friend-space-contract"><DuoPlansPanel friendshipId={id} partnerName={partner?.displayName || t('Your friend')} plans={room.plans} onOpenPact={() => openPanel('contract')} onUpdated={(nextPlans, rewards) => { setRoom((previous) => ({ ...previous, plans: nextPlans })); if (rewards) { void load(); void callbacks.current.onRefresh?.(); } }} /></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || t('Your friend')} onOpenConversation={() => openPanel('chat')} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>
+    {contractOpen ? <div className="friend-space-contract"><ContractDetails friendship={friendship} currentUserId={currentUserId} onAction={onAction} socialState={socialState} onActivitySeen={onActivitySeen} onOpenConversation={() => openPanel('chat')} /><button className="friend-contract-return" onClick={() => openPanel('chat')}>{t('Back to conversation')} <MessageCircle size={16} /></button></div> : plansOpen ? <div className="friend-space-contract"><DuoPlansPanel friendshipId={id} partnerName={partner?.displayName || t('Your friend')} plans={room.plans} onOpenPact={() => openPanel('contract')} onUpdated={(nextPlans, rewards) => { setRoom((previous) => ({ ...previous, plans: nextPlans })); if (rewards) { void load(); void callbacks.current.onRefresh?.(); } }} /></div> : storyOpen ? <div className="friend-space-contract"><DuoStoryDrawer friendship={friendship} partnerName={partner?.displayName || t('Your friend')} partnerId={partnerId} currentUserId={currentUserId} onOpenConversation={() => openPanel('chat')} onJumpToEvent={(eventId) => { openPanel('chat'); setTimeout(() => jumpToMessage(eventId), 120); }} onChanged={() => { void load(); void callbacks.current.onRefresh?.(); }} /></div> : <>
       {moment?.status === 'OPEN' && <button className="friend-space-moment" onClick={() => openContract(true)}><span>{moment.type === 'SPLIT_DECISION' ? t('Split Decision') : moment.type === 'DOUBLE_DARE' ? t('Double Dare') : t('Hot Seat')} · {moment.answered ? t('Waiting on them') : t('Your turn')}</span></button>}
       <div className="friend-space-timeline" ref={listRef} onScroll={() => {
         const list = listRef.current;
@@ -1462,9 +1867,9 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {loading && !room.items.length ? <div className="friend-space-empty" role="status">{t('Opening your space…')}</div> : <>
           {room.hasMore && <button className="friend-load-older" disabled={loadingOlder} onClick={() => void older()}>{loadingOlder ? t('Loading…') : t('Earlier messages')}</button>}
           {shared && <div className="friend-first-shared"><span>{t('First check-in together')}</span><strong>{t('Both showed up.')}</strong><p>{t('You + {name} earned {xp} Duo XP together.', { name: partner?.displayName, xp: shared.xp })}</p><button onClick={() => onActivitySeen?.([shared])} aria-label={t('Close')}><X size={16} /></button></div>}
-          {focusOutsidePage && <section className="friend-opened-update" aria-label={t('Opened from Activity')}><span>{t('Opened from Activity')}</span>{renderItem(room.focusItem)}</section>}
-          {!room.items.length && !error && <div className="friend-space-empty"><div className="friend-empty-badge"><MessageCircle size={26} strokeWidth={1.7} /></div><strong>{t('Pull up a chair with {name}.', { name: partner?.displayName })}</strong><p>{t('Drop a message, send a warm postcard, or leave a voice note. Everything you keep stays on your shelf.')}</p><button type="button" className="btn btn-aura btn-sm" onClick={() => setPostcardOpen(true)}><Mail size={15} />{t('Send first postcard')}</button></div>}
-          {room.items.map((item, index) => <React.Fragment key={item.id}>{(index === 0 || dateLabel(room.items[index - 1].createdAt, lang, t) !== dateLabel(item.createdAt, lang, t)) && <div className="friend-timeline-date"><span>{dateLabel(item.createdAt, lang, t)}</span></div>}{renderItem(item, room.items[index - 1], room.items[index + 1] || firstPendingItem)}</React.Fragment>)}
+          {focusOutsidePage && <section className="friend-opened-update" aria-label={t('Opened from Activity')}><span>{t('Opened from Activity')}</span>{renderItem(resolvedFocusItem)}</section>}
+          {!resolvedItems.length && !error && <div className="friend-space-empty"><div className="friend-empty-badge"><MessageCircle size={26} strokeWidth={1.7} /></div><strong>{t('Pull up a chair with {name}.', { name: partner?.displayName })}</strong><p>{t('Drop a message, send a warm postcard, or leave a voice note. Everything you keep stays on your shelf.')}</p><button type="button" className="btn btn-aura btn-sm" onClick={() => setPostcardOpen(true)}><Mail size={15} />{t('Send first postcard')}</button></div>}
+          {resolvedItems.map((item, index) => <React.Fragment key={item.id}>{(index === 0 || dateLabel(resolvedItems[index - 1].createdAt, lang, t) !== dateLabel(item.createdAt, lang, t)) && <div className="friend-timeline-date"><span>{dateLabel(item.createdAt, lang, t)}</span></div>}{unreadAnchorId === item.id && !item.mine && <div className="friend-unread-divider" role="separator"><span>{t('New messages')}</span></div>}{renderItem(item, resolvedItems[index - 1], resolvedItems[index + 1] || firstPendingItem)}</React.Fragment>)}
           {pendingMessages.map((pending, idx) => {
             const prevItem = idx === 0 ? room.items.at(-1) : pendingMessages[idx - 1];
             const nextItem = pendingMessages[idx + 1] || null;

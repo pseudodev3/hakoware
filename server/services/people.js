@@ -11,6 +11,7 @@ const DuelRoom = require('../models/DuelRoom');
 const GroupTable = require('../models/GroupTable');
 const { maskFor, personFor, isActiveFriend, knownUserIdsFor } = require('./quietIdentity');
 const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPresence');
+const { validateE2eeEnvelope } = require('./e2eeValidation');
 const { normalizeReactionEmoji, serializeReactions } = require('./duoRituals');
 const { sendPushToUser } = require('./webPush');
 const { publishToUser, publishToUsers } = require('./realtimeHub');
@@ -146,13 +147,14 @@ const listConnections = async userId => {
 const mutate = async (userId, key, action, body) => {
   const { connection: initial, actor, other } = await visibleRelation(userId, key, { allowOwnBlock: ['BLOCK', 'UNBLOCK'].includes(action) });
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(body?.clientId || '') || !Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Refresh this connection before trying again.');
-  const text = action === 'MESSAGE' && typeof body.text === 'string' ? body.text.trim() : '';
+  const e2ee = action === 'MESSAGE' && body.e2ee ? validateE2eeEnvelope(body.e2ee) : null;
+  const text = action === 'MESSAGE' && !e2ee && typeof body.text === 'string' ? body.text.trim() : '';
   const imageId = action === 'MESSAGE' && body.imageId ? String(body.imageId).trim() : null;
   if (imageId && !mongoose.isValidObjectId(imageId)) fail(400, 'Invalid photo.');
-  if (action === 'MESSAGE' && ((!text && !imageId) || text.length > 1000)) fail(400, 'Write a message or attach a photo.');
+  if (action === 'MESSAGE' && ((!text && !e2ee && !imageId) || text.length > 1000)) fail(400, 'Write a message or attach a photo.');
   const replyToId = action === 'MESSAGE' && body.replyToId ? String(body.replyToId).trim() : null;
   if (replyToId && !mongoose.isValidObjectId(replyToId)) fail(400, 'Invalid reply target.');
-  const signature = digest(JSON.stringify([action, body.revision, text, imageId || '', replyToId || '']));
+  const signature = digest(JSON.stringify([action, body.revision, text, e2ee?.ct || '', imageId || '', replyToId || '']));
   await flush(initial);
   const connection = await read(key);
   const prior = connection.receipts.find(value => value.userId === userId && value.key === body.clientId);
@@ -186,14 +188,16 @@ const mutate = async (userId, key, action, body) => {
     }
     let replyTo = null;
     if (replyToId) {
-      const target = await Message.findOne({ _id: replyToId, connectionId: key }).select('_id senderId text imageId deletedAt').lean();
+      const target = await Message.findOne({ _id: replyToId, connectionId: key }).select('_id senderId text e2ee imageId deletedAt').lean();
       if (!target) fail(404, 'That message is no longer available to reply to.');
       if (target.deletedAt) fail(409, 'That message was deleted.');
-      const cleanTargetText = String(target.text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const targetE2ee = target.e2ee || null;
+      const cleanTargetText = targetE2ee ? '' : String(target.text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
       replyTo = {
         id: id(target),
         senderId: String(target.senderId),
-        text: cleanTargetText || (target.imageId ? 'Photo' : '')
+        text: targetE2ee ? '' : (cleanTargetText || (target.imageId ? 'Photo' : '')),
+        ...(targetE2ee ? { e2ee: targetE2ee } : {})
       };
     }
     sequence += 1;
@@ -205,7 +209,8 @@ const mutate = async (userId, key, action, body) => {
         connectionId: key,
         senderId: userId,
         sequence,
-        text,
+        text: e2ee ? '' : text,
+        ...(e2ee ? { e2ee } : {}),
         ...(pendingImg ? { imageId: pendingImg._id, imageWidth: pendingImg.width || null, imageHeight: pendingImg.height || null } : {}),
         ...(replyTo ? { replyTo } : {}),
         createdAt: stamp
@@ -251,7 +256,9 @@ const mutate = async (userId, key, action, body) => {
     publishToUsers([userId, id(other)], 'conn:message', { connectionId: key });
     void sendPushToUser(id(other), {
       title: actor.displayName || 'Hakoware',
-      body: imageId ? (text ? `Sent a photo: ${text.slice(0, 140)}` : 'Sent a photo') : text.slice(0, 160),
+      body: imageId
+        ? (e2ee ? 'Sent a photo' : (text ? `Sent a photo: ${text.slice(0, 140)}` : 'Sent a photo'))
+        : (e2ee ? 'Sent an encrypted message' : text.slice(0, 160)),
       url: `/?view=contracts&section=connections&connection=${key}`,
       tag: `conn-${key}-${Date.now()}`
     });
@@ -304,6 +311,7 @@ const getChat = async (userId, key, before) => {
         deleted,
         editedAt: !deleted && value.editedAt ? value.editedAt : null,
         text: deleted ? '' : (value.text || ''),
+        e2ee: !deleted && value.e2ee ? value.e2ee : null,
         image: !deleted && value.imageId ? {
           id: id(value.imageId),
           imageUrl: `/api/chat-images/${id(value.imageId)}/file`,
@@ -315,7 +323,8 @@ const getChat = async (userId, key, before) => {
           id: String(value.replyTo.id),
           fromMe: value.replyTo.senderId === userId,
           actorName: value.replyTo.senderId === userId ? 'You' : (other.displayName || 'Connected'),
-          text: String(value.replyTo.text || '')
+          text: String(value.replyTo.text || ''),
+          e2ee: value.replyTo.e2ee || null
         } : null,
         createdAt: value.createdAt
       };
@@ -348,8 +357,9 @@ const reactToChatMessage = async (userId, key, messageId, body = {}) => {
 };
 const editChatMessage = async (userId, key, messageId, body = {}) => {
   if (!mongoose.isValidObjectId(messageId)) fail(400, 'Choose a valid message to edit.');
-  const nextText = typeof body?.text === 'string' ? body.text.trim() : '';
-  if (!nextText) fail(400, 'Message cannot be empty.');
+  const nextE2ee = body?.e2ee ? validateE2eeEnvelope(body.e2ee) : null;
+  const nextText = nextE2ee ? '' : (typeof body?.text === 'string' ? body.text.trim() : '');
+  if (!nextE2ee && !nextText) fail(400, 'Message cannot be empty.');
   if (nextText.length > 1000) fail(400, 'Keep messages under 1000 characters.');
   const { connection } = await visibleRelation(userId, key);
   if (connection.status !== 'CONNECTED') fail(403, 'Chat opens after you both accept a connection.');
@@ -362,13 +372,17 @@ const editChatMessage = async (userId, key, messageId, body = {}) => {
     fail(409, 'Messages can only be edited within 15 minutes of sending.');
   }
   const now = new Date();
-  await Message.updateOne({ _id: message._id }, { $set: { text: nextText, editedAt: now } });
+  await Message.updateOne({ _id: message._id }, { $set: { text: nextE2ee ? '' : nextText, e2ee: nextE2ee, editedAt: now } });
   await Message.updateMany(
     { connectionId: key, 'replyTo.id': id(message._id) },
-    { $set: { 'replyTo.text': nextText.replace(/\s+/g, ' ').slice(0, 140) } }
+    {
+      $set: nextE2ee
+        ? { 'replyTo.text': '', 'replyTo.e2ee': nextE2ee }
+        : { 'replyTo.text': nextText.replace(/\s+/g, ' ').slice(0, 140), 'replyTo.e2ee': null }
+    }
   ).catch(() => {});
   publishToUsers(connection.participants, 'conn:update', { connectionId: key, messageId: id(message._id) });
-  return { success: true, messageId: id(message._id), text: nextText, editedAt: now };
+  return { success: true, messageId: id(message._id), text: nextText, e2ee: nextE2ee, editedAt: now };
 };
 const deleteChatMessage = async (userId, key, messageId) => {
   if (!mongoose.isValidObjectId(messageId)) fail(400, 'Choose a valid message to delete.');
@@ -386,11 +400,11 @@ const deleteChatMessage = async (userId, key, messageId) => {
     }
     await Message.updateOne(
       { _id: message._id },
-      { $set: { deletedAt: new Date(), text: '', imageId: null, imageWidth: null, imageHeight: null, reactions: {} }, $unset: { replyTo: '' } }
+      { $set: { deletedAt: new Date(), text: '', e2ee: null, imageId: null, imageWidth: null, imageHeight: null, reactions: {} }, $unset: { replyTo: '' } }
     );
     await Message.updateMany(
       { connectionId: key, 'replyTo.id': id(message._id) },
-      { $set: { 'replyTo.text': 'Message deleted' } }
+      { $set: { 'replyTo.text': 'Message deleted', 'replyTo.e2ee': null } }
     ).catch(() => {});
   }
   publishToUsers(connection.participants, 'conn:update', { connectionId: key, messageId: id(message._id) });

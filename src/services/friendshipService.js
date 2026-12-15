@@ -124,8 +124,14 @@ export const sendContractMessage = async (friendshipId, payload) => {
   invalidateResource(timelineCacheKey(friendshipId));
   return result;
 };
-export const editContractMessage = async (friendshipId, eventId, text) => {
-  const result = await api.patch(`/friendships/${friendshipId}/messages/${eventId}`, { text });
+export const editContractMessage = async (friendshipId, eventId, payload) => {
+  const body = typeof payload === 'string' ? { text: payload } : payload;
+  const result = await api.patch(`/friendships/${friendshipId}/messages/${eventId}`, body);
+  invalidateResource(timelineCacheKey(friendshipId));
+  return result;
+};
+export const toggleDuoMute = async (friendshipId) => {
+  const result = await api.post(`/friendships/${friendshipId}/mute`, {});
   invalidateResource(timelineCacheKey(friendshipId));
   return result;
 };

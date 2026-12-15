@@ -197,6 +197,7 @@ const FriendshipSchema = new mongoose.Schema({
   hangoutCheck: { type: HangoutCheckSchema, default: () => ({}) },
   hangoutCount: { type: Number, default: 0, min: 0 },
   specialDates: { type: [SpecialDateSchema], default: [] },
+  mutedBy: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   user1Perspective: { type: PerspectiveSchema, default: () => ({}) },
   user2Perspective: { type: PerspectiveSchema, default: () => ({}) }
 }, { timestamps: true });

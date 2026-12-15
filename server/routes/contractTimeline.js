@@ -6,7 +6,7 @@ const Notification = require('../models/Notification');
 const ContractEvent = require('../models/ContractEvent');
 const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
-const { loadTimeline, sendMessage, editMessage, updateDuoPresence } = require('../services/contractTimeline');
+const { loadTimeline, sendMessage, editMessage, toggleDuoMute, updateDuoPresence } = require('../services/contractTimeline');
 const { publishToUser } = require('../services/realtimeHub');
 const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, deleteContractMessage, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
@@ -33,6 +33,10 @@ router.get('/:id/timeline', auth, activeParticipant, async (req, res) => {
 router.post('/:id/presence', auth, presenceLimiter, activeParticipant, async (req, res) => {
   try { return res.json(updateDuoPresence(req.friendship, req.user.id, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not update chat presence'); }
+});
+router.post('/:id/mute', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await toggleDuoMute(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not update alert settings for this Duo'); }
 });
 router.post('/:id/timeline/read', auth, activeParticipant, async (req, res) => {
   try {

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bookmark, Clock3, Heart, Lock, LockOpen, Mail, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Bookmark, Clock3, Heart, Images, Lock, LockOpen, Mail, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { getDuoStory, openDuoCapsule, peekDuoStory, removeDuoKeepsake, saveDuoKeepsake, sealDuoCapsule } from '../../../services/friendshipService';
+import { decryptEnvelope, getE2eeSnapshot } from '../../../services/e2eeService';
+import { ChatPhoto } from '../../../shared/components/ChatPhoto';
 import { formatShortDate, useLanguage } from '../../../i18n/LanguageContext';
 import './DuoCare.css';
 
@@ -11,8 +13,10 @@ const UNLOCK_OPTIONS = [
   { days: 30, label: '30 days' }
 ];
 
-export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, onChanged }) => {
+export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUserId, onOpenConversation, onJumpToEvent, onChanged }) => {
   const { lang, t } = useLanguage();
+  const [e2eeTick, setE2eeTick] = useState(() => getE2eeSnapshot().status);
+  const [photoCaptions, setPhotoCaptions] = useState(() => ({}));
   const formatUnlock = (dateValue) => {
     const diff = new Date(dateValue).getTime() - Date.now();
     if (diff <= 0) return t('Ready to open');
@@ -51,6 +55,35 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
   }, [id]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const sync = (event) => setE2eeTick(event?.detail?.status || getE2eeSnapshot().status);
+    window.addEventListener('hakoware-e2ee-change', sync);
+    return () => window.removeEventListener('hakoware-e2ee-change', sync);
+  }, []);
+  useEffect(() => {
+    const encryptedPhotos = (data?.photos || []).filter((photo) => photo.e2ee);
+    if (!encryptedPhotos.length) return undefined;
+    let active = true;
+    void (async () => {
+      const next = {};
+      for (const photo of encryptedPhotos) {
+        const senderId = photo.mine ? String(currentUserId || '') : String(partnerId || '');
+        if (!senderId) continue;
+        const res = await decryptEnvelope({
+          userId: currentUserId,
+          scopeId: id,
+          senderId,
+          envelope: photo.e2ee
+        });
+        if (!active) return;
+        if (res.ok) next[photo.id] = res.text;
+      }
+      if (active && Object.keys(next).length) {
+        setPhotoCaptions((prev) => ({ ...prev, ...next }));
+      }
+    })();
+    return () => { active = false; };
+  }, [data?.photos, id, currentUserId, partnerId, e2eeTick]);
 
   const submitCapsule = async (event) => {
     event.preventDefault();
@@ -119,9 +152,10 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
     }
   };
 
-  const story = data?.story || friendship.story || { daysTogether: 1, seasonsCount: 1, keepsakeCount: 0, sealedCapsuleCount: 0, readyCapsuleCount: 0 };
+  const story = data?.story || friendship.story || { daysTogether: 1, seasonsCount: 1, keepsakeCount: 0, photoCount: 0, sealedCapsuleCount: 0, readyCapsuleCount: 0 };
   const keepsakes = data?.keepsakes || [];
   const capsules = data?.capsules || [];
+  const photos = data?.photos || [];
 
   return (
     <div className="duo-story-panel">
@@ -135,13 +169,56 @@ export const DuoStoryDrawer = ({ friendship, partnerName, onOpenConversation, on
         <dl className="duo-story-stats">
           <div><dt>{t('Together')}</dt><dd>{t('Day {count}', { count: story.daysTogether })}</dd></div>
           <div><dt>{t('Seasons')}</dt><dd>{t('Season {count}', { count: story.seasonsCount })}</dd></div>
+          <div><dt>{t('Photos')}</dt><dd>{story.photoCount ?? photos.length}</dd></div>
           <div><dt>{t('Keepsakes')}</dt><dd>{story.keepsakeCount}</dd></div>
-          <div><dt>{t('Duo Lv.')}</dt><dd>{friendship.duoLevel || 1}</dd></div>
         </dl>
       </section>
 
       {error && <div className="duo-care-error" role="alert">{error}</div>}
       {loading && !data && <p className="duo-care-loading" role="status">{t('Opening your shared shelf…')}</p>}
+
+      <section className="duo-story-section" aria-label={t('Shared photos')}>
+        <div className="duo-story-section-head">
+          <div>
+            <h3><Images size={16} aria-hidden="true" /> {t('Shared photos')}</h3>
+            <p>{t('Every photo shared in this chat gathers here automatically.')}</p>
+          </div>
+          {photos.length > 0 && <span className="duo-story-count">{photos.length}</span>}
+        </div>
+
+        {photos.length === 0 ? (
+          <p className="duo-story-empty">{t('No shared photos yet. Any photo you send in chat will show up here.')}</p>
+        ) : (
+          <div className="duo-photo-grid">
+            {photos.map((photo) => {
+              const caption = photo.e2ee ? (photoCaptions[photo.id] || '') : (photo.caption || '');
+              return (
+                <figure key={photo.id} className="duo-photo-tile">
+                  <div className="duo-photo-media">
+                    <ChatPhoto image={photo} alt={caption || `${photo.senderName} ${t('Photo')}`} />
+                  </div>
+                  <figcaption className="duo-photo-meta">
+                    <span className="duo-photo-caption">
+                      {caption ? caption : formatDate(photo.createdAt)}
+                    </span>
+                    {onJumpToEvent && photo.eventId && (
+                      <button
+                        type="button"
+                        className="duo-photo-jump"
+                        aria-label={t('Show in chat')}
+                        title={t('Show in chat')}
+                        onClick={() => onJumpToEvent(photo.eventId)}
+                      >
+                        <ArrowUpRight size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </figcaption>
+                </figure>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <section className="duo-story-section" aria-label={t('Sealed notes')}>
         <div className="duo-story-section-head">

@@ -13,6 +13,8 @@ const { clearRoomTyping, getRoomPresence, setRoomTyping } = require('./chatPrese
 const { publicKey } = require('./clientViews');
 const { sendPushToUser } = require('./webPush');
 const { publishToUser, publishToUsers } = require('./realtimeHub');
+const { validateE2eeEnvelope } = require('./e2eeValidation');
+const Friendship = require('../models/Friendship');
 const MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 
 const duoRoomKey = (friendship) => `duo:${id(friendship._id || friendship)}`;
@@ -106,6 +108,7 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
   const messageKind = meta.kind === 'VOICE' ? 'VOICE' : meta.kind === 'IMAGE' ? 'IMAGE' : 'TEXT';
   return {
     id: id(event._id), type: deleted && event.type === 'CARE_POSTCARD' ? 'MESSAGE' : event.type, mine, actorName: actor, text: deleted ? '' : text,
+    e2ee: !deleted && meta.e2ee ? meta.e2ee : null,
     deleted,
     deletedAt: deleted ? meta.deletedAt : null,
     editedAt: !deleted && meta.editedAt ? meta.editedAt : null,
@@ -120,6 +123,7 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
       actorName: actorName(meta.replyTo.userId, friendship, viewerId),
       kind: String(meta.replyTo.kind || 'TEXT'),
       text: String(meta.replyTo.text || ''),
+      e2ee: meta.replyTo.e2ee || null,
       deleted: Boolean(meta.replyTo.deleted)
     } : null,
     postcard: !deleted && event.type === 'CARE_POSTCARD' ? {
@@ -229,8 +233,19 @@ const loadTimeline = async (friendship, viewerId, { before, focus } = {}) => {
     weeklyReflection: serializeWeeklyReflection(friendship, viewerId),
     miniGame: serializeMiniGame(friendship, viewerId),
     plans: serializePlans(friendship, viewerId),
+    muted: Boolean((friendship.mutedBy || []).some((entry) => id(entry) === id(viewerId))),
     presence: getRoomPresence(duoRoomKey(friendship), duoPartnerId(friendship, viewerId))
   };
+};
+
+const toggleDuoMute = async (friendship, viewerId) => {
+  const viewerStr = id(viewerId);
+  const currentlyMuted = (friendship.mutedBy || []).some((entry) => id(entry) === viewerStr);
+  const update = currentlyMuted
+    ? { $pull: { mutedBy: viewerId } }
+    : { $addToSet: { mutedBy: viewerId } };
+  await Friendship.updateOne({ _id: friendship._id }, update);
+  return { success: true, muted: !currentlyMuted };
 };
 
 const updateDuoPresence = (friendship, viewerId, body = {}) => {
@@ -252,8 +267,9 @@ const updateDuoPresence = (friendship, viewerId, body = {}) => {
 
 const editMessage = async (friendship, viewerId, eventId, body = {}) => {
   if (!mongoose.isValidObjectId(eventId)) fail(400, 'Choose a valid message to edit.');
-  const nextText = typeof body?.text === 'string' ? body.text.trim() : '';
-  if (!nextText) fail(400, 'Message cannot be empty.');
+  const nextE2ee = body?.e2ee ? validateE2eeEnvelope(body.e2ee) : null;
+  const nextText = nextE2ee ? '' : (typeof body?.text === 'string' ? body.text.trim() : '');
+  if (!nextE2ee && !nextText) fail(400, 'Message cannot be empty.');
   if (nextText.length > MESSAGE_MAX_LENGTH) fail(400, `Keep messages under ${MESSAGE_MAX_LENGTH} characters`);
 
   const event = await ContractEvent.findOne({
@@ -272,11 +288,21 @@ const editMessage = async (friendship, viewerId, eventId, body = {}) => {
   const now = new Date();
   await ContractEvent.updateOne(
     { _id: event._id },
-    { $set: { 'metadata.text': nextText, 'metadata.editedAt': now } }
+    {
+      $set: {
+        'metadata.text': nextE2ee ? null : nextText,
+        'metadata.e2ee': nextE2ee,
+        'metadata.editedAt': now
+      }
+    }
   );
   await ContractEvent.updateMany(
     { friendshipId: friendship._id, 'metadata.replyTo.id': id(event._id) },
-    { $set: { 'metadata.replyTo.text': nextText.replace(/\s+/g, ' ').slice(0, 140) } }
+    {
+      $set: nextE2ee
+        ? { 'metadata.replyTo.text': '', 'metadata.replyTo.e2ee': nextE2ee }
+        : { 'metadata.replyTo.text': nextText.replace(/\s+/g, ' ').slice(0, 140), 'metadata.replyTo.e2ee': null }
+    }
   ).catch(() => {});
 
   const fresh = await ContractEvent.findById(event._id).lean();
@@ -291,17 +317,18 @@ const editMessage = async (friendship, viewerId, eventId, body = {}) => {
 const normalizeMessage = (body) => {
   const clientId = String(body.clientId || '');
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(clientId)) fail(400, 'A message retry key is required');
-  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  const e2ee = body.e2ee ? validateE2eeEnvelope(body.e2ee) : null;
+  const text = e2ee ? '' : (typeof body.text === 'string' ? body.text.trim() : '');
   const voiceNoteId = body.voiceNoteId ? String(body.voiceNoteId) : null;
   const imageId = body.imageId ? String(body.imageId) : null;
   const replyToId = body.replyToId ? String(body.replyToId).trim() : null;
   if (voiceNoteId && !mongoose.isValidObjectId(voiceNoteId)) fail(400, 'Invalid voice note');
   if (imageId && !mongoose.isValidObjectId(imageId)) fail(400, 'Invalid photo');
   if (replyToId && !mongoose.isValidObjectId(replyToId)) fail(400, 'Invalid reply target');
-  if (voiceNoteId && (text || imageId)) fail(400, 'Send voice notes as separate messages');
-  if (!text && !voiceNoteId && !imageId) fail(400, 'Write a message, add a photo, or record a voice note');
+  if (voiceNoteId && (text || e2ee || imageId)) fail(400, 'Send voice notes as separate messages');
+  if (!text && !e2ee && !voiceNoteId && !imageId) fail(400, 'Write a message, add a photo, or record a voice note');
   if (text.length > MESSAGE_MAX_LENGTH) fail(400, `Keep messages under ${MESSAGE_MAX_LENGTH} characters`);
-  return { clientId, text, voiceNoteId, imageId, replyToId, kind: voiceNoteId ? 'VOICE' : imageId ? 'IMAGE' : 'TEXT' };
+  return { clientId, text, e2ee, voiceNoteId, imageId, replyToId, kind: voiceNoteId ? 'VOICE' : imageId ? 'IMAGE' : 'TEXT' };
 };
 
 const sendMessage = async (friendship, viewerId, body) => {
@@ -330,21 +357,26 @@ const sendMessage = async (friendship, viewerId, body) => {
       if (target.metadata?.deletedAt) fail(409, 'That message was deleted.');
       const isVoiceTarget = target.metadata?.kind === 'VOICE';
       const isImageTarget = target.metadata?.kind === 'IMAGE';
-      const targetText = String(target.metadata?.text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const targetE2ee = target.metadata?.e2ee || null;
+      const targetText = targetE2ee ? '' : String(target.metadata?.text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
       replyTo = {
         id: id(target._id),
         userId: id(target.userId),
         kind: target.type === 'CARE_POSTCARD' ? 'POSTCARD' : (isVoiceTarget ? 'VOICE' : isImageTarget ? 'IMAGE' : 'TEXT'),
-        text: isVoiceTarget
-          ? 'Voice message'
-          : isImageTarget && !targetText
-            ? 'Photo'
-            : targetText
+        text: targetE2ee
+          ? ''
+          : isVoiceTarget
+            ? 'Voice message'
+            : isImageTarget && !targetText
+              ? 'Photo'
+              : targetText,
+        ...(targetE2ee ? { e2ee: targetE2ee } : {})
       };
     }
     try {
       event = await ContractEvent.create({ friendshipId: friendship._id, userId: viewerId, type: 'MESSAGE', metadata: {
-        clientId: input.clientId, kind: input.kind, text: input.text || null,
+        clientId: input.clientId, kind: input.kind, text: input.e2ee ? null : (input.text || null),
+        ...(input.e2ee ? { e2ee: input.e2ee } : {}),
         voiceNoteId: input.voiceNoteId || null,
         imageId: input.imageId || null,
         ...(replyTo ? { replyTo } : {}),
@@ -391,11 +423,12 @@ const sendMessage = async (friendship, viewerId, body) => {
   const recipientId = id(friendship.user1) === id(viewerId) ? friendship.user2 : friendship.user1;
   const sender = actorName(viewerId, friendship, recipientId);
   if (!event.metadata.notified) {
+    const isEncrypted = Boolean(event.metadata.e2ee);
     const previewSnippet = event.metadata.kind === 'VOICE'
       ? 'Voice message'
       : event.metadata.kind === 'IMAGE'
-        ? (event.metadata.text ? `Photo: ${String(event.metadata.text).slice(0, 110)}` : 'Sent a photo')
-        : String(event.metadata.text || '').slice(0, 120);
+        ? (isEncrypted ? 'Sent a photo' : (event.metadata.text ? `Photo: ${String(event.metadata.text).slice(0, 110)}` : 'Sent a photo'))
+        : (isEncrypted ? 'Sent an encrypted message' : String(event.metadata.text || '').slice(0, 120));
     // Keep one unread notification per conversation, pointing at the latest message.
     try {
       await Notification.updateOne({
@@ -411,16 +444,17 @@ const sendMessage = async (friendship, viewerId, body) => {
       if (error.code !== 11000) throw error;
     }
     await ContractEvent.updateOne({ _id: event._id }, { $set: { 'metadata.notified': true } });
+    const recipientMuted = (friendship.mutedBy || []).some((entry) => id(entry) === id(recipientId));
     void sendPushToUser(recipientId, {
       title: sender,
       body: event.metadata.kind === 'VOICE'
         ? 'Sent a voice message'
         : event.metadata.kind === 'IMAGE'
-          ? (event.metadata.text ? `Sent a photo: ${String(event.metadata.text).slice(0, 140)}` : 'Sent a photo')
-          : String(event.metadata.text || '').slice(0, 160),
+          ? (isEncrypted ? 'Sent a photo' : (event.metadata.text ? `Sent a photo: ${String(event.metadata.text).slice(0, 140)}` : 'Sent a photo'))
+          : (isEncrypted ? 'Sent an encrypted message' : String(event.metadata.text || '').slice(0, 160)),
       url: `/circle/${publicKey(friendship._id, 'contract')}?view=home&event=${id(event._id)}`,
       tag: `duo-${id(friendship._id)}-${id(event._id)}`
-    });
+    }, { muted: recipientMuted });
   }
   clearRoomTyping(duoRoomKey(friendship), viewerId);
   publishToUsers([friendship.user1, friendship.user2], 'duo:message', {
@@ -430,4 +464,4 @@ const sendMessage = async (friendship, viewerId, body) => {
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   return { success: true, item: items[0], duplicate: !isNew };
 };
-module.exports = { loadTimeline, sendMessage, editMessage, updateDuoPresence, timelineView, enrichEvents, normalizeMessage, TIMELINE_TYPES, checkinState };
+module.exports = { loadTimeline, sendMessage, editMessage, toggleDuoMute, updateDuoPresence, timelineView, enrichEvents, normalizeMessage, TIMELINE_TYPES, checkinState };

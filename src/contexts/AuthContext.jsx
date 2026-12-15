@@ -4,6 +4,7 @@ import { clearResourceCache, seedResource } from '../lib/resourceCache';
 import { getBootstrap, RESOURCE_KEYS, seedBootstrap } from '../services/bootstrapService';
 import { unsubscribePushOnLogout } from '../lib/webPushClient';
 import { startRealtimeStream, stopRealtimeStream } from '../lib/realtimeClient';
+import { clearE2eeSession, initE2eeWithPassword, restoreE2eeSession } from '../services/e2eeService';
 
 const AuthContext = createContext(null);
 const withUid = (value) => value ? { ...value, uid: value.id || value._id } : null;
@@ -75,8 +76,12 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const uid = user?.uid || user?.id || user?._id;
-    if (uid) startRealtimeStream(uid);
-    else stopRealtimeStream();
+    if (uid) {
+      startRealtimeStream(uid);
+      void restoreE2eeSession(uid);
+    } else {
+      stopRealtimeStream();
+    }
     return () => { if (!uid) stopRealtimeStream(); };
   }, [user?.uid, user?.id, user?._id]);
 
@@ -89,6 +94,9 @@ export const AuthProvider = ({ children }) => {
       seedResource(RESOURCE_KEYS.user, nextUser);
       setBootstrapData(null);
       setUser(nextUser);
+      if (nextUser?.uid && payload?.password) {
+        void initE2eeWithPassword(nextUser.uid, payload.password);
+      }
       return { success: true, user: nextUser };
     } catch (error) {
       return { success: false, error: error.message };
@@ -111,7 +119,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    const uid = user?.uid || user?.id || user?._id;
     stopRealtimeStream();
+    void clearE2eeSession(uid);
     unsubscribePushOnLogout(localStorage.getItem('token'));
     localStorage.removeItem('token');
     localStorage.removeItem('hakoware_founder_token');
