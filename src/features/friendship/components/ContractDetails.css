@@ -20,7 +20,7 @@
 .contract-detail-share { display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-top:4px; color:var(--text-secondary); font-size:.75rem; }
 .contract-detail-share:disabled { opacity:.6; }
 .contract-detail-actions { display:flex; align-items:center; gap:6px; }
-.contract-detail-action { width:44px; height:44px; display:grid; place-items:center; border-radius:12px; color:var(--text-secondary); border:1px solid var(--border-subtle); }
+.contract-detail-action { width:44px; height:44px; display:grid; place-items:center; border-radius:12px; color:var(--text-secondary); border:1px solid transparent; transition:background-color 140ms var(--ease-out), color 140ms var(--ease-out); }
 .contract-detail-action.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
 .contract-detail-action:disabled { color:var(--text-muted); background:var(--surface-soft); opacity:.6; }
 .contract-detail-first-duo,.contract-detail-discovery,.contract-detail-arrival,.contract-detail-exception { grid-column:1 / -1; padding-top:20px; border-top:1px solid var(--border-subtle); }
@@ -51,7 +51,7 @@
 .contract-detail-social-head p { margin-top:8px; color:var(--text-secondary); font-size:.875rem; line-height:1.5; }
 .contract-detail-social-head small,.contract-detail-waiting { color:var(--text-muted); font-size:.75rem; line-height:1.5; }
 .contract-detail-social-actions { margin-top:12px; }
-.contract-detail-reveal { display:flex; flex-direction:column; gap:8px; padding:16px; border-radius:12px; background:var(--accent-soft); color:var(--text-secondary); font-size:.875rem; }
+.contract-detail-reveal { display:flex; flex-direction:column; gap:8px; padding:8px 0 8px 14px; border-left:2px solid var(--accent-text); border-radius:0; background:transparent; color:var(--text-secondary); font-size:.875rem; }
 .contract-detail-reply-sent { display:block; color:var(--text-muted); font-size:.75rem; margin-top:8px; }
 .contract-reactions { display:flex; gap:8px; margin-top:12px; }
 .contract-reactions button { width:44px; height:44px; font-size:1.25rem; border:1px solid var(--border-subtle); border-radius:10px; }

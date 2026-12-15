@@ -19,18 +19,18 @@
   gap: 14px;
 }
 .stranger-mark {
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-card);
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
   color: var(--accent-text);
   display: grid;
   place-items: center;
 }
 .stranger-mark.is-saved {
-  border-color: var(--aura-green);
-  background: var(--aura-green-glow);
+  border-color: transparent;
+  background: transparent;
   color: var(--aura-green);
 }
 .stranger-eyebrow {

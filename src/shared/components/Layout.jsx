@@ -103,7 +103,7 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
               aria-current={activeTab === item.id ? 'page' : undefined}
             >
               <span className="nav-icon-badge" aria-hidden="true">
-                <item.icon size={18} strokeWidth={2} />
+                <item.icon className="nav-icon" size={18} strokeWidth={1.75} />
               </span>
               <span>{t(item.label)}<small>{t(item.description)}</small></span>
 

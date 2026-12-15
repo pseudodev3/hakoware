@@ -80,7 +80,7 @@
 .privacy-switch.on { background:var(--accent); border-color:transparent; }
 .privacy-switch.on i { transform:translateX(18px); background:var(--accent-ink); }
 .account-logout-label { font-size:.8125rem; font-weight:560; color:var(--text-muted); flex:0 0 auto; }
-.game-sound-preview { display:inline-flex; align-items:center; gap:8px; min-height:40px; padding:0 14px; margin:4px 0 6px; border:1px solid var(--border-subtle); border-radius:var(--radius-full); background:var(--surface-card); color:var(--accent-text); font-size:.8125rem; font-weight:560; }
+.game-sound-preview { display:inline-flex; align-items:center; gap:8px; min-height:40px; padding:0 2px; margin:2px 0 4px; border:0; border-radius:0; background:transparent; color:var(--accent-text); font-size:.8125rem; font-weight:600; }
 .transaction-list { border-top:1px solid var(--border-subtle); background:transparent; }
 .transaction-row { display:flex; justify-content:space-between; gap:20px; align-items:center; padding:14px 2px; border-bottom:1px solid var(--border-subtle); font-size:.875rem; }
 .transaction-row:last-child { border-bottom:0; }

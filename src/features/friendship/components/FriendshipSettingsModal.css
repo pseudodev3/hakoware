@@ -252,14 +252,19 @@
   border-bottom-color: color-mix(in srgb, var(--aura-red) 24%, var(--border-subtle));
 }
 
+.duo-swatch-dot svg,
+.duo-pattern-check svg {
+  stroke-width: 2.6;
+}
+
 .contract-rule-icon {
-  width: 34px;
-  height: 34px;
+  width: 24px;
+  height: 24px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: var(--surface-soft);
+  border-radius: 0;
+  background: transparent;
   color: var(--aura-gold);
 }
 
