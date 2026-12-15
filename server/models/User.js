@@ -85,6 +85,24 @@ const UserSchema = new mongoose.Schema({
   resetPasswordToken: { type: String, select: false },
   resetPasswordExpire: { type: Date, select: false },
   inviteToken: { type: String, select: false, unique: true, sparse: true, default: undefined },
+  e2ee: {
+    publicKey: { type: String, default: null, maxlength: 128 },
+    keyVersion: { type: Number, default: 1, min: 1 },
+    fingerprint: { type: String, default: null, maxlength: 40 },
+    backup: { type: mongoose.Schema.Types.Mixed, default: null, select: false },
+    recoveryBackup: { type: mongoose.Schema.Types.Mixed, default: null, select: false },
+    updatedAt: { type: Date, default: null }
+  },
+  quietHours: {
+    type: new mongoose.Schema({
+      enabled: { type: Boolean, default: false },
+      startHour: { type: Number, default: 22, min: 0, max: 23 },
+      endHour: { type: Number, default: 8, min: 0, max: 23 },
+      tzOffsetMinutes: { type: Number, default: 0, min: -840, max: 840 }
+    }, { _id: false }),
+    default: () => ({}),
+    select: false
+  },
   suspendedAt: { type: Date, default: null, select: false },
   suspendedReason: { type: String, default: '', maxlength: 240, select: false }
 }, { timestamps: true });

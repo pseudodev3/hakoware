@@ -208,13 +208,57 @@ const removeSubscription = async (userId, endpoint = null) => {
   return { success: true };
 };
 
+const normalizeQuietHours = (raw = {}) => {
+  const enabled = Boolean(raw?.enabled);
+  const startHour = Number.isInteger(Number(raw?.startHour)) ? Math.max(0, Math.min(23, Number(raw.startHour))) : 22;
+  const endHour = Number.isInteger(Number(raw?.endHour)) ? Math.max(0, Math.min(23, Number(raw.endHour))) : 8;
+  const tzOffsetMinutes = Number.isFinite(Number(raw?.tzOffsetMinutes))
+    ? Math.max(-840, Math.min(840, Math.round(Number(raw.tzOffsetMinutes))))
+    : 0;
+  return { enabled, startHour, endHour, tzOffsetMinutes };
+};
+
+const isInQuietHours = (quietHours, now = new Date()) => {
+  if (!quietHours?.enabled) return false;
+  const { startHour, endHour, tzOffsetMinutes } = normalizeQuietHours(quietHours);
+  if (startHour === endHour) return false;
+  const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const localMinutes = ((utcMinutes - tzOffsetMinutes) % 1440 + 1440) % 1440;
+  const localHour = Math.floor(localMinutes / 60);
+  if (startHour < endHour) {
+    return localHour >= startHour && localHour < endHour;
+  }
+  return localHour >= startHour || localHour < endHour;
+};
+
+const getPushPreferences = async (userId) => {
+  const user = await User.findById(userId).select('+quietHours').lean();
+  if (!user) fail(404, 'Account not found.');
+  return { quietHours: normalizeQuietHours(user.quietHours || {}) };
+};
+
+const savePushPreferences = async (userId, body = {}) => {
+  const next = normalizeQuietHours(body?.quietHours || body);
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: { quietHours: next } },
+    { returnDocument: 'after' }
+  ).select('+quietHours').lean();
+  if (!user) fail(404, 'Account not found.');
+  return { quietHours: normalizeQuietHours(user.quietHours || next) };
+};
+
 const sendPushToUser = async (userId, message = {}, options = {}) => {
   if (!ensureVapid() || !userId) return { sent: 0, failed: 0, total: 0, deliveries: [], skipped: true };
+  if (options?.muted) return { sent: 0, failed: 0, total: 0, deliveries: [], skipped: true, reason: 'muted' };
   try {
     const [user, unreadCount] = await Promise.all([
-      User.findById(userId).select('+pushSubscriptions').lean(),
+      User.findById(userId).select('+pushSubscriptions +quietHours').lean(),
       Notification.countDocuments({ toUserId: userId, read: false, type: { $ne: 'CONTRACT_INVITE' } }).catch(() => null)
     ]);
+    if (!options?.bypassQuietHours && isInQuietHours(user?.quietHours)) {
+      return { sent: 0, failed: 0, total: 0, deliveries: [], skipped: true, reason: 'quiet_hours' };
+    }
     const subs = Array.isArray(user?.pushSubscriptions) ? user.pushSubscriptions : [];
     if (!subs.length) return { sent: 0, failed: 0, total: 0, deliveries: [] };
 
@@ -313,7 +357,7 @@ const sendTestPush = async (userId, { endpoint } = {}) => {
       url: '/?view=settings',
       tag: `hakoware-test-${Date.now()}`
     },
-    { targetEndpoint }
+    { targetEndpoint, bypassQuietHours: true }
   );
 
   if (targetEndpoint && result.currentDeviceDelivered === false) {
@@ -346,6 +390,10 @@ module.exports = {
   saveSubscription,
   rotateSubscription,
   removeSubscription,
+  isInQuietHours,
+  normalizeQuietHours,
+  getPushPreferences,
+  savePushPreferences,
   sendPushToUser,
   sendTestPush
 };

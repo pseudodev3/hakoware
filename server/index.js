@@ -62,14 +62,18 @@ app.get('/brand/hakoware-mark-v2.jpg', (req, res) => {
 });
 
 app.use(cors(require('./services/siteCors').createCorsOptions()));
-// Signature verification requires the original bytes, before JSON parsing.
-app.use('/api/payments/stripe/webhook', require('./routes/stripeWebhook'));
-app.use('/api/payments/nowpayments/webhook', require('./routes/nowpaymentsWebhook'));
+// Legacy real-money payment webhooks stay unmounted when Aura-only cosmetics are active.
+if (process.env.COSMETIC_SALES_ENABLED === 'true') {
+  // Signature verification requires the original bytes, before JSON parsing.
+  app.use('/api/payments/stripe/webhook', require('./routes/stripeWebhook'));
+  app.use('/api/payments/nowpayments/webhook', require('./routes/nowpaymentsWebhook'));
+}
 app.use(express.json({ limit: '1mb' }));
 app.use(requestGuard);
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/bootstrap', require('./routes/bootstrap'));
+app.use('/api/e2ee', require('./routes/e2ee'));
 app.use('/api/friendships', require('./routes/contractTimeline'));
 app.use('/api/friendships', require('./routes/friendships'));
 app.use('/api/voice-notes', require('./routes/voiceNotes'));

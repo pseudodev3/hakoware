@@ -26,8 +26,9 @@ export const people = {
     return data;
   },
   reactMessage: (id, messageId, emoji) => api.post(`/people/connections/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/react`, { emoji }),
-  editMessage: async (id, messageId, text) => {
-    const data = await api.patch(`/people/connections/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`, { text });
+  editMessage: async (id, messageId, payload) => {
+    const body = typeof payload === 'string' ? { text: payload } : payload;
+    const data = await api.patch(`/people/connections/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`, body);
     invalidateResource(chatKey(id));
     return data;
   },

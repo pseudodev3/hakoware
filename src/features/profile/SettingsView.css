@@ -209,6 +209,101 @@ a.account-logout-row {
 }
 .settings-btn-primary:disabled,
 .settings-btn-danger:disabled { opacity: .5; }
+.settings-quiet-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 10px 4px 14px 42px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.settings-quiet-range label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.settings-quiet-range select {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-active);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: .84375rem;
+  font-family: inherit;
+  outline: none;
+}
+.settings-quiet-range select:focus {
+  border-color: var(--accent-text);
+}
+.settings-e2ee-panel {
+  gap: 14px;
+}
+.settings-e2ee-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: .78rem;
+  color: var(--text-secondary);
+}
+.settings-e2ee-meta > span {
+  font-weight: 600;
+}
+.settings-e2ee-meta > code,
+.settings-e2ee-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: .8125rem;
+  font-weight: 620;
+  letter-spacing: .04em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.settings-e2ee-recovery {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-e2ee-recovery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 380px;
+}
+.settings-e2ee-recovery-head > span {
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.settings-e2ee-recovery-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.settings-e2ee-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: .75rem;
+  font-weight: 640;
+  color: var(--accent-text);
+}
+.settings-e2ee-note {
+  font-size: .75rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  max-width: 48ch;
+}
+.settings-e2ee-subform,
+.settings-e2ee-reset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .settings-legal-links a {
   display: inline-flex;
   align-items: center;
@@ -247,7 +342,8 @@ a.account-logout-row {
   .settings-theme-segment {
     margin-left: 42px;
   }
-  .settings-inline-form {
+  .settings-inline-form,
+  .settings-quiet-range {
     padding-left: 4px;
   }
 }

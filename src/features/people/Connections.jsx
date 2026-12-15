@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Copy, EyeOff, ImagePlus, LoaderCircle, MessageCircle, MoreHorizontal, Pencil, Reply, Send, SmilePlus, Sparkles, Swords, Trash2, UserCheck, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, Copy, EyeOff, ImagePlus, LoaderCircle, Lock, MessageCircle, MoreHorizontal, Pencil, Reply, Send, SmilePlus, Sparkles, Swords, Trash2, UserCheck, X } from 'lucide-react';
 import { isRealtimeConnected, subscribeRealtime } from '../../lib/realtimeClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { people, connectionAction, peekConnectionChat, peekConnections, prefetchConnectionChat, seedConnectionChat, seeConnection } from '../../services/peopleService';
+import { decryptEnvelope, encryptForPeer, getE2eeSnapshot, getPeerE2eeKey, unlockE2eeWithSecret } from '../../services/e2eeService';
 import { ChatMessageText } from '../../shared/components/ChatMessageText';
 import { applyComposerFormatShortcut } from '../../lib/chatFormat';
 import { ChatPhoto } from '../../shared/components/ChatPhoto';
@@ -18,8 +19,13 @@ const EDIT_WINDOW_MS = 15 * 60 * 1000;
 const canEditConnMessage = (msg) => Boolean(
   msg?.fromMe
   && !msg.deleted
+  && !msg.e2eeLocked
+  && !msg.e2eePending
   && msg.text
   && Date.now() - new Date(msg.createdAt).getTime() <= EDIT_WINDOW_MS
+);
+const connE2eeKey = (msgId, env, prefix = 'msg') => (
+  env?.iv && env?.ct ? `${prefix}:${msgId}:${env.iv}:${env.ct}` : null
 );
 
 export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
@@ -43,6 +49,17 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   const [pendingMessages, setPendingMessages] = useState([]);
   const [attachedPhoto, setAttachedPhoto] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [e2eeState, setE2eeState] = useState(() => getE2eeSnapshot());
+  const [e2eeActive, setE2eeActive] = useState(false);
+  const [decryptedMap, setDecryptedMap] = useState(() => ({}));
+  const decryptedMapRef = useRef(decryptedMap);
+  decryptedMapRef.current = decryptedMap;
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockKind, setUnlockKind] = useState('password');
+  const [unlockSecret, setUnlockSecret] = useState('');
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+  const connPartnerId = String(data?.connection?.partner?.id || data?.connection?.partner?._id || data?.connection?.partner?.uid || '');
   const alive = useRef(false), sequence = useRef(0), busyRef = useRef(false), context = useRef(''), messages = useRef(null), acknowledged = useRef('');
   const latestConnectionRef = useRef(connectionId ? initialCached?.connection || null : null), sendQueueRef = useRef([]), drainingRef = useRef(false);
   const composerRef = useRef(null), photoInputRef = useRef(null), typingActiveRef = useRef(false), lastTypingPingRef = useRef(0), typingStopTimerRef = useRef(null), prevPartnerTypingRef = useRef(false), jumpTimerRef = useRef(null);
@@ -148,13 +165,126 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
   useLayoutEffect(followPreview, [data?.messages, pendingMessages, presence?.typing, replyTo, followPreview]);
   const hasChat = Boolean(connectionId && data?.connection);
   useEffect(() => { if (hasChat && messages.current) messages.current.scrollTop = messages.current.scrollHeight; }, [hasChat]);
+  useEffect(() => {
+    const syncE2ee = (event) => setE2eeState(event?.detail || getE2eeSnapshot());
+    window.addEventListener('hakoware-e2ee-change', syncE2ee);
+    return () => window.removeEventListener('hakoware-e2ee-change', syncE2ee);
+  }, []);
+  useEffect(() => {
+    if (!connectionId || !connPartnerId) {
+      setE2eeActive(false);
+      return undefined;
+    }
+    let active = true;
+    void (async () => {
+      const peer = await getPeerE2eeKey(connPartnerId);
+      if (active) setE2eeActive(Boolean(e2eeState.status === 'ready' && peer?.publicKey));
+    })();
+    return () => { active = false; };
+  }, [connectionId, connPartnerId, e2eeState.status, e2eeState.publicKey]);
+  useEffect(() => {
+    if (!connectionId || !data?.messages?.length || !connPartnerId) return undefined;
+    const scopeId = data.connection?.id || connectionId;
+    const jobs = [];
+    for (const msg of data.messages) {
+      if (!msg || msg.deleted) continue;
+      if (msg.e2ee) {
+        const k = connE2eeKey(msg.id, msg.e2ee, 'msg');
+        if (k && !decryptedMapRef.current[k]?.ok) {
+          jobs.push({ k, envelope: msg.e2ee, senderId: msg.fromMe ? userId : connPartnerId });
+        }
+      }
+      if (msg.replyTo?.e2ee) {
+        const rk = connE2eeKey(msg.id, msg.replyTo.e2ee, 'reply');
+        if (rk && !decryptedMapRef.current[rk]?.ok) {
+          jobs.push({ k: rk, envelope: msg.replyTo.e2ee, senderId: msg.replyTo.fromMe ? userId : connPartnerId });
+        }
+      }
+    }
+    if (!jobs.length) return undefined;
+    let active = true;
+    void (async () => {
+      const updates = {};
+      for (const job of jobs) {
+        const res = await decryptEnvelope({ userId, scopeId, senderId: job.senderId, envelope: job.envelope });
+        if (!active) return;
+        updates[job.k] = res;
+      }
+      if (active && Object.keys(updates).length) {
+        setDecryptedMap((prev) => ({ ...prev, ...updates }));
+      }
+    })();
+    return () => { active = false; };
+  }, [connectionId, data?.connection?.id, data?.messages, userId, connPartnerId, e2eeState.status, e2eeState.publicKey]);
+  const resolvedMessages = useMemo(() => (data?.messages || []).map((msg) => {
+    if (!msg) return msg;
+    let resolvedText = msg.text;
+    let e2eeLocked = false;
+    let e2eePending = false;
+    if (msg.e2ee && !msg.deleted) {
+      const k = connE2eeKey(msg.id, msg.e2ee, 'msg');
+      const entry = k ? decryptedMap[k] : null;
+      if (entry?.ok) {
+        resolvedText = entry.text;
+      } else if (entry?.locked || e2eeState.status === 'locked' || e2eeState.status === 'unsupported') {
+        resolvedText = '';
+        e2eeLocked = true;
+      } else {
+        resolvedText = '';
+        e2eePending = true;
+      }
+    }
+    let resolvedReply = msg.replyTo;
+    if (msg.replyTo?.e2ee) {
+      const rk = connE2eeKey(msg.id, msg.replyTo.e2ee, 'reply');
+      const rEntry = rk ? decryptedMap[rk] : null;
+      resolvedReply = {
+        ...msg.replyTo,
+        text: rEntry?.ok ? rEntry.text : t('Encrypted message')
+      };
+    }
+    if (resolvedText === msg.text && resolvedReply === msg.replyTo && !e2eeLocked && !e2eePending && !msg.e2ee) {
+      return msg;
+    }
+    return {
+      ...msg,
+      text: resolvedText,
+      replyTo: resolvedReply,
+      e2eeLocked,
+      e2eePending,
+      e2eeEncrypted: Boolean(msg.e2ee)
+    };
+  }), [data?.messages, decryptedMap, e2eeState.status, t]);
+  const hasLockedMessages = useMemo(
+    () => resolvedMessages.some((msg) => msg.e2eeLocked),
+    [resolvedMessages]
+  );
+  const handleUnlockE2ee = async (event) => {
+    event.preventDefault();
+    if (unlockBusy || !unlockSecret.trim()) return;
+    setUnlockBusy(true);
+    setUnlockError('');
+    try {
+      await unlockE2eeWithSecret(userId, unlockSecret.trim(), unlockKind);
+      if (!alive.current) return;
+      setUnlockSecret('');
+      setUnlockOpen(false);
+      setDecryptedMap({});
+    } catch (err) {
+      if (alive.current) setUnlockError(err.message || t('Could not unlock your messages.'));
+    } finally {
+      if (alive.current) setUnlockBusy(false);
+    }
+  };
   const startReply = (message) => {
     closeActionMenu();
     setReplyTo({
       id: message.id,
       fromMe: Boolean(message.fromMe),
       actorName: message.fromMe ? t('You') : (data?.connection?.partner?.displayName || t('Connected')),
-      text: String(message.text || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (message.image ? t('Photo') : '')
+      text: message.e2eeLocked
+        ? t('Encrypted message')
+        : String(message.text || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (message.image ? t('Photo') : '')
     });
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   };
@@ -253,8 +383,19 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
             });
             job.uploadedImageId = uploaded.id || uploaded._id;
           }
+          const partnerIdForSend = String(conn.partner?.id || conn.partner?._id || conn.partner?.uid || '');
+          let encryptedPayload = null;
+          if (job.text && partnerIdForSend) {
+            const enc = await encryptForPeer({
+              userId,
+              peerId: partnerIdForSend,
+              scopeId: conn.id || connectionId,
+              plaintext: job.text
+            });
+            if (enc.encrypted && enc.e2ee) encryptedPayload = enc.e2ee;
+          }
           const values = {
-            text: job.text,
+            ...(encryptedPayload ? { e2ee: encryptedPayload } : { text: job.text }),
             ...(job.uploadedImageId ? { imageId: job.uploadedImageId } : {}),
             ...(job.replyToId ? { replyToId: job.replyToId } : {})
           };
@@ -265,6 +406,13 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
           const result = await people.chat(connectionId);
           if (alive.current && requestContext === context.current) {
             latestConnectionRef.current = result.connection;
+            if (encryptedPayload && job.text) {
+              const matched = (result.messages || []).find((m) => m.e2ee?.iv === encryptedPayload.iv && m.e2ee?.ct === encryptedPayload.ct);
+              if (matched) {
+                const k = connE2eeKey(matched.id, matched.e2ee, 'msg');
+                if (k) setDecryptedMap((prev) => ({ ...prev, [k]: { ok: true, locked: false, text: job.text } }));
+              }
+            }
             setData(current => ({
               ...result,
               messages: [...(current?.messages || []).filter(value => value.sequence < (result.messages[0]?.sequence || Infinity)), ...result.messages],
@@ -329,7 +477,7 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
     closeActionMenu();
     setReplyTo(null);
     clearAttachedPhoto();
-    setEditingMessage({ id: message.id, text: message.text });
+    setEditingMessage({ id: message.id, text: message.text, e2eeEncrypted: Boolean(message.e2eeEncrypted) });
     setText(message.text || '');
     requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   };
@@ -348,15 +496,34 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
     setEditBusy(true);
     setError('');
     try {
-      const res = await people.editMessage(connectionId, editingMessage.id, clean);
+      let editPayload = clean;
+      if ((e2eeActive || editingMessage.e2eeEncrypted) && connPartnerId) {
+        const enc = await encryptForPeer({
+          userId,
+          peerId: connPartnerId,
+          scopeId: data?.connection?.id || connectionId,
+          plaintext: clean
+        });
+        if (enc.encrypted && enc.e2ee) editPayload = { e2ee: enc.e2ee };
+      }
+      const res = await people.editMessage(connectionId, editingMessage.id, editPayload);
       if (!alive.current) return;
+      if (res?.e2ee) {
+        const k = connE2eeKey(editingMessage.id, res.e2ee, 'msg');
+        if (k) setDecryptedMap((prev) => ({ ...prev, [k]: { ok: true, locked: false, text: clean } }));
+      }
       setData((current) => {
         if (!current?.messages) return current;
         const next = {
           ...current,
           messages: current.messages.map((item) => (
             item.id === editingMessage.id
-              ? { ...item, text: res?.text || clean, editedAt: res?.editedAt || new Date().toISOString() }
+              ? {
+                  ...item,
+                  text: res?.e2ee ? '' : (res?.text || clean),
+                  e2ee: res?.e2ee || null,
+                  editedAt: res?.editedAt || new Date().toISOString()
+                }
               : item
           ))
         };
@@ -519,10 +686,46 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         <button type="button" className="people-text-button" onClick={() => onNavigate('arena', { section: 'duels', duelId: data.connection.id })}><Swords size={16} />{t('Card duel')}</button>
         <button type="button" className="people-text-button" onClick={() => onAddFriend(data.connection.partner)}>{t('Start a Duo')}</button>
       </div>
+      {(e2eeState.status === 'locked' || hasLockedMessages) && (
+        <div className="connection-unlock-strip" role="region" aria-label={t('Encrypted messages')}>
+          <div className="connection-unlock-head">
+            <Lock size={14} aria-hidden="true" />
+            <span>{t('Encrypted messages are locked on this device')}</span>
+            {!unlockOpen && (
+              <button type="button" className="connection-unlock-btn" onClick={() => setUnlockOpen(true)}>{t('Unlock')}</button>
+            )}
+          </div>
+          {unlockOpen && (
+            <form className="connection-unlock-form" onSubmit={handleUnlockE2ee}>
+              <div className="friend-unlock-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={unlockKind === 'password'} className={unlockKind === 'password' ? 'is-active' : ''} onClick={() => { setUnlockKind('password'); setUnlockError(''); }}>{t('Password')}</button>
+                <button type="button" role="tab" aria-selected={unlockKind === 'recovery'} className={unlockKind === 'recovery' ? 'is-active' : ''} onClick={() => { setUnlockKind('recovery'); setUnlockError(''); }}>{t('Recovery key')}</button>
+              </div>
+              <div className="friend-unlock-row">
+                <input
+                  type={unlockKind === 'password' ? 'password' : 'text'}
+                  autoComplete={unlockKind === 'password' ? 'current-password' : 'off'}
+                  placeholder={unlockKind === 'password' ? t('Account password') : 'HKW-XXXX-XXXX-XXXX-XXXX-XXXX'}
+                  value={unlockSecret}
+                  onChange={(event) => setUnlockSecret(event.target.value)}
+                  required
+                />
+                <button type="submit" className="friend-unlock-submit" disabled={unlockBusy || !unlockSecret.trim()}>
+                  {unlockBusy ? t('Unlocking…') : t('Unlock')}
+                </button>
+                <button type="button" className="friend-strip-close" aria-label={t('Close')} onClick={() => setUnlockOpen(false)}>
+                  <X size={15} />
+                </button>
+              </div>
+              {unlockError && <p className="friend-unlock-error" role="alert">{unlockError}</p>}
+            </form>
+          )}
+        </div>
+      )}
       <div className="connection-messages" ref={messages} onScroll={() => { const list = messages.current; nearBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 100; }} role="log" aria-label="Messages" aria-live="polite" aria-relevant="additions text">
         {data.next && <button type="button" className="people-text-button" disabled={older} onClick={() => void loadOlder()}>{older ? t('Loading…') : t('Earlier messages')}</button>}
-        {!data.messages.length && <div className="people-empty"><MessageCircle size={27} /><h2>{t('You’re connected.')}</h2><p>{t('Say hello. No feeds, no daily pressure until you choose a Duo.')}</p></div>}
-        {data.messages.map(message => {
+        {!resolvedMessages.length && <div className="people-empty"><MessageCircle size={27} /><h2>{t('You’re connected.')}</h2><p>{t('Say hello. No feeds, no daily pressure until you choose a Duo.')}</p></div>}
+        {resolvedMessages.map(message => {
           const myEmojis = new Set((message.reactions || []).filter((r) => r.mine).map((r) => r.emoji));
           const confirmingDelete = confirmDeleteId === message.id;
           const timeText = new Date(message.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' });
@@ -616,14 +819,41 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                           </button>
                         )}
                         {message.image && <ChatPhoto image={message.image} alt={t('Photo')} onLoaded={followPreview} />}
-                        <div className={`connection-message-body ${message.text ? 'is-text-flow' : ''} ${message.image && !message.text ? 'is-photo-only' : ''}`}>
-                          {message.text ? (
+                        <div className={`connection-message-body ${message.text && !message.e2eeLocked ? 'is-text-flow' : ''} ${message.image && !message.text && !message.e2eeLocked ? 'is-photo-only' : ''}`}>
+                          {message.e2eeLocked ? (
+                            <>
+                              <button
+                                type="button"
+                                className="friend-message-locked-copy"
+                                onClick={(event) => { event.stopPropagation(); setUnlockOpen(true); }}
+                              >
+                                <Lock size={12} aria-hidden="true" />
+                                <span>{t('Encrypted message · Unlock to read')}</span>
+                              </button>
+                              {timeMeta}
+                            </>
+                          ) : message.e2eePending ? (
+                            <>
+                              <p className="connection-message-deleted-copy">{t('Decrypting…')}</p>
+                              {timeMeta}
+                            </>
+                          ) : message.text ? (
                             <ChatMessageText text={message.text} kind="connection" messageId={message.id} onLayout={followPreview} meta={timeMeta} />
                           ) : timeMeta}
                         </div>
                       </>
                     )}
                   </div>
+                  {!message.deleted && message.reactions?.length > 0 && (
+                    <div className="connection-reactions-row" role="group" aria-label={t('Message reactions')}>
+                      {message.reactions.map((entry) => (
+                        <button key={entry.emoji} type="button" className={`friend-reaction-pill ${entry.mine ? 'is-mine' : ''}`} aria-pressed={entry.mine} onClick={() => void handleReactMessage(message, entry.emoji)}>
+                          <span>{entry.emoji}</span>
+                          {entry.count > 1 && <small>{entry.count}</small>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 {!message.deleted && (
                   <button type="button" data-action-trigger="true" className={`connection-reply-btn ${actionMenu?.id === message.id ? 'is-open' : ''}`} aria-label={t('Message actions')} aria-expanded={actionMenu?.id === message.id} onClick={(event) => toggleActionMenu(message.id, event.currentTarget)}>
@@ -631,16 +861,6 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
                   </button>
                 )}
               </div>
-              {!message.deleted && message.reactions?.length > 0 && (
-                <div className="connection-reactions-row" role="group" aria-label={t('Message reactions')}>
-                  {message.reactions.map((entry) => (
-                    <button key={entry.emoji} type="button" className={`friend-reaction-pill ${entry.mine ? 'is-mine' : ''}`} aria-pressed={entry.mine} onClick={() => void handleReactMessage(message, entry.emoji)}>
-                      <span>{entry.emoji}</span>
-                      {entry.count > 1 && <small>{entry.count}</small>}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           );
         })}
@@ -731,7 +951,10 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         </div>
         <button type="submit" className="connection-compose-send" aria-label={editingMessage ? t('Save edit') : t('Send message')} disabled={editBusy || (!text.trim() && !attachedPhoto)}>{editingMessage ? <Check size={19} strokeWidth={2.2} /> : <Send size={18} strokeWidth={2} />}</button>
       </form>
-      <p className="people-note connection-note">{t('A Duo adds a shared rhythm only when you both accept it.')}</p>
+      <p className="people-note connection-note">
+        {e2eeActive && <><Lock size={12} className="connection-e2ee-icon" aria-hidden="true" /> {t('End-to-end encrypted')} · </>}
+        {t('A Duo adds a shared rhythm only when you both accept it.')}
+      </p>
     </>}
   </section>;
   const connections = data?.connections || [], pending = connections.filter(value => value.status === 'PENDING'), accepted = connections.filter(value => value.status === 'CONNECTED');

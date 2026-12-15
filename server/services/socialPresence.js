@@ -74,7 +74,13 @@ const formatPulseEvent = (event, friendship, viewerId) => {
 
   switch (event.type) {
     case 'MESSAGE':
-      text = metadata.kind === 'VOICE' ? `${actor} sent a voice message.` : `${actor}: ${String(metadata.text || '').slice(0, 120)}`;
+      text = metadata.kind === 'VOICE'
+        ? `${actor} sent a voice message.`
+        : metadata.e2ee
+          ? (metadata.kind === 'IMAGE' ? `${actor} sent a photo.` : `${actor} sent an encrypted message.`)
+          : metadata.kind === 'IMAGE'
+            ? (metadata.text ? `${actor}: Photo: ${String(metadata.text).slice(0, 100)}` : `${actor} sent a photo.`)
+            : `${actor}: ${String(metadata.text || '').slice(0, 120)}`;
       tone = 'gold';
       break;
     case 'CHECKIN':
@@ -260,16 +266,21 @@ const buildSocialPresence = async (userId, friendships, sinceValue) => {
   for (const event of messageEvents) {
     const state = contractState[idString(event.friendshipId)];
     if (!state || state.lastMessage) continue;
+    const hasE2ee = !event.metadata?.deletedAt && Boolean(event.metadata?.e2ee);
     const lastText = event.metadata?.deletedAt
       ? 'Message deleted'
       : event.metadata?.kind === 'VOICE'
         ? 'Voice message'
         : event.metadata?.kind === 'IMAGE'
-          ? (event.metadata?.text ? `Photo: ${String(event.metadata.text).slice(0, 110)}` : 'Photo')
-          : String(event.metadata?.text || '').slice(0, 120);
+          ? (hasE2ee ? 'Photo' : (event.metadata?.text ? `Photo: ${String(event.metadata.text).slice(0, 110)}` : 'Photo'))
+          : (hasE2ee ? 'Encrypted message' : String(event.metadata?.text || '').slice(0, 120));
     state.lastMessage = {
-      id: idString(event._id), mine: idString(event.userId) === idString(userId),
+      id: idString(event._id),
+      mine: idString(event.userId) === idString(userId),
+      senderId: idString(event.userId),
+      kind: event.metadata?.kind || 'TEXT',
       text: lastText,
+      e2ee: hasE2ee ? event.metadata.e2ee : null,
       createdAt: event.createdAt
     };
   }

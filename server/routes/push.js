@@ -4,9 +4,11 @@ const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rateLimit');
 const { sendRouteError } = require('../services/httpError');
 const {
+  getPushPreferences,
   getVapidConfig,
   removeSubscription,
   rotateSubscription,
+  savePushPreferences,
   saveSubscription,
   sendTestPush
 } = require('../services/webPush');
@@ -61,6 +63,22 @@ router.post('/rotate', rotateLimiter, async (req, res) => {
     return res.json(await rotateSubscription(req.body));
   } catch (error) {
     return sendRouteError(res, error, 'Could not refresh push subscription');
+  }
+});
+
+router.get('/preferences', auth, async (req, res) => {
+  try {
+    return res.json(await getPushPreferences(req.user.id));
+  } catch (error) {
+    return sendRouteError(res, error, 'Could not load notification preferences');
+  }
+});
+
+router.put('/preferences', auth, subLimiter, async (req, res) => {
+  try {
+    return res.json(await savePushPreferences(req.user.id, req.body));
+  } catch (error) {
+    return sendRouteError(res, error, 'Could not save notification preferences');
   }
 });
 

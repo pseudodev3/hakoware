@@ -114,6 +114,47 @@ const getStory = async (friendship, viewerId) => {
     .slice()
     .sort((a, b) => new Date(a.unlockAt) - new Date(b.unlockAt))
     .map((item) => serializeCapsule(item, viewerId, now));
+  const photoEvents = await ContractEvent.find({
+    friendshipId: fresh._id,
+    type: 'MESSAGE',
+    'metadata.imageId': { $ne: null },
+    'metadata.deletedAt': { $exists: false }
+  }).sort({ createdAt: -1 }).limit(60).lean();
+  const photoImageIds = photoEvents
+    .map((evt) => evt.metadata?.imageId)
+    .filter((value) => mongoose.isValidObjectId(value));
+  const photoRecords = photoImageIds.length
+    ? await ChatImage.find({
+      _id: { $in: photoImageIds },
+      friendshipId: fresh._id,
+      status: 'COMMITTED'
+    }).select('_id width height').lean()
+    : [];
+  const photoById = new Map(photoRecords.map((rec) => [id(rec._id), rec]));
+  const photos = photoEvents
+    .map((evt) => {
+      const img = photoById.get(id(evt.metadata?.imageId));
+      if (!img) return null;
+      const fromMe = id(evt.userId) === id(viewerId);
+      const senderName = fromMe
+        ? 'You'
+        : id(evt.userId) === id(fresh.user1)
+          ? (fresh.user1DisplayName || 'Your friend')
+          : (fresh.user2DisplayName || 'Your friend');
+      return {
+        id: id(img._id),
+        eventId: id(evt._id),
+        imageUrl: `/api/chat-images/${id(img._id)}/file`,
+        width: img.width || null,
+        height: img.height || null,
+        caption: evt.metadata?.e2ee ? '' : String(evt.metadata?.text || ''),
+        e2ee: evt.metadata?.e2ee || null,
+        mine: fromMe,
+        senderName,
+        createdAt: evt.createdAt
+      };
+    })
+    .filter(Boolean);
   return {
     story: {
       daysTogether,
@@ -122,10 +163,12 @@ const getStory = async (friendship, viewerId) => {
       duoTitle: fresh.duoTitle || 'New Contract',
       duoName: fresh.identity?.name || '',
       keepsakeCount: keepsakes.length,
+      photoCount: photos.length,
       sealedCapsuleCount: capsules.filter((c) => !c.opened && !c.unlocked).length,
       readyCapsuleCount: capsules.filter((c) => !c.opened && c.unlocked).length
     },
     keepsakes,
+    photos,
     capsules,
     gifts: (fresh.duoGifts || []).slice().reverse().map((g) => ({
       id: id(g._id),
@@ -174,7 +217,10 @@ const saveKeepsake = async (friendship, viewerId, body = {}) => {
     authorName = id(event.userId) === id(fresh.user1)
       ? (fresh.user1DisplayName || 'Your friend')
       : (fresh.user2DisplayName || 'Your friend');
-    text = String(event.metadata?.text || (isVoice ? 'Saved voice message' : '')).trim().slice(0, 600);
+    const providedText = typeof body.text === 'string' ? body.text.trim().slice(0, 600) : '';
+    text = event.metadata?.e2ee
+      ? providedText
+      : String(event.metadata?.text || (isVoice ? 'Saved voice message' : '')).trim().slice(0, 600);
   }
 
   if (!text || text.length > 600) fail(400, 'Write a memory of 1–600 characters.');
@@ -453,6 +499,7 @@ const deleteContractMessage = async (friendship, viewerId, eventId) => {
         $set: {
           'metadata.deletedAt': now,
           'metadata.text': '',
+          'metadata.e2ee': null,
           'metadata.reactions': {},
           'metadata.voiceNoteId': null,
           'metadata.imageId': null
@@ -464,7 +511,7 @@ const deleteContractMessage = async (friendship, viewerId, eventId) => {
     await Promise.all([
       ContractEvent.updateMany(
         { friendshipId: friendship._id, 'metadata.replyTo.id': id(event._id) },
-        { $set: { 'metadata.replyTo.text': 'Message deleted', 'metadata.replyTo.deleted': true } }
+        { $set: { 'metadata.replyTo.text': 'Message deleted', 'metadata.replyTo.e2ee': null, 'metadata.replyTo.deleted': true } }
       ).catch(() => {}),
       Friendship.updateOne(
         { _id: friendship._id },

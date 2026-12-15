@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, LockOpen, MessageCircle } from 'lucide-react';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { canCheckin, friendSummary, getContractSides } from '../contractState';
@@ -8,6 +8,7 @@ import { duoStyle } from '../../../lib/duoIdentity';
 import { DuoCover } from '../../../shared/components/DuoIdentity';
 import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
 import { prefetchContractTimeline } from '../../../services/friendshipService';
+import { decryptEnvelope } from '../../../services/e2eeService';
 
 export const FriendCard = ({ friendship, currentUserId, socialState, socialStatus = 'ready', onOpen, onAction }) => {
   const { lang, t } = useLanguage();
@@ -18,8 +19,43 @@ export const FriendCard = ({ friendship, currentUserId, socialState, socialStatu
   const id = friendship._id || friendship.id;
   const latest = socialState?.lastMessage;
   const activity = socialState?.recentActivity?.[0];
+  const [decryptedPreview, setDecryptedPreview] = useState(null);
+  const [e2eeTick, setE2eeTick] = useState(0);
+
+  useEffect(() => {
+    const onChange = () => setE2eeTick((n) => n + 1);
+    window.addEventListener('hakoware-e2ee-change', onChange);
+    return () => window.removeEventListener('hakoware-e2ee-change', onChange);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!latest?.e2ee) {
+      setDecryptedPreview(null);
+      return undefined;
+    }
+    const senderId = latest.senderId || (latest.mine ? currentUserId : (partner?._id || partner?.id));
+    void decryptEnvelope({
+      userId: currentUserId,
+      scopeId: id,
+      senderId,
+      envelope: latest.e2ee
+    }).then((res) => {
+      if (!active) return;
+      if (res.ok && res.text) {
+        setDecryptedPreview(latest.kind === 'IMAGE' ? `${t('Photo')}: ${res.text.slice(0, 110)}` : res.text.slice(0, 120));
+      } else {
+        setDecryptedPreview(null);
+      }
+    });
+    return () => { active = false; };
+  }, [latest?.id, latest?.e2ee?.ct, latest?.kind, latest?.senderId, latest?.mine, currentUserId, id, partner?._id, partner?.id, e2eeTick]);
+
   // Check-ins stay in the contract strip; a newer one should not bury a reply.
-  const preview = latest ? `${latest.mine ? t('You: ') : ''}${latest.text}` : activity?.text || (socialStatus === 'loading' ? t('Opening your conversation…') : socialStatus === 'error' ? t('Open your conversation.') : t('Send the first message.'));
+  const latestDisplayText = latest
+    ? (latest.e2ee ? (decryptedPreview || (latest.kind === 'IMAGE' ? t('Photo') : t('Encrypted message'))) : latest.text)
+    : '';
+  const preview = latest ? `${latest.mine ? t('You: ') : ''}${latestDisplayText}` : activity?.text || (socialStatus === 'loading' ? t('Opening your conversation…') : socialStatus === 'error' ? t('Open your conversation.') : t('Send the first message.'));
   const previewAt = latest?.createdAt || activity?.createdAt;
   const time = previewAt ? formatRelativeCompact(previewAt, lang) : null;
   const unread = socialState?.unseenActivity?.length || 0;
