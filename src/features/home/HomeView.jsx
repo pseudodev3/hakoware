@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Cake, Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../shared/components/Button';
 import { respondToInvitation } from '../../services/friendshipService';
+import { decryptEnvelope, peekDecryptedEnvelope } from '../../services/e2eeService';
 import { FriendCard } from '../friendship/components/FriendCard';
 import { HomePlay } from './HomePlay';
 import { NextMove } from './NextMove';
@@ -85,6 +86,70 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
   // and messages outside the featured Duo and three other rows stay in this list.
   const pulse = (socialPresence?.pulse || []).filter((item) => item.type !== 'MESSAGE' || !previewedMessageIds.has(item.id));
   const shownPulse = showAllPulse ? pulse : pulse.slice(0, 4);
+  const shownPulseRef = useRef(shownPulse);
+  shownPulseRef.current = shownPulse;
+  const shownPulseE2eeKey = shownPulse
+    .filter((item) => item?.e2ee && item.friendshipId && item.senderId)
+    .map((item) => `${item.id}:${item.e2ee.ct}`)
+    .join('|');
+  const [pulseE2eeTick, setPulseE2eeTick] = useState(0);
+  const [decryptedPulse, setDecryptedPulse] = useState(() => ({}));
+
+  useEffect(() => {
+    const onChange = () => setPulseE2eeTick((n) => n + 1);
+    window.addEventListener('hakoware-e2ee-change', onChange);
+    return () => window.removeEventListener('hakoware-e2ee-change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!shownPulseE2eeKey) return undefined;
+    const targets = shownPulseRef.current.filter((item) => item?.e2ee && item.friendshipId && item.senderId);
+    if (!targets.length) return undefined;
+    let active = true;
+    void (async () => {
+      const updates = {};
+      for (const item of targets) {
+        const cached = peekDecryptedEnvelope({
+          scopeId: item.friendshipId,
+          senderId: item.senderId,
+          envelope: item.e2ee
+        });
+        if (cached) {
+          updates[item.id] = cached;
+          continue;
+        }
+        const res = await decryptEnvelope({
+          userId,
+          scopeId: item.friendshipId,
+          senderId: item.senderId,
+          envelope: item.e2ee
+        });
+        if (!active) return;
+        if (res.ok && res.text) updates[item.id] = res.text;
+      }
+      if (active && Object.keys(updates).length) {
+        setDecryptedPulse((prev) => {
+          const changed = Object.entries(updates).some(([k, v]) => prev[k] !== v);
+          return changed ? { ...prev, ...updates } : prev;
+        });
+      }
+    })();
+    return () => { active = false; };
+  }, [shownPulseE2eeKey, userId, pulseE2eeTick]);
+
+  const pulseDisplayText = (item) => {
+    if (!item?.e2ee) return item.text;
+    const plain = decryptedPulse[item.id] || peekDecryptedEnvelope({
+      scopeId: item.friendshipId,
+      senderId: item.senderId,
+      envelope: item.e2ee
+    });
+    if (!plain) return item.text;
+    const actor = item.actorName ? `${item.actorName}: ` : '';
+    return item.kind === 'IMAGE'
+      ? `${actor}${t('Photo')}: ${plain.slice(0, 100)}`
+      : `${actor}${plain.slice(0, 120)}`;
+  };
 
   const openPulse = (item) => {
     const friendship = friendships.find((entry) => String(entry._id || entry.id) === String(item.friendshipId));
@@ -292,7 +357,7 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
                 {shownPulse.map((item) => (
                   <button type="button" className={`circle-pulse-row ${item.tone || 'neutral'}`} key={item.id} onClick={() => openPulse(item)}>
                     <i aria-hidden="true" />
-                    <span>{item.text}</span>
+                    <span>{pulseDisplayText(item)}</span>
                     <time dateTime={item.createdAt}>{pulseTime(item.createdAt)}</time>
 
                   </button>

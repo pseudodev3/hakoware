@@ -38,6 +38,31 @@ const memory = {
 const convKeyCache = new Map();
 const peerKeyCache = new Map();
 const pendingInit = new Map();
+const plaintextCache = new Map();
+const MAX_PLAINTEXT_CACHE = 400;
+
+const plaintextKey = (scopeId, senderId, envelope) => (
+  envelope?.iv && envelope?.ct && memory.publicKey
+    ? `${memory.publicKey}:${String(scopeId)}:${String(senderId)}:${envelope.iv}:${envelope.ct}`
+    : null
+);
+
+const cachePlaintext = (key, text) => {
+  if (!key) return;
+  if (plaintextCache.has(key)) plaintextCache.delete(key);
+  plaintextCache.set(key, text);
+  if (plaintextCache.size > MAX_PLAINTEXT_CACHE) {
+    const oldest = plaintextCache.keys().next().value;
+    if (oldest !== undefined) plaintextCache.delete(oldest);
+  }
+};
+
+export const peekDecryptedEnvelope = ({ scopeId, senderId, envelope }) => {
+  if (memory.status !== 'ready' || !memory.publicKey) return null;
+  const key = plaintextKey(scopeId, senderId, envelope);
+  if (!key || !plaintextCache.has(key)) return null;
+  return plaintextCache.get(key);
+};
 
 const emitChange = () => {
   if (typeof window !== 'undefined') {
@@ -120,6 +145,7 @@ const activateLocalIdentity = async (userId, { publicKey, fingerprint, privateJw
   memory.serverBackup = null;
   memory.serverRecoveryBackup = null;
   convKeyCache.clear();
+  plaintextCache.clear();
   await writeLocalIdentity({
     userId: String(userId),
     publicKey,
@@ -157,6 +183,7 @@ export const clearE2eeSession = async (userId = memory.userId) => {
   convKeyCache.clear();
   peerKeyCache.clear();
   pendingInit.clear();
+  plaintextCache.clear();
   if (target) await deleteLocalIdentity(target);
   emitChange();
 };
@@ -455,6 +482,7 @@ export const encryptForPeer = async ({ userId, peerId, scopeId, plaintext }) => 
     plaintext: text,
     conversationKey: convKey
   });
+  cachePlaintext(plaintextKey(scopeId, uid, envelope), text);
   return { e2ee: envelope, encrypted: true };
 };
 
@@ -466,6 +494,10 @@ export const decryptEnvelope = async ({ userId, scopeId, senderId, envelope }) =
   }
   if (memory.status !== 'ready' || !memory.privateKey || !memory.publicKey) {
     return { ok: false, locked: true, text: '' };
+  }
+  const cachedKey = plaintextKey(scopeId, senderId, envelope);
+  if (cachedKey && plaintextCache.has(cachedKey)) {
+    return { ok: true, locked: false, text: plaintextCache.get(cachedKey) };
   }
   const otherPub = envelope.senderPub === memory.publicKey
     ? envelope.recipientPub
@@ -485,6 +517,7 @@ export const decryptEnvelope = async ({ userId, scopeId, senderId, envelope }) =
       senderId,
       conversationKey: convKey
     });
+    cachePlaintext(plaintextKey(scopeId, senderId, envelope), text);
     return { ok: true, locked: false, text };
   } catch {
     return { ok: false, locked: true, text: '' };
