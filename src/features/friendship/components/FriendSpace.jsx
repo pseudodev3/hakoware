@@ -1518,8 +1518,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         {plusMenuOpen && !voiceOpen && (
           <div className="friend-plus-tray" role="group" aria-label={t('More options')}>
             <div className="friend-plus-grid">
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); photoInputRef.current?.click(); }}><ImagePlus size={14} />{t('Photo')}</button>
-              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }}><Mic size={14} />{t('Voice note')}</button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); photoInputRef.current?.click(); }}><ImagePlus size={17} aria-hidden="true" /><span>{t('Photo')}</span></button>
+              <button type="button" className="friend-plus-item" onClick={() => { setPlusMenuOpen(false); setVoiceOpen(true); }}><Mic size={17} aria-hidden="true" /><span>{t('Voice note')}</span></button>
             </div>
             <p className="friend-format-hint">
               {t('Format')}: <code>**bold**</code> · <code>_italic_</code> · <code>~~strike~~</code> · <code>`code`</code> · <code>&gt; quote</code>

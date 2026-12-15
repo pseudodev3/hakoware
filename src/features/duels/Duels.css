@@ -30,7 +30,7 @@
 .group-revealed-hand { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
 .group-ready-actions { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; margin:20px 0; }
 .group-ready-actions > p { flex-basis:100%; color:var(--text-secondary); font-size:.8125rem; line-height:1.6; }
-.play-rewards { display:flex; gap:24px; align-items:center; justify-content:space-between; margin-top:16px; padding:22px 26px; border:1px solid var(--border-subtle); border-radius:var(--radius-xl); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
+.play-rewards { display:flex; gap:24px; align-items:center; justify-content:space-between; margin-top:20px; padding:22px 0 4px; border:0; border-top:1px solid var(--border-subtle); border-radius:0; background:transparent; box-shadow:none; }
 .play-rewards > div:first-child { flex:1; }
 .play-rewards h2 { display:flex; align-items:center; gap:9px; font-size:1rem; font-weight:600; letter-spacing:-.02em; }
 .play-rewards h2 svg { flex:none; color:var(--accent-text); }
@@ -64,14 +64,14 @@
 .duel-lobby-intro > p { color:var(--text-muted); font-size:.8125rem; line-height:1.5; }
 .duel-lobby-section { margin-top:24px; display:flex; flex-direction:column; gap:10px; }
 .duel-lobby-section h2 { color:var(--text-secondary); font-size:.875rem; font-weight:620; margin-bottom:2px; }
-.duel-room-row { width:100%; display:flex; align-items:center; gap:16px; text-align:left; padding:16px 20px; min-height:76px; border:1px solid var(--border-subtle); border-radius:var(--radius-lg); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-sm); transition:transform var(--duration-std) var(--ease-out), border-color 140ms var(--ease-out), box-shadow var(--duration-std) var(--ease-out), background-color 140ms var(--ease-out); }
-.duel-room-row:active { transform:scale(.99); }
+.duel-room-row { width:100%; display:flex; align-items:center; gap:16px; text-align:left; padding:14px 4px; min-height:70px; border:0; border-bottom:1px solid var(--border-subtle); border-radius:0; background:transparent; box-shadow:none; transition:background-color 140ms var(--ease-out); }
+.duel-room-row:active { opacity:.84; }
 .duel-room-row > span:nth-child(2) { min-width:0; flex:1; }
 .duel-room-row strong { display:block; font-size:.9375rem; font-weight:620; overflow-wrap:anywhere; }
 .duel-room-row small { display:block; font-size:.8125rem; color:var(--text-muted); margin-top:4px; }
-.duel-room-row > span:last-child { padding:6px 12px; border-radius:var(--radius-full); background:var(--surface-soft-strong); font-size:.75rem; font-weight:580; color:var(--text-secondary); }
+.duel-room-row > span:last-child { padding:4px 10px; border-radius:var(--radius-full); background:var(--surface-soft-strong); font-size:.75rem; font-weight:580; color:var(--text-secondary); }
 .duel-room-row > .duel-row-ready { background:var(--accent-soft); color:var(--accent-text)!important; }
-@media(hover:hover) and (pointer:fine) { .duel-room-row:hover { transform:translateY(-2px); border-color:var(--border-active); box-shadow:var(--surface-highlight), var(--shadow-md); } .duel-room-row:hover strong { color:var(--accent-text); } }
+@media(hover:hover) and (pointer:fine) { .duel-room-row:hover { background:var(--surface-soft); } .duel-room-row:hover strong { color:var(--accent-text); } }
 .duel-empty,.duel-loading { padding:24px 0; color:var(--text-secondary); font-size:.9375rem; line-height:1.6; }
 .duel-opponents { display:flex; gap:12px; align-items:center; margin:22px 0 28px; }
 .duel-opponents > div { flex:1; min-width:0; }
@@ -230,7 +230,7 @@
 .round-reward-breakdown .is-style dt,.round-reward-breakdown .is-style dd { color:var(--aura-gold); }
 .round-next-opponent { display:flex; flex-wrap:wrap; align-items:center; }
 .round-next-opponent .duel-warning { flex-basis:100%; margin-top:10px; }
-.deck-wardrobe { display:flex; flex-wrap:wrap; align-items:center; gap:18px; margin-top:16px; padding:22px 26px; border:1px solid var(--border-subtle); border-radius:var(--radius-xl); background:var(--surface-card); box-shadow:var(--surface-highlight), var(--shadow-card); }
+.deck-wardrobe { display:flex; flex-wrap:wrap; align-items:center; gap:18px; margin-top:20px; padding:22px 0 4px; border:0; border-top:1px solid var(--border-subtle); border-radius:0; background:transparent; box-shadow:none; }
 .deck-wardrobe > div { flex:1; min-width:150px; }
 .deck-wardrobe h2 { font-size:1rem; line-height:1.5; font-weight:600; letter-spacing:-.02em; }
 .deck-wardrobe p { font-size:.8125rem; line-height:1.6; color:var(--text-secondary); margin-top:5px; }

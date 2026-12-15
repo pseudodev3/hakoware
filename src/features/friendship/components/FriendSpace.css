@@ -141,6 +141,7 @@
 }
 .friend-header-menu-item.is-active > svg:first-child {
   opacity: 1;
+  fill: color-mix(in srgb, currentColor 18%, transparent);
 }
 .friend-header-menu-copy {
   flex: 1;
@@ -406,13 +407,13 @@
   font-weight: 680;
 }
 .friend-capsule-banner-badge {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: var(--aura-gold-soft);
+  border-radius: 0;
+  background: transparent;
   color: var(--aura-gold);
 }
 
@@ -837,10 +838,11 @@
 }
 
 .friend-moment-reveal {
-  padding: 18px;
-  border: 1px solid var(--border-active);
-  border-radius: 16px;
-  background: var(--surface-1);
+  padding: 12px 0 12px 16px;
+  border: 0;
+  border-left: 2px solid var(--play-violet);
+  border-radius: 0;
+  background: transparent;
   max-width: 400px;
 }
 .friend-moment-reveal p { font-size: .96875rem; line-height: 1.5; margin-bottom: 12px; }
@@ -850,11 +852,12 @@
 .friend-first-shared {
   position: relative;
   margin-bottom: 22px;
-  padding: 22px 54px 22px 22px;
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
-  border-radius: 20px;
-  background: var(--accent-soft);
-  box-shadow: var(--surface-highlight);
+  padding: 16px 48px 16px 0;
+  border: 0;
+  border-block: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .friend-first-shared > span { display: block; font-size: .75rem; font-weight: 660; color: var(--accent-text); margin-bottom: 6px; }
 .friend-first-shared > strong { display: block; font-family: var(--font-display); font-size: 1.35rem; font-weight: 720; letter-spacing: -.025em; }
@@ -875,14 +878,15 @@
   padding: 32px 24px;
 }
 .friend-empty-badge {
-  width: 58px;
-  height: 58px;
+  width: auto;
+  height: auto;
   display: grid;
   place-items: center;
-  border-radius: 18px;
-  background: var(--accent-soft);
+  border-radius: 0;
+  background: transparent;
   color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
+  border: 0;
+  opacity: .88;
 }
 .friend-space-empty strong {
   font-family: var(--font-display);
@@ -898,14 +902,14 @@
 }
 .friend-load-older {
   display: block;
-  min-height: 40px;
-  margin: 0 auto 16px;
-  padding: 0 16px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-card);
-  font-size: .75rem;
-  font-weight: 640;
+  min-height: 38px;
+  margin: 0 auto 14px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  font-size: .78rem;
+  font-weight: 600;
   color: var(--accent-text);
 }
 .friend-space-error {
@@ -913,10 +917,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  background: var(--surface-card);
+  padding: 8px 2px 12px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--aura-red) 30%, var(--border-subtle));
+  border-radius: 0;
+  background: transparent;
   font-size: .8125rem;
   color: var(--text-secondary);
 }
@@ -958,26 +963,28 @@
   35% { transform: translateY(-4px); opacity: 1; }
 }
 
-/* Reply Banner above Composer */
+/* Reply Banner above Composer (de-boxed hairline strip) */
 .friend-reply-banner {
   position: relative;
   overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px 7px 14px;
+  padding: 4px 2px 10px 12px;
   margin-bottom: 8px;
-  border-radius: 12px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-card);
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
 }
 .friend-reply-banner::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
+  top: 4px;
+  bottom: 10px;
+  width: 2.5px;
+  border-radius: 99px;
   background: var(--duo-accent, var(--accent));
 }
 .friend-reply-banner-copy {

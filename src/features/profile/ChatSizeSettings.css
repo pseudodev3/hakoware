@@ -16,12 +16,12 @@
   gap: 6px;
 }
 .chat-size-option {
-  min-height: 40px;
+  min-height: 38px;
   padding: 0 8px;
-  border-radius: 12px;
-  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: .8125rem;
   font-weight: 560;
   white-space: nowrap;
@@ -31,7 +31,7 @@
   transform: scale(.97);
 }
 .chat-size-option.is-active {
-  border-color: var(--accent-text);
+  border-color: transparent;
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 660;
@@ -40,10 +40,10 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-1);
+  padding: 8px 2px 4px;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
 }
 .chat-size-preview-bubble {
   max-width: 86%;
@@ -79,7 +79,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .chat-size-option:not(.is-active):hover {
-    border-color: var(--border-active);
+    background: var(--surface-soft);
     color: var(--text-primary);
   }
 }
