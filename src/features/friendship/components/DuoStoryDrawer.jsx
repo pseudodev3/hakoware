@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowUpRight, Bookmark, Clock3, Heart, Images, Lock, LockOpen, Mail, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { getDuoStory, openDuoCapsule, peekDuoStory, removeDuoKeepsake, saveDuoKeepsake, sealDuoCapsule } from '../../../services/friendshipService';
+import { subscribeRealtime } from '../../../lib/realtimeClient';
 import { decryptEnvelope, getE2eeSnapshot } from '../../../services/e2eeService';
 import { ChatPhoto } from '../../../shared/components/ChatPhoto';
 import { formatShortDate, useLanguage } from '../../../i18n/LanguageContext';
@@ -55,6 +56,19 @@ export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUser
   }, [id]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const unsubscribe = subscribeRealtime(({ type, data: payload }) => {
+      if (type === 'stream:ready' && payload?.reconnected) {
+        void load({ force: true });
+        return;
+      }
+      if (String(payload?.friendshipId || '') !== String(id)) return;
+      if (type === 'duo:message' || type === 'duo:delete' || (type === 'duo:update' && ['story', 'plans'].includes(payload?.kind))) {
+        void load({ force: true });
+      }
+    });
+    return unsubscribe;
+  }, [id, load]);
   useEffect(() => {
     const sync = (event) => setE2eeTick(event?.detail?.status || getE2eeSnapshot().status);
     window.addEventListener('hakoware-e2ee-change', sync);

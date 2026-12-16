@@ -13,7 +13,7 @@ const { sendResetPasswordEmail, sendWelcomeEmail } = require('../services/emailS
 const { initializeContractGame, recordEvent } = require('../services/contractGame');
 const { normalizeUsername, validateUsername } = require('../services/username');
 const { currentUserView } = require('../services/clientViews');
-const { closeUserStreams } = require('../services/realtimeHub');
+const { closeUserStreams, publishToUser } = require('../services/realtimeHub');
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 const passwordError = value => {
@@ -132,6 +132,11 @@ router.post('/signup', signupLimiter, async (req, res) => {
       await recordEvent(friendship._id, 'CONTRACT_CREATED', {
         userId: inviter._id,
         metadata: { templateId: friendship.templateId, convertedFromInvite: true }
+      });
+      publishToUser(inviter._id, 'duo:invite', {
+        friendshipId: String(friendship._id),
+        fromUserId: String(inviter._id),
+        toUserId: String(user._id)
       });
     }
     if (pendingInvites.length) await PendingInvite.deleteMany({ recipientEmail: email });

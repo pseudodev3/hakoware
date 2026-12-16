@@ -1284,5 +1284,8 @@ export const ZH_STRINGS = {
   'Unlock encrypted messages to play this voice note.': '解锁加密消息后即可播放这条语音。',
   'Yes, end contract': '确认结束契约',
   '{amount} Aura on this check-in': '本次打卡关联 {amount} 光环值悬赏',
-  '{count}d overdue': '已逾期 {count} 天'
+  '{count}d overdue': '已逾期 {count} 天',
+  '{name} invited you to start a Duo.': '{name} 邀请你开启双人桌。',
+  '{name} accepted your Duo invite.': '{name} 接受了你的双人桌邀请。',
+  '{name} joined your Table.': '{name} 加入了你的小桌。'
 };

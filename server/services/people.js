@@ -267,6 +267,7 @@ const mutate = async (userId, key, action, body) => {
   if (action === 'MESSAGE') {
     clearRoomTyping(connRoomKey(key), userId);
     publishToUsers([userId, id(other)], 'conn:message', { connectionId: key });
+    publishToUser(id(other), 'notification:new', { type: 'CONNECTION_MESSAGE', connectionId: key });
     void sendPushToUser(id(other), {
       title: actor.displayName || 'Hakoware',
       body: imageId
@@ -285,6 +286,8 @@ const mutate = async (userId, key, action, body) => {
       } : {})
     });
   } else if (action === 'REQUEST') {
+    publishToUsers([userId, id(other)], 'conn:invite', { connectionId: key, action: 'REQUEST' });
+    publishToUser(id(other), 'notification:new', { type: 'CONNECTION_INVITE', connectionId: key });
     const senderLabel = friendAlready ? actor.displayName : maskFor(actor).displayName;
     void sendPushToUser(id(other), {
       title: 'Stay in touch?',
@@ -293,6 +296,8 @@ const mutate = async (userId, key, action, body) => {
       tag: `conn-${key}-${Date.now()}`
     });
   } else if (action === 'ACCEPT') {
+    publishToUsers([userId, id(other)], 'conn:invite', { connectionId: key, action: 'ACCEPT' });
+    publishToUser(id(other), 'notification:new', { type: 'CONNECTION_ACCEPTED', connectionId: key });
     const maskLabel = maskFor(actor).displayName;
     void sendPushToUser(id(other), {
       title: 'You’re connected',
@@ -300,6 +305,8 @@ const mutate = async (userId, key, action, body) => {
       url: `/?view=contracts&section=connections&connection=${key}`,
       tag: `conn-${key}-${Date.now()}`
     });
+  } else if (['DECLINE', 'CANCEL', 'BLOCK', 'UNBLOCK'].includes(action)) {
+    publishToUsers([userId, id(other)], 'conn:invite', { connectionId: key, action });
   }
   return { success: true, connection: view(committed, other, userId, friendAlready) };
 };

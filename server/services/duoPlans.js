@@ -4,6 +4,7 @@ const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
 const AuraTransaction = require('../models/AuraTransaction');
 const { sendPushToUser } = require('./webPush');
+const { publishToUser, publishToUsers } = require('./realtimeHub');
 
 const duoUrl = (friendshipId) => {
   const { publicKey } = require('./clientViews');
@@ -187,6 +188,7 @@ const rewardRealLifeHangout = async (fresh, viewerId, label) => {
     url: duoUrl(fresh._id),
     tag: `plan-${id(fresh._id)}`
   });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id) });
 
   return { xp: xpGain, aura: baseAuraGain };
 };
@@ -215,6 +217,7 @@ const addDuoPlan = async (friendship, viewerId, body = {}) => {
     createdAt: new Date()
   });
   await fresh.save();
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'plans' });
   return { success: true, plans: serializePlans(fresh, viewerId) };
 };
 
@@ -227,6 +230,7 @@ const togglePinDuoPlan = async (friendship, viewerId, planId) => {
   for (const item of fresh.plans || []) item.pinned = false;
   target.pinned = nextPinned;
   await fresh.save();
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'plans' });
   return { success: true, plans: serializePlans(fresh, viewerId) };
 };
 
@@ -237,6 +241,7 @@ const removeDuoPlan = async (friendship, viewerId, planId) => {
   fresh.plans = (fresh.plans || []).filter((item) => id(item._id) !== id(planId));
   if (fresh.plans.length === before) fail(404, 'Plan not found.');
   await fresh.save();
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'plans' });
   return { success: true, plans: serializePlans(fresh, viewerId) };
 };
 
@@ -262,6 +267,7 @@ const confirmDuoPlan = async (friendship, viewerId, planId) => {
     if (!claimed) fail(409, 'This plan was already confirmed.');
     rewards = await rewardRealLifeHangout(claimed, viewerId, target.title);
     await claimed.save();
+    publishToUsers([claimed.user1, claimed.user2], 'duo:update', { friendshipId: id(claimed._id), kind: 'plans' });
     return { success: true, completed: true, rewards, plans: serializePlans(claimed, viewerId) };
   } else {
     const recipientId = id(fresh.user1) === viewer ? fresh.user2 : fresh.user1;
@@ -280,9 +286,11 @@ const confirmDuoPlan = async (friendship, viewerId, planId) => {
       url: duoUrl(fresh._id),
       tag: `plan-${id(fresh._id)}`
     });
+    publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id) });
   }
 
   await fresh.save();
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'plans' });
   return { success: true, completed: false, rewards, plans: serializePlans(fresh, viewerId) };
 };
 
@@ -304,6 +312,7 @@ const confirmStandaloneHangout = async (friendship, viewerId, body = {}) => {
     if (!claimed) fail(409, 'This hangout was already confirmed.');
     const rewards = await rewardRealLifeHangout(claimed, viewerId, finalLabel);
     await claimed.save();
+    publishToUsers([claimed.user1, claimed.user2], 'duo:update', { friendshipId: id(claimed._id), kind: 'plans' });
     return { success: true, completed: true, rewards, plans: serializePlans(claimed, viewerId) };
   }
 
@@ -327,6 +336,8 @@ const confirmStandaloneHangout = async (friendship, viewerId, body = {}) => {
   });
 
   await fresh.save();
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'plans' });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id) });
   return { success: true, completed: false, rewards: null, plans: serializePlans(fresh, viewerId) };
 };
 

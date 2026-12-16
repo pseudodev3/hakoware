@@ -103,8 +103,29 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
     alive.current = true; context.current = `${userId}:${connectionId || 'list'}`; busyRef.current = false; setBusy(false); setData(cached || null); setText(''); setError(''); setPresence(connectionId ? cached?.presence || null : null); setReplyTo(null); setEditingMessage(null); closeActionMenu(); setPendingMessages([]); sendQueueRef.current = []; drainingRef.current = false; latestConnectionRef.current = connectionId ? cached?.connection || null : null; acknowledged.current = ''; void load();
     const visible = () => { if (document.visibilityState === 'visible' && !busyRef.current && !drainingRef.current) void load(); };
     const onIncoming = (event) => { if (connectionId && event.detail?.connectionId === connectionId && !drainingRef.current) void load(); };
+    let interval = null;
+    const schedulePoll = () => {
+      if (interval) clearInterval(interval);
+      interval = setInterval(visible, connectionId ? (isRealtimeConnected() ? 15000 : 4500) : 25000);
+    };
     const unsubscribeStream = subscribeRealtime(({ type, data: payload }) => {
-      if (!alive.current || !connectionId || String(payload?.connectionId || '') !== String(connectionId)) return;
+      if (!alive.current) return;
+      if (type === 'stream:ready') {
+        schedulePoll();
+        if (payload?.reconnected && !drainingRef.current) void load();
+        return;
+      }
+      if (type === 'stream:closed') {
+        schedulePoll();
+        return;
+      }
+      if (!connectionId) {
+        if (['conn:invite', 'conn:message', 'conn:update'].includes(type) && !busyRef.current) {
+          void load();
+        }
+        return;
+      }
+      if (String(payload?.connectionId || '') !== String(connectionId)) return;
       if (type === 'conn:presence' && payload?.presence) {
         const wasTyping = prevPartnerTypingRef.current;
         prevPartnerTypingRef.current = Boolean(payload.presence.typing);
@@ -112,13 +133,13 @@ export const Connections = ({ connectionId, onNavigate, onAddFriend }) => {
         if (wasTyping && !payload.presence.typing && !busyRef.current) void load();
         return;
       }
-      if ((type === 'conn:message' || type === 'conn:update') && !drainingRef.current) {
+      if (['conn:message', 'conn:update', 'conn:invite'].includes(type) && !drainingRef.current) {
         void load();
       }
     });
-    const interval = setInterval(visible, connectionId ? (isRealtimeConnected() ? 18000 : 5000) : 30000);
-    window.addEventListener('focus', visible); document.addEventListener('visibilitychange', visible); window.addEventListener('hakoware-incoming-message', onIncoming);
-    return () => { alive.current = false; sequence.current += 1; unsubscribeStream(); clearInterval(interval); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); window.removeEventListener('hakoware-incoming-message', onIncoming); };
+    schedulePoll();
+    window.addEventListener('focus', visible); window.addEventListener('online', visible); document.addEventListener('visibilitychange', visible); window.addEventListener('hakoware-incoming-message', onIncoming);
+    return () => { alive.current = false; sequence.current += 1; unsubscribeStream(); if (interval) clearInterval(interval); window.removeEventListener('focus', visible); window.removeEventListener('online', visible); document.removeEventListener('visibilitychange', visible); window.removeEventListener('hakoware-incoming-message', onIncoming); };
   }, [userId, connectionId, load, closeActionMenu]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!alive.current || !connectionId) return;

@@ -484,8 +484,24 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     const onIncoming = (event) => {
       if (event.detail?.contractKey && event.detail.contractKey === friendship.contractKey) void load();
     };
+    let timer = null;
+    const schedulePoll = () => {
+      if (timer) clearInterval(timer);
+      const pollMs = isRealtimeConnected() ? 15000 : (miniGameOpen && !overlayOpen ? 3500 : 4500);
+      timer = setInterval(refresh, pollMs);
+    };
     const unsubscribeStream = subscribeRealtime(({ type, data }) => {
-      if (!aliveRef.current || String(data?.friendshipId || '') !== String(id)) return;
+      if (!aliveRef.current) return;
+      if (type === 'stream:ready') {
+        schedulePoll();
+        if (data?.reconnected) void load();
+        return;
+      }
+      if (type === 'stream:closed') {
+        schedulePoll();
+        return;
+      }
+      if (String(data?.friendshipId || '') !== String(id)) return;
       if (type === 'duo:presence' && data?.presence) {
         const wasTyping = prevPartnerTypingRef.current;
         prevPartnerTypingRef.current = Boolean(data.presence.typing);
@@ -505,15 +521,19 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         }));
         return;
       }
-      if (['duo:message', 'duo:edit', 'duo:delete', 'duo:react', 'duo:game', 'duo:mood'].includes(type)) {
+      if (['duo:message', 'duo:edit', 'duo:delete', 'duo:react', 'duo:game', 'duo:mood', 'duo:update'].includes(type)) {
         void load();
+        if (type === 'duo:update' && data?.kind === 'story') {
+          void getDuoStory(id, { force: true }).catch(() => {});
+        }
       }
     });
-    const pollMs = isRealtimeConnected() ? 18000 : (miniGameOpen && !overlayOpen ? 4000 : 5000);
-    const timer = setInterval(refresh, pollMs);
+    schedulePoll();
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
     window.addEventListener('hakoware-incoming-message', onIncoming);
-    return () => { aliveRef.current = false; requestRef.current += 1; unsubscribeStream(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('hakoware-incoming-message', onIncoming); };
+    return () => { aliveRef.current = false; requestRef.current += 1; unsubscribeStream(); if (timer) clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); window.removeEventListener('hakoware-incoming-message', onIncoming); };
   }, [id, load, miniGameOpen, overlayOpen, friendship.contractKey, closeActionMenu]);
   const sendPresencePing = useCallback((isTyping) => {
     if (!aliveRef.current || unavailable) return;

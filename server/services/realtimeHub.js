@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const TICKET_TTL_MS = 30 * 1000;
 const MAX_TICKETS = 4000;
 const MAX_STREAMS_PER_USER = 6;
-const HEARTBEAT_MS = 25 * 1000;
+const HEARTBEAT_MS = 15 * 1000;
 
 const tickets = new Map();
 const clientsByUser = new Map();
@@ -86,10 +86,10 @@ const attachClient = (userId, req, res) => {
 
   const client = { res, heartbeat: null };
   set.add(client);
-  safeWrite(res, 'retry: 3000\nevent: ready\ndata: {"ok":true}\n\n');
+  safeWrite(res, 'retry: 2000\nevent: ready\ndata: {"ok":true}\n\n');
 
   client.heartbeat = setInterval(() => {
-    if (!safeWrite(res, ': ping\n\n')) {
+    if (!safeWrite(res, 'event: ping\ndata: {}\n\n')) {
       detachClient(uid, client);
     }
   }, HEARTBEAT_MS);

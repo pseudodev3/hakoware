@@ -29,6 +29,7 @@ import {
 } from '../../../lib/webPushClient';
 import { formatRelativeCompact, useLanguage } from '../../../i18n/LanguageContext';
 import { decryptEnvelope, peekDecryptedEnvelope } from '../../../services/e2eeService';
+import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import './NotificationsPanel.css';
 
 const notificationId = (item) => String(item.id || item._id);
@@ -259,9 +260,19 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
     void loadNotifications({ checkIncoming: false });
     const refresh = () => void loadNotifications({ force: true, checkIncoming: true });
     let timer = null;
+    let realtimeDebounce = null;
+    const queueRealtimeRefresh = () => {
+      if (realtimeDebounce) return;
+      realtimeDebounce = setTimeout(() => {
+        realtimeDebounce = null;
+        refresh();
+      }, 150);
+    };
     const schedule = () => {
       if (timer) clearInterval(timer);
-      const delay = document.visibilityState === 'visible' ? 8000 : 25000;
+      const delay = document.visibilityState === 'visible'
+        ? (isRealtimeConnected() ? 18000 : 6000)
+        : 25000;
       timer = setInterval(refresh, delay);
     };
     const onVisibility = () => {
@@ -269,14 +280,32 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       schedule();
       if (document.visibilityState === 'visible') refresh();
     };
+    const unsubscribe = subscribeRealtime(({ type, data }) => {
+      if (type === 'stream:ready') {
+        schedule();
+        if (data?.reconnected) queueRealtimeRefresh();
+        return;
+      }
+      if (type === 'stream:closed') {
+        schedule();
+        return;
+      }
+      if (['notification:new', 'duo:message', 'duo:invite', 'duo:joined', 'duo:update', 'conn:message', 'conn:invite'].includes(type)) {
+        queueRealtimeRefresh();
+      }
+    });
     schedule();
     window.addEventListener('hakoware-notifications-read', refresh);
     window.addEventListener('focus', onVisibility);
+    window.addEventListener('online', onVisibility);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      unsubscribe();
       if (timer) clearInterval(timer);
+      if (realtimeDebounce) clearTimeout(realtimeDebounce);
       window.removeEventListener('hakoware-notifications-read', refresh);
       window.removeEventListener('focus', onVisibility);
+      window.removeEventListener('online', onVisibility);
       document.removeEventListener('visibilitychange', onVisibility);
       requestRef.current += 1;
     };
