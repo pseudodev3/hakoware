@@ -7,7 +7,7 @@ const Connection = require('../models/SocialConnection');
 const people = require('./people');
 const { maskFor } = require('./quietIdentity');
 const { getOnlineUserIds } = require('./chatPresence');
-const { getConnectedUserIds } = require('./realtimeHub');
+const { getConnectedUserIds, publishToUsers } = require('./realtimeHub');
 
 const WAIT_LEASE_MS = 90 * 1000;
 const ROOM_IDLE_MS = 20 * 60 * 1000;
@@ -193,7 +193,12 @@ const enterStrangerTable = async (userId) => {
       { _id: key, revision: queue.revision },
       { $set: { seats: nextSeats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return serializeState(nextSeats, uid, Boolean(user.isTestAccount));
+    if (updated.matchedCount) {
+      if (partnerSeat) {
+        publishToUsers([partnerSeat.userId, uid], 'stranger:update', { action: 'matched' });
+      }
+      return serializeState(nextSeats, uid, Boolean(user.isTestAccount));
+    }
   }
   fail(409, 'Table shifted. Tap again to sit down.');
 };
@@ -226,7 +231,10 @@ const sendStrangerMessage = async (userId, body = {}) => {
       { _id: key, revision: queue.revision },
       { $set: { seats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return serializeState(seats, uid, Boolean(user.isTestAccount));
+    if (updated.matchedCount) {
+      publishToUsers(room.users || [], 'stranger:update', { roomId: room.roomId, action: 'message' });
+      return serializeState(seats, uid, Boolean(user.isTestAccount));
+    }
   }
   fail(409, 'Could not send message. Try once more.');
 };
@@ -289,7 +297,13 @@ const keepStrangerAtTable = async (userId) => {
       { _id: key, revision: queue.revision },
       { $set: { seats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return serializeState(seats, uid, Boolean(user.isTestAccount));
+    if (updated.matchedCount) {
+      publishToUsers(room.users || [], 'stranger:update', { roomId: room.roomId, action: 'keep' });
+      if (room.friendshipId) {
+        publishToUsers(room.users || [], 'duo:joined', { friendshipId: String(room.friendshipId) });
+      }
+      return serializeState(seats, uid, Boolean(user.isTestAccount));
+    }
   }
   fail(409, 'Could not update your seat. Try again.');
 };
@@ -301,6 +315,7 @@ const leaveStrangerTable = async (userId) => {
     const queue = await readQueue(key);
     if (!queue) return serializeState([], uid, Boolean(user.isTestAccount));
     const now = Date.now();
+    const leavingRooms = (queue.seats || []).filter((s) => isAliveSeat(s, now) && s.kind === 'ROOM' && (s.users || []).includes(uid));
     const seats = (queue.seats || []).filter((s) => {
       if (!isAliveSeat(s, now)) return false;
       if (s.kind === 'WAITING' && s.userId === uid) return false;
@@ -311,7 +326,12 @@ const leaveStrangerTable = async (userId) => {
       { _id: key, revision: queue.revision },
       { $set: { seats }, $inc: { revision: 1 } }
     );
-    if (updated.matchedCount) return serializeState(seats, uid, Boolean(user.isTestAccount));
+    if (updated.matchedCount) {
+      for (const room of leavingRooms) {
+        publishToUsers((room.users || []).filter((u) => u !== uid), 'stranger:update', { roomId: room.roomId, action: 'leave' });
+      }
+      return serializeState(seats, uid, Boolean(user.isTestAccount));
+    }
   }
   return serializeState([], uid, Boolean(user.isTestAccount));
 };

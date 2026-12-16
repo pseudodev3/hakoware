@@ -235,18 +235,42 @@ function MainApp({ showToast }) {
     return undefined;
   }, [isAuthenticated, bootstrapData?.generatedAt]);
 
+  const loadDataRef = useRef(null);
+  loadDataRef.current = loadData;
+  const loadSocialRef = useRef(null);
+  loadSocialRef.current = loadSocial;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+
   useEffect(() => {
     if (!isAuthenticated || !user) return undefined;
 
-    const refreshSocial = () => {
-      if (document.visibilityState === 'visible') void loadSocial();
+    let lastFullSync = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastFullSync >= 10000) {
+        lastFullSync = now;
+        void loadDataRef.current?.();
+      } else {
+        void loadSocialRef.current?.();
+      }
     };
-    const interval = window.setInterval(refreshSocial, 60000);
-    document.addEventListener('visibilitychange', refreshSocial);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        lastFullSync = Date.now();
+        void loadDataRef.current?.();
+      }
+    }, 45000);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
 
     return () => {
       window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshSocial);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
     };
   }, [isAuthenticated, user?.uid, user?.id, user?._id]);
 
@@ -432,9 +456,44 @@ function MainApp({ showToast }) {
 
   useEffect(() => {
     if (!isAuthenticated || !user) return undefined;
-    return subscribeRealtime(({ type }) => {
-      if (type === 'duo:joined') void loadData();
+    let dataTimer = null;
+    let socialTimer = null;
+    const queueDataRefresh = () => {
+      if (dataTimer) return;
+      dataTimer = setTimeout(() => {
+        dataTimer = null;
+        void loadDataRef.current?.();
+      }, 140);
+    };
+    const queueSocialRefresh = () => {
+      if (socialTimer || dataTimer) return;
+      socialTimer = setTimeout(() => {
+        socialTimer = null;
+        void loadSocialRef.current?.();
+      }, 140);
+    };
+    const viewerUid = String(user.uid || user.id || user._id || '');
+    const unsubscribe = subscribeRealtime(({ type, data }) => {
+      if (type === 'duo:joined' || type === 'duo:invite' || type === 'duo:update') {
+        queueDataRefresh();
+        if (type === 'duo:invite' && data?.inviterName && String(data?.toUserId || '') === viewerUid) {
+          showToastRef.current?.(tRef.current('{name} invited you to start a Duo.', { name: data.inviterName }), 'SUCCESS');
+        } else if (type === 'duo:update' && data?.action === 'ACCEPT' && data?.responderName && String(data?.toUserId || '') === viewerUid) {
+          showToastRef.current?.(tRef.current('{name} accepted your Duo invite.', { name: data.responderName }), 'SUCCESS');
+        } else if (type === 'duo:joined' && data?.joinerName) {
+          showToastRef.current?.(tRef.current('{name} joined your Table.', { name: data.joinerName }), 'SUCCESS');
+        }
+      } else if (type === 'stream:ready' && data?.reconnected) {
+        queueDataRefresh();
+      } else if (['duo:message', 'duo:edit', 'duo:delete', 'duo:react', 'duo:mood', 'duo:game'].includes(type)) {
+        queueSocialRefresh();
+      }
     });
+    return () => {
+      unsubscribe();
+      if (dataTimer) clearTimeout(dataTimer);
+      if (socialTimer) clearTimeout(socialTimer);
+    };
   }, [isAuthenticated, user?.uid, user?.id, user?._id]);
 
   if (isAuthenticated && user && !user.username && !user.isTestAccount) {

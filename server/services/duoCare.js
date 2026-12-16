@@ -11,7 +11,7 @@ const { performContractCheckin } = require('./contractCheckin');
 const { sendWarmRitualEmail } = require('./emailService');
 const { publicKey } = require('./clientViews');
 const { sendPushToUser } = require('./webPush');
-const { publishToUsers } = require('./realtimeHub');
+const { publishToUser, publishToUsers } = require('./realtimeHub');
 const {
   REACTION_EMOJIS,
   normalizeReactionEmoji,
@@ -250,6 +250,8 @@ const saveKeepsake = async (friendship, viewerId, body = {}) => {
     metadata: { keepsakeId: created._id, kind }
   }).catch(() => {});
 
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'story' });
+
   return {
     success: true,
     duplicate: false,
@@ -266,6 +268,7 @@ const removeKeepsake = async (friendship, viewerId, keepsakeId) => {
     { returnDocument: 'after' }
   ).lean();
   if (!updated) fail(404, 'Contract not found');
+  publishToUsers([updated.user1, updated.user2], 'duo:update', { friendshipId: id(updated._id), kind: 'story' });
   return { success: true, keepsakeCount: (updated.keepsakes || []).length };
 };
 
@@ -321,6 +324,8 @@ const createCapsule = async (friendship, viewerId, body = {}) => {
     url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
     tag: `duo-${id(fresh._id)}`
   });
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'story' });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id) });
 
   return {
     success: true,
@@ -343,6 +348,7 @@ const openCapsule = async (friendship, viewerId, capsuleId) => {
     capsule.openedAt = now;
     await fresh.save();
   }
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'story' });
   return {
     success: true,
     capsule: serializeCapsule(capsule, viewerId, now)
@@ -428,6 +434,7 @@ const sendPostcard = async (friendship, viewerId, body = {}) => {
 
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   publishToUsers([friendship.user1, friendship.user2], 'duo:message', { friendshipId: id(friendship._id), eventId: id(event._id) });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(friendship._id), eventId: id(event._id) });
   return { success: true, duplicate: false, item: items[0] };
 };
 
@@ -551,6 +558,7 @@ const setDuoMood = async (friendship, viewerId, body = {}) => {
     { returnDocument: 'after' }
   ).lean();
   if (!updated) fail(404, 'Contract not found');
+  publishToUsers([updated.user1, updated.user2], 'duo:mood', { friendshipId: id(updated._id) });
   return {
     success: true,
     moods: serializeMoods(updated, viewerId, now),
@@ -627,7 +635,9 @@ const answerWeeklyReflection = async (friendship, viewerId, body = {}) => {
       actionLabel: 'Read both answers',
       path: `/circle/${id(fresh._id)}`
     });
+    publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id) });
   }
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'story' });
 
   return {
     success: true,
@@ -744,6 +754,7 @@ const sendDuoGift = async (friendship, viewerId, body = {}) => {
 
   const items = await enrichEvents([event.toObject()], fresh, viewerId);
   publishToUsers([fresh.user1, fresh.user2], 'duo:message', { friendshipId: id(fresh._id), eventId: id(event._id) });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id), eventId: id(event._id) });
   return {
     success: true,
     item: items[0],
@@ -803,6 +814,7 @@ const leaveCoffee = async (friendship, viewerId) => {
 
   const items = await enrichEvents([event.toObject()], fresh, viewerId);
   publishToUsers([fresh.user1, fresh.user2], 'duo:message', { friendshipId: id(fresh._id), eventId: id(event._id) });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id), eventId: id(event._id) });
   return { success: true, item: items[0] };
 };
 

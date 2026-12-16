@@ -479,6 +479,11 @@ const sendMessage = async (friendship, viewerId, body) => {
     friendshipId: id(friendship._id),
     eventId: id(event._id)
   });
+  publishToUser(recipientId, 'notification:new', {
+    type: 'CONTRACT_MESSAGE',
+    friendshipId: id(friendship._id),
+    eventId: id(event._id)
+  });
   const items = await enrichEvents([event.toObject()], friendship, viewerId);
   return { success: true, item: items[0], duplicate: !isNew };
 };

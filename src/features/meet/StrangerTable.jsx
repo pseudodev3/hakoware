@@ -9,6 +9,7 @@ import {
   sendStrangerMessage
 } from '../../services/strangerTableService';
 import { UserAvatar } from '../../shared/components/UserAvatar';
+import { subscribeRealtime } from '../../lib/realtimeClient';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './StrangerTable.css';
 
@@ -51,9 +52,21 @@ export const StrangerTable = ({ onOpenDuo, onRefresh }) => {
     const active = state?.status === 'WAITING' || state?.status === 'CHATTING';
     const intervalMs = active ? 2500 : 15000;
     const poll = () => { if (document.visibilityState === 'visible') void load(); };
+    const unsubscribe = subscribeRealtime(({ type, data }) => {
+      if (!aliveRef.current) return;
+      if (type === 'stranger:update' || (type === 'stream:ready' && data?.reconnected)) {
+        void load();
+      }
+    });
     const timer = setInterval(poll, intervalMs);
     document.addEventListener('visibilitychange', poll);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
+    window.addEventListener('online', poll);
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+      window.removeEventListener('online', poll);
+    };
   }, [state?.status, load]);
 
   useEffect(() => {

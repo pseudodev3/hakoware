@@ -5,6 +5,7 @@ const { collectionSnapshot } = require('./cardTrading');
 const { duoStateFromXP, recordEvent } = require('./contractGame');
 const { contractView } = require('./clientViews');
 const { catalog, hasStyle } = require('./cosmetics');
+const { publishToUsers } = require('./realtimeHub');
 
 const { effectiveBack, backRequirement } = require('./gameStyles');
 
@@ -26,6 +27,10 @@ const updateDuoIdentity = async (userId, friendshipId, body) => {
   const contract = await Friendship.findOneAndUpdate({ _id: friendshipId, status: 'ACTIVE', ...participants(userId) }, { $set: { identity: { name, palette: body.palette, cover: body.cover } } }, { returnDocument: 'after' }).populate('user1 user2', 'displayName username avatar avatarFrame');
   if (!contract) fail(404, 'Choose an accepted Duo');
   await recordEvent(contract._id, 'DUO_IDENTITY_CHANGED', { userId, metadata: { name } }).catch(error => console.error('Duo identity history pending:', error.message));
+  publishToUsers([contract.user1?._id || contract.user1, contract.user2?._id || contract.user2], 'duo:update', {
+    friendshipId: String(contract._id),
+    kind: 'style'
+  });
   return { success: true, contract: contractView(contract) };
 };
 const profileSnapshot = async userId => {

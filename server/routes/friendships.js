@@ -30,7 +30,7 @@ const { ensureActiveGameState, loadContractsForUser } = require('../services/con
 const { normalizeUsername } = require('../services/username');
 const { publicKey, recapView } = require('../services/clientViews');
 const { sendPushToUser } = require('../services/webPush');
-const { publishToUser } = require('../services/realtimeHub');
+const { publishToUser, publishToUsers } = require('../services/realtimeHub');
 const { blocked, sameScope } = require('../services/people');
 const { sendRouteError } = require('../services/httpError');
 const {
@@ -135,7 +135,9 @@ router.post('/:id/react-checkin', auth, async (req, res) => {
           friendshipId: friendship._id
         })
       ]);
+      publishToUser(partnerId, 'notification:new', { type: 'CHECKIN_REACTION', friendshipId: String(friendship._id) });
     }
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: String(friendship._id), kind: 'checkin' });
 
     return res.json({ success: true, reaction: existing.reaction, checkinAt: checkin.createdAt });
   } catch (err) {
@@ -189,6 +191,8 @@ router.post('/:id/reply-checkin', auth, async (req, res) => {
       url: `/circle/${publicKey(friendship._id, 'contract')}?view=home`,
       tag: `duo-${friendship._id}`
     });
+    publishToUsers([friendship.user1, friendship.user2], 'duo:message', { friendshipId: String(friendship._id), eventId: String(replyEvent._id) });
+    publishToUser(partnerId, 'notification:new', { type: 'CHECKIN_REPLY', friendshipId: String(friendship._id), eventId: String(replyEvent._id) });
 
     return res.json({
       success: true,
@@ -217,6 +221,7 @@ router.post('/:id/moments/:momentId/respond', auth, async (req, res) => {
       req.params.momentId,
       req.body.value
     );
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: String(friendship._id), kind: 'moment' });
 
     return res.json({ success: true, moment });
   } catch (err) {
@@ -339,6 +344,13 @@ router.post('/', auth, inviteLimiter, async (req, res) => {
       url: '/?view=contracts',
       tag: `invite-${friendship._id}`
     });
+    publishToUsers([user._id, friend._id], 'duo:invite', {
+      friendshipId: String(friendship._id),
+      fromUserId: String(user._id),
+      toUserId: String(friend._id),
+      inviterName: senderIdentity
+    });
+    publishToUser(friend._id, 'notification:new', { type: 'CONTRACT_INVITE', friendshipId: String(friendship._id) });
     return res.status(202).json({
       inviteReady: true,
       requiresSignup: false,
@@ -393,6 +405,7 @@ router.post('/:id/run-it-back', auth, async (req, res) => {
     if (friendship.status !== 'ACTIVE') return res.status(400).json({ msg: 'Contract is not active' });
     await ensureActiveGameState(friendship);
     await runItBack(friendship);
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: String(friendship._id), kind: 'season' });
     return res.json({ success: true });
   } catch (err) {
     console.error('Run it back failed:', err.message);
@@ -430,7 +443,9 @@ router.put('/:id/respond', auth, async (req, res) => {
           url: '/?view=contracts',
           tag: `invite-${friendship._id}`
         });
+        publishToUser(inviter._id, 'notification:new', { type: 'CONTRACT_DECLINED' });
       }
+      publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: String(friendship._id), action: 'DECLINE' });
       return res.json({ success: true });
     }
 
@@ -452,7 +467,15 @@ router.put('/:id/respond', auth, async (req, res) => {
         url: `/circle/${publicKey(friendship._id, 'contract')}?view=home`,
         tag: `duo-${friendship._id}`
       });
+      publishToUser(inviter._id, 'notification:new', { type: 'CONTRACT_ACCEPTED', friendshipId: String(friendship._id) });
     }
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', {
+      friendshipId: String(friendship._id),
+      action: 'ACCEPT',
+      fromUserId: String(req.user.id),
+      toUserId: String(friendship.user1),
+      responderName: responder?.displayName || ''
+    });
 
     return res.json({ success: true });
   } catch (err) {
@@ -467,7 +490,11 @@ router.post('/:id/checkin', auth, async (req, res) => {
     if (!friendship) return res.status(404).json({ msg: 'Contract not found' });
     if (!ensureParticipant(friendship, req.user.id)) return res.status(403).json({ msg: 'Not authorized' });
     if (friendship.status !== 'ACTIVE') return res.status(400).json({ msg: 'Contract is not active' });
-    return res.json(await performContractCheckin(friendship._id, req.user.id, { ...req.body, messageEventId: null }));
+    const checkinResult = await performContractCheckin(friendship._id, req.user.id, { ...req.body, messageEventId: null });
+    const otherCheckinUser = friendship.user1.toString() === req.user.id ? friendship.user2 : friendship.user1;
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: String(friendship._id), kind: 'checkin' });
+    publishToUser(otherCheckinUser, 'notification:new', { type: 'CHECKIN', friendshipId: String(friendship._id) });
+    return res.json(checkinResult);
   } catch (err) {
     console.error('Check-in failed:', err.message);
     return sendRouteError(res, err, 'Could not check in');
@@ -501,6 +528,8 @@ router.put('/:id/limit', auth, async (req, res) => {
       message: `${actor?.displayName || 'Your contract partner'} changed their grace period to ${limit} day${limit === 1 ? '' : 's'}.`,
       friendshipId: friendship._id
     });
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: String(friendship._id), kind: 'limit' });
+    publishToUser(otherUserId, 'notification:new', { type: 'LIMIT_CHANGED', friendshipId: String(friendship._id) });
 
     return res.json({ success: true });
   } catch (err) {
@@ -532,6 +561,8 @@ router.delete('/:id', auth, async (req, res) => {
       ContractMoment.deleteMany({ friendshipId: friendship._id }),
       friendship.deleteOne()
     ]);
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: String(friendship._id), kind: 'ended' });
+    publishToUser(otherUserId, 'notification:new', { type: 'CONTRACT_ENDED' });
     return res.json({ success: true });
   } catch (err) {
     console.error('Delete contract failed:', err.message);
@@ -598,7 +629,11 @@ router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
           url: `/circle/${publicKey(existing._id, 'contract')}?view=home`,
           tag: `invite-${String(existing._id)}`
         });
-        publishToUser(inviter._id, 'duo:joined', { friendshipId: String(existing._id) });
+        publishToUser(inviter._id, 'duo:joined', {
+          friendshipId: String(existing._id),
+          joinerName: me.displayName || ''
+        });
+        publishToUser(inviter._id, 'notification:new', { type: 'CONTRACT_ACCEPTED', friendshipId: String(existing._id) });
         return res.json({
           success: true,
           alreadyConnected: false,
@@ -645,7 +680,11 @@ router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
       url: `/circle/${publicKey(friendship._id, 'contract')}?view=home`,
       tag: `invite-${String(friendship._id)}`
     });
-    publishToUser(inviter._id, 'duo:joined', { friendshipId: String(friendship._id) });
+    publishToUser(inviter._id, 'duo:joined', {
+      friendshipId: String(friendship._id),
+      joinerName: me.displayName || ''
+    });
+    publishToUser(inviter._id, 'notification:new', { type: 'CONTRACT_ACCEPTED', friendshipId: String(friendship._id) });
 
     return res.status(201).json({
       success: true,
