@@ -198,15 +198,14 @@ export const Signup = ({ onToggle, onBack, inviteToken = '', inviteReply = '' })
   return (
     <AuthShell onBack={onBack} signup>
       <motion.div className="auth-card" initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .25 }}>
-        <div className="auth-journey" aria-label="Step 1: your account. Next: invite your person."><span className="current">{t('01 Your account')}</span><ArrowRight size={14} aria-hidden="true" /><span>{t('02 Your person')}</span></div>
-        <AuthBrand eyebrow={t('Start something together')} title={t('Your Duo starts here.')} description={t('Claim a username. Then bring the person you want to stay close to.')} />
+        <AuthBrand eyebrow={t('Table of 8')} title={t('Create your seat.')} description={t('Pick a username and start a private space with your closest friends.')} />
         <InviteWelcomeBanner token={inviteToken} inviteReply={inviteReply} />
         <form className="auth-form" onSubmit={handleSubmit}>
           {error && <p className="auth-error-banner" role="alert"><AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" /><span>{error}</span></p>}
           <Input
             label={t('Username')}
             type="text"
-            placeholder="ghostt"
+            placeholder={t('3-20 chars · letters, numbers, dots')}
             icon={AtSign}
             value={username}
             onChange={(e) => { setUsername(e.target.value); if (error) setError(''); }}
@@ -217,7 +216,6 @@ export const Signup = ({ onToggle, onBack, inviteToken = '', inviteReply = '' })
             maxLength={20}
             required
           />
-          <p className="auth-field-note">{t('3-20 characters. Letters, numbers, dots and underscores.')}</p>
           <Input
             label={t('Email')}
             type="email"
@@ -228,7 +226,6 @@ export const Signup = ({ onToggle, onBack, inviteToken = '', inviteReply = '' })
             autoComplete="email"
             required
           />
-          <p className="auth-field-note">{t('Used for recovery and important account notifications.')}</p>
           <PasswordInput placeholder={t('At least 8 characters')} value={password} onChange={(e) => { setPassword(e.target.value); if (error) setError(''); }} autoComplete="new-password" minLength={8} required />
           <Button variant="aura" className="w-full" size="lg" loading={loading} type="submit">{t('Create account')}</Button>
         </form>

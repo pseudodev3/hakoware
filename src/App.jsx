@@ -547,12 +547,7 @@ function MainApp({ showToast }) {
         <InviteEntryView
           token={pendingInviteToken}
           initialReply={pendingInviteReply}
-          onContinueSignup={(replyText) => {
-            stashReply(replyText);
-            setInvitePreviewOpen(false);
-            setHasEntered(true);
-            setShowSignup(true);
-          }}
+          onCommitReply={stashReply}
           onContinueLogin={(replyText) => {
             stashReply(replyText);
             setInvitePreviewOpen(false);

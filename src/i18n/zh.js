@@ -1419,5 +1419,22 @@ export const ZH_STRINGS = {
   'Two-Key': '双钥匙',
   'Turn key & open together': '转动钥匙并一起拆开',
   'Turn your key': '转动你的钥匙',
-  'Your key is turned · Waiting for {name}': '你已转动钥匙 · 等待 {name}'
+  'Your key is turned · Waiting for {name}': '你已转动钥匙 · 等待 {name}',
+  'Duo views': '双人桌视图',
+  'Care & repair': '关怀与修复',
+  'Chat tools': '聊天工具',
+  'Search': '搜索',
+  'Mute': '静音',
+  'Unmute': '取消静音',
+  'Safety': '安全',
+  'Show grace, take a guilt-free pause, or reset fixable awkwardness.': '给彼此一点宽容，无负担暂停计时，或化解小小的尴尬。',
+  'Freeze your clock with zero guilt': '无负担暂停你的计时',
+  'Claim your seat with {name}': '落座 {name} 的餐桌',
+  'Join & send reply to {name}': '加入并回复 {name}',
+  'Join {name}’s table': '加入 {name} 的餐桌',
+  'Edit reply': '修改回复',
+  'Table of 8': '8 人私密餐桌',
+  'Create your seat.': '选好你的座位。',
+  'Pick a username and start a private space with your closest friends.': '选一个用户名，和最亲近的朋友开启私密空间。',
+  '3-20 chars · letters, numbers, dots': '3-20 个字符 · 支持字母、数字和点号'
 };
