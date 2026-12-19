@@ -28,7 +28,15 @@ const MAX_KEEPSAKES = 40;
 const MAX_CAPSULES = 12;
 const MAX_GIFTS = 30;
 const COFFEE_COOLDOWN_MS = 6 * 3600000;
+const PAUSE_DURATION_MS = 48 * 3600000;
+const PAUSE_COOLDOWN_MS = 5 * 86400000;
 const DAY_MS = 86400000;
+
+const LOW_BATTERY_SIGNALS = Object.freeze([
+  'Recharging, not mad at you',
+  'Heads down for a couple days, back soon',
+  'Low social battery, still care about you'
+]);
 
 const POSTCARD_STYLES = Object.freeze([
   { id: 'THINKING', label: 'Thinking of you', stamp: 'Warm note', tone: 'tangerine' },
@@ -818,9 +826,162 @@ const leaveCoffee = async (friendship, viewerId) => {
   return { success: true, item: items[0] };
 };
 
+const serializePauseState = (friendship, viewerId, now = new Date()) => {
+  const nowMs = now.getTime();
+  const isUser1 = id(friendship.user1) === id(viewerId);
+  const mineP = isUser1 ? friendship.user1Perspective : friendship.user2Perspective;
+  const partnerP = isUser1 ? friendship.user2Perspective : friendship.user1Perspective;
+  const sideView = (perspective) => {
+    const untilMs = perspective?.pausedUntil ? new Date(perspective.pausedUntil).getTime() : 0;
+    const active = Number.isFinite(untilMs) && untilMs > nowMs;
+    return {
+      active,
+      pausedAt: active ? (perspective?.pausedAt || null) : null,
+      pausedUntil: active ? new Date(untilMs) : null,
+      remainingMs: active ? Math.max(0, untilMs - nowMs) : 0,
+      note: active ? String(perspective?.pauseNote || '') : ''
+    };
+  };
+  return {
+    mine: sideView(mineP),
+    partner: sideView(partnerP)
+  };
+};
+
+const activateLowBatteryPause = async (friendship, viewerId, body = {}) => {
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  if (fresh.season?.status === 'COMPLETE') fail(409, 'This season is already complete.');
+
+  const isUser1 = id(fresh.user1) === id(viewerId);
+  const pKey = isUser1 ? 'user1Perspective' : 'user2Perspective';
+  const moodSlot = isUser1 ? 'user1' : 'user2';
+  const perspective = fresh[pKey];
+  if (!perspective) fail(404, 'Contract not found');
+
+  const now = new Date();
+  const nowMs = now.getTime();
+  const rawNote = typeof body.note === 'string'
+    ? body.note.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    : '';
+  const note = rawNote || LOW_BATTERY_SIGNALS[0];
+
+  const existingUntilMs = perspective.pausedUntil ? new Date(perspective.pausedUntil).getTime() : 0;
+  const alreadyPaused = Number.isFinite(existingUntilMs) && existingUntilMs > nowMs;
+
+  if (alreadyPaused) {
+    perspective.pauseNote = note;
+    fresh.moods = fresh.moods || {};
+    fresh.moods[moodSlot] = { mood: 'LOW_BATTERY', updatedAt: now };
+    await fresh.save();
+    publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'pause' });
+    publishToUsers([fresh.user1, fresh.user2], 'duo:mood', { friendshipId: id(fresh._id) });
+    return {
+      success: true,
+      updated: true,
+      pause: serializePauseState(fresh, viewerId, now),
+      moods: serializeMoods(fresh, viewerId, now)
+    };
+  }
+
+  const lastPauseMs = perspective.lastPauseAt ? new Date(perspective.lastPauseAt).getTime() : 0;
+  if (lastPauseMs && nowMs - lastPauseMs < PAUSE_COOLDOWN_MS) {
+    const daysLeft = Math.max(1, Math.ceil((PAUSE_COOLDOWN_MS - (nowMs - lastPauseMs)) / DAY_MS));
+    fail(429, `You took a recharge pause recently. Available again in ${daysLeft}d.`);
+  }
+
+  const pausedUntil = new Date(nowMs + PAUSE_DURATION_MS);
+  perspective.pausedAt = now;
+  perspective.pausedUntil = pausedUntil;
+  perspective.pauseNote = note;
+  perspective.lastPauseAt = now;
+  fresh.moods = fresh.moods || {};
+  fresh.moods[moodSlot] = { mood: 'LOW_BATTERY', updatedAt: now };
+  await fresh.save();
+
+  const event = await ContractEvent.create({
+    friendshipId: fresh._id,
+    userId: viewerId,
+    type: 'LOW_BATTERY_PAUSED',
+    metadata: { note, pausedUntil: pausedUntil.toISOString() }
+  });
+
+  const recipientId = partnerIdFor(fresh, viewerId);
+  const senderName = actorLabel(fresh, viewerId);
+  await Notification.create({
+    toUserId: recipientId,
+    fromUserId: viewerId,
+    friendshipId: fresh._id,
+    contractEventId: event._id,
+    type: 'CONTRACT_MESSAGE',
+    title: `${senderName} is recharging`,
+    message: `48h pause: “${note}”`
+  }).catch(() => {});
+
+  void sendPushToUser(recipientId, {
+    title: `${senderName} is recharging`,
+    body: `48h pause: “${note}”`,
+    url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+    tag: `duo-${id(fresh._id)}`
+  });
+
+  const items = await enrichEvents([event.toObject()], fresh, viewerId);
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'pause', eventId: id(event._id) });
+  publishToUsers([fresh.user1, fresh.user2], 'duo:mood', { friendshipId: id(fresh._id) });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id), eventId: id(event._id) });
+
+  return {
+    success: true,
+    updated: false,
+    item: items[0] || null,
+    pause: serializePauseState(fresh, viewerId, now),
+    moods: serializeMoods(fresh, viewerId, now)
+  };
+};
+
+const resumeFromLowBatteryPause = async (friendship, viewerId) => {
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  const isUser1 = id(fresh.user1) === id(viewerId);
+  const pKey = isUser1 ? 'user1Perspective' : 'user2Perspective';
+  const moodSlot = isUser1 ? 'user1' : 'user2';
+  const perspective = fresh[pKey];
+  if (!perspective) fail(404, 'Contract not found');
+
+  const now = new Date();
+  const existingUntilMs = perspective.pausedUntil ? new Date(perspective.pausedUntil).getTime() : 0;
+  const wasPaused = Number.isFinite(existingUntilMs) && existingUntilMs > now.getTime();
+  if (wasPaused) {
+    // Clamp pausedUntil to now so accrued pause time is preserved without jumping the clock.
+    perspective.pausedUntil = now;
+    perspective.pauseNote = '';
+    if (fresh.moods?.[moodSlot]?.mood === 'LOW_BATTERY') {
+      fresh.moods[moodSlot] = { mood: null, updatedAt: null };
+    }
+    await fresh.save();
+
+    await ContractEvent.create({
+      friendshipId: fresh._id,
+      userId: viewerId,
+      type: 'LOW_BATTERY_RESUMED',
+      metadata: {}
+    }).catch(() => {});
+
+    publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'pause' });
+    publishToUsers([fresh.user1, fresh.user2], 'duo:mood', { friendshipId: id(fresh._id) });
+  }
+
+  return {
+    success: true,
+    pause: serializePauseState(fresh, viewerId, now),
+    moods: serializeMoods(fresh, viewerId, now)
+  };
+};
+
 module.exports = {
   POSTCARD_STYLES,
   CARE_PROMPTS,
+  LOW_BATTERY_SIGNALS,
   REACTION_EMOJIS,
   MOOD_OPTIONS,
   DUO_GIFTS,
@@ -836,5 +997,8 @@ module.exports = {
   answerWeeklyReflection,
   pinWeeklyReflection,
   sendDuoGift,
-  leaveCoffee
+  leaveCoffee,
+  serializePauseState,
+  activateLowBatteryPause,
+  resumeFromLowBatteryPause
 };

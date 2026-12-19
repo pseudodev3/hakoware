@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check, CheckCheck, ChevronDown, ChevronUp, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Search, Send, ShieldCheck, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check, CheckCheck, ChevronDown, ChevronUp, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Moon, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Search, Send, ShieldCheck, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
 import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
 import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import { useAuth } from '../../../contexts/AuthContext';
-import { deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood, toggleDuoMute } from '../../../services/friendshipService';
+import { activateDuoPause, deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, resumeDuoPause, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood, toggleDuoMute } from '../../../services/friendshipService';
 import { decryptEnvelope, encryptForPeer, getDuoSafetyNumber, getE2eeSnapshot, getPeerE2eeKey, unlockE2eeWithSecret } from '../../../services/e2eeService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
 import { QUICK_REACTION_EMOJIS } from '../../../lib/customEmoji';
@@ -37,7 +37,7 @@ const dateLabel = (value, lang, t) => {
   return date.toLocaleDateString(lang === 'zh' ? 'zh-CN' : undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
 };
 const messageTypes = new Set(['MESSAGE', 'CHECKIN_REPLY']);
-const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
+const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
 const messagesTogether = (first, second) => {
   if (!first || !second || !messageTypes.has(first.type) || !messageTypes.has(second.type) || first.mine !== second.mine) return false;
   const earlier = new Date(first.createdAt), later = new Date(second.createdAt);
@@ -72,6 +72,11 @@ const MOOD_COASTERS = [
   { id: 'NEED_LAUGH', label: 'Need a laugh', emoji: '✨', tone: 'berry' },
   { id: 'LOW_BATTERY', label: 'Low battery', emoji: '🌙', tone: 'honey' },
   { id: 'UP_FOR_COFFEE', label: 'Up to chat', emoji: '🌿', tone: 'matcha' }
+];
+const LOW_BATTERY_SIGNALS = [
+  'Recharging, not mad at you',
+  'Heads down for a couple days, back soon',
+  'Low social battery, still care about you'
 ];
 const CONVERSATION_SPARKS = [
   'What’s been taking up most of your headspace this week?',
@@ -140,6 +145,9 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [presence, setPresence] = useState(() => initialCachedRoom?.presence || null);
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [moodBusy, setMoodBusy] = useState(false);
+  const [pauseTrayOpen, setPauseTrayOpen] = useState(false);
+  const [pauseSignal, setPauseSignal] = useState(LOW_BATTERY_SIGNALS[0]);
+  const [pauseBusy, setPauseBusy] = useState(false);
   const [miniGameOpen, setMiniGameOpen] = useState(false);
   const [room, setRoom] = useState(() => initialCachedRoom || EMPTY_ROOM);
   const [loading, setLoading] = useState(() => !initialCachedRoom);
@@ -302,6 +310,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setUnlockOpen(false);
     setUnlockError('');
     setUnlockSecret('');
+    setPauseTrayOpen(false);
+    setPauseSignal(LOW_BATTERY_SIGNALS[0]);
     setMuted(Boolean(peekContractTimeline(id)?.muted));
   }, [id]);
   useEffect(() => {
@@ -1128,6 +1138,12 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   };
   const handleSelectMood = async (moodId) => {
     if (moodBusy) return;
+    if (moodId === 'LOW_BATTERY') {
+      setMoodPickerOpen(false);
+      setMiniGameOpen(false);
+      setPauseTrayOpen(true);
+      return;
+    }
     setMoodBusy(true);
     setMoodPickerOpen(false);
     try {
@@ -1139,6 +1155,49 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       if (aliveRef.current) setError(err.message || 'Could not update mood coaster.');
     } finally {
       if (aliveRef.current) setMoodBusy(false);
+    }
+  };
+  const handleActivatePause = async () => {
+    if (pauseBusy) return;
+    setPauseBusy(true);
+    setError('');
+    try {
+      const result = await activateDuoPause(id, pauseSignal);
+      if (!aliveRef.current) return;
+      setPauseTrayOpen(false);
+      setRoom((previous) => ({
+        ...previous,
+        ...(result?.pause ? { pause: result.pause } : {}),
+        ...(result?.moods ? { moods: result.moods } : {}),
+        ...(result?.item ? { items: mergeItems(previous.items, [result.item]) } : {})
+      }));
+      void load();
+      void callbacks.current.onRefresh?.();
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not pause this Duo right now.'));
+    } finally {
+      if (aliveRef.current) setPauseBusy(false);
+    }
+  };
+  const handleResumePause = async () => {
+    if (pauseBusy) return;
+    setPauseBusy(true);
+    setError('');
+    try {
+      const result = await resumeDuoPause(id);
+      if (!aliveRef.current) return;
+      setPauseTrayOpen(false);
+      setRoom((previous) => ({
+        ...previous,
+        ...(result?.pause ? { pause: result.pause } : {}),
+        ...(result?.moods ? { moods: result.moods } : {})
+      }));
+      void load();
+      void callbacks.current.onRefresh?.();
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not resume this Duo right now.'));
+    } finally {
+      if (aliveRef.current) setPauseBusy(false);
     }
   };
   const renderReactions = (item) => {
@@ -1314,7 +1373,18 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const checkinAvailable = canCheckin(friendship, currentUserId);
   const readyCapsules = friendship.story?.readyCapsuleCount || 0;
   const daysTogether = friendship.story?.daysTogether || 0;
-  const showHealth = !overlayOpen && (summary.needsAction || checkinAvailable || friendship.season?.status === 'COMPLETE');
+  const { ownDebt, partnerDebt } = getContractSides(friendship, currentUserId);
+  const myPause = room.pause?.mine?.active
+    ? room.pause.mine
+    : ownDebt?.isPaused
+      ? { active: true, remainingMs: ownDebt.pauseRemainingMs, note: ownDebt.pauseNote }
+      : { active: false, remainingMs: 0, note: '' };
+  const partnerPause = room.pause?.partner?.active
+    ? room.pause.partner
+    : partnerDebt?.isPaused
+      ? { active: true, remainingMs: partnerDebt.pauseRemainingMs, note: partnerDebt.pauseNote }
+      : { active: false, remainingMs: 0, note: '' };
+  const showHealth = !overlayOpen && !myPause.active && (summary.needsAction || checkinAvailable || friendship.season?.status === 'COMPLETE');
   const firstPendingItem = pendingMessages[0] || null;
   const roomStyle = {
     ...duoStyle(friendship),
@@ -1602,6 +1672,18 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 type="button"
                 role="menuitem"
                 className="friend-header-menu-item"
+                onClick={() => runHeaderAction(() => { openPanel('chat'); setMoodPickerOpen(false); setMiniGameOpen(false); setPauseTrayOpen(true); })}
+              >
+                <Moon size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy">
+                  <strong>{myPause.active ? t('Recharging · 48h pause') : t('Low battery · 48h pause')}</strong>
+                  <small>{myPause.active ? t('Update note or resume clock') : t('Freeze contract clock with zero guilt')}</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-header-menu-item"
                 onClick={() => runHeaderAction(() => setPostcardOpen(true))}
               >
                 <Mail size={16} aria-hidden="true" />
@@ -1777,6 +1859,27 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </div>
     )}
     {showHealth && <div className={`friend-space-health ${summary.tone}`}><span><i aria-hidden="true" />{summary.label}</span><button type="button" className="friend-health-cta" onClick={() => onAction(friendship.season?.status === 'COMPLETE' ? 'RECAP' : 'CHECKIN', friendship)} disabled={friendship.season?.status !== 'COMPLETE' && !checkinAvailable}>{friendship.season?.status === 'COMPLETE' ? t('See recap') : checkinAvailable ? t('Check in') : t('Checked in')}<Check size={13} /></button></div>}
+    {!overlayOpen && myPause.active && (
+      <div className="friend-pause-banner is-mine" role="status">
+        <Moon size={15} aria-hidden="true" />
+        <div className="friend-pause-banner-copy">
+          <strong>{t('Recharging · Clock paused ({hours}h left)', { hours: Math.max(1, Math.ceil((myPause.remainingMs || 0) / 3600000)) })}</strong>
+          {myPause.note && <small>“{t(myPause.note)}”</small>}
+        </div>
+        <button type="button" className="friend-pause-resume-btn" disabled={pauseBusy} onClick={() => void handleResumePause()}>
+          {pauseBusy ? t('Resuming…') : t('I’m back')}
+        </button>
+      </div>
+    )}
+    {!overlayOpen && partnerPause.active && (
+      <div className="friend-pause-banner is-partner" role="status">
+        <Moon size={15} aria-hidden="true" />
+        <div className="friend-pause-banner-copy">
+          <strong>{t('{name} is recharging ({hours}h left)', { name: partnerFirst, hours: Math.max(1, Math.ceil((partnerPause.remainingMs || 0) / 3600000)) })}</strong>
+          {partnerPause.note && <small>“{t(partnerPause.note)}”</small>}
+        </div>
+      </div>
+    )}
     {!overlayOpen && readyCapsules > 0 && (
       <button type="button" className="friend-space-capsule-banner" onClick={() => openPanel('story')}>
         <span className="friend-capsule-banner-badge"><Sparkles size={14} aria-hidden="true" /></span>
@@ -1811,7 +1914,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               className={`friend-mood-chip is-mine ${room.moods?.mine ? `tone-${room.moods.mine.tone}` : ''}`}
               aria-expanded={moodPickerOpen}
               disabled={moodBusy}
-              onClick={() => { setMiniGameOpen(false); setMoodPickerOpen((v) => !v); }}
+              onClick={() => { setMiniGameOpen(false); setPauseTrayOpen(false); setMoodPickerOpen((v) => !v); }}
             >
               <span aria-hidden="true">{room.moods?.mine ? room.moods.mine.emoji : '☕'}</span>
               <span>{room.moods?.mine ? t('You: {label}', { label: t(room.moods.mine.label) }) : t('Mood')}</span>
@@ -1843,7 +1946,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               type="button"
               className={`friend-reflection-toggle ${room.miniGame?.finished ? 'is-unlocked' : room.miniGame?.myTurn ? 'is-waiting-you' : ''}`}
               aria-expanded={miniGameOpen}
-              onClick={() => { setMoodPickerOpen(false); setMiniGameOpen((v) => !v); }}
+              onClick={() => { setMoodPickerOpen(false); setPauseTrayOpen(false); setMiniGameOpen((v) => !v); }}
             >
               <Gamepad2 size={13} aria-hidden="true" />
               <span>
@@ -1869,7 +1972,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 onClick={() => void handleSelectMood(option.id)}
               >
                 <span aria-hidden="true">{option.emoji}</span>
-                <span>{t(option.label)}</span>
+                <span>{option.id === 'LOW_BATTERY' ? t('Low battery · 48h') : t(option.label)}</span>
               </button>
             ))}
             {room.moods?.mine && (
@@ -1877,6 +1980,44 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 {t('Clear')}
               </button>
             )}
+          </div>
+        )}
+        {pauseTrayOpen && (
+          <div className="friend-pause-tray" role="region" aria-label={t('Low battery pause')}>
+            <div className="friend-pause-tray-head">
+              <div>
+                <strong>{myPause.active ? t('Your clock is paused') : t('Step away without ghosting')}</strong>
+                <p>{t('Freezes your contract clock for 48 hours and sends {name} a warm heads-up. Zero debt, zero guilt.', { name: partnerFirst })}</p>
+              </div>
+              <button type="button" className="friend-strip-close" aria-label={t('Close')} onClick={() => setPauseTrayOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            <div className="friend-pause-signals" role="radiogroup" aria-label={t('Warm signal')}>
+              {LOW_BATTERY_SIGNALS.map((signal) => (
+                <button
+                  key={signal}
+                  type="button"
+                  role="radio"
+                  aria-checked={pauseSignal === signal}
+                  className={`friend-pause-signal-chip ${pauseSignal === signal ? 'is-selected' : ''}`}
+                  onClick={() => setPauseSignal(signal)}
+                >
+                  {t(signal)}
+                </button>
+              ))}
+            </div>
+            <div className="friend-pause-tray-actions">
+              {myPause.active && (
+                <button type="button" className="friend-pause-secondary" disabled={pauseBusy} onClick={() => void handleResumePause()}>
+                  {t('End pause now')}
+                </button>
+              )}
+              <button type="button" className="friend-pause-primary" disabled={pauseBusy} onClick={() => void handleActivatePause()}>
+                <Moon size={14} aria-hidden="true" />
+                <span>{pauseBusy ? t('Pausing…') : myPause.active ? t('Update note') : t('Pause clock for 48h')}</span>
+              </button>
+            </div>
           </div>
         )}
         {miniGameOpen && (

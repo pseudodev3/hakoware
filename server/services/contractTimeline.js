@@ -26,7 +26,7 @@ const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -57,6 +57,8 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     case 'WEEKLY_REFLECTION_UNLOCKED': text = 'This week’s reflection unlocked. Both answers are open'; break;
     case 'DUO_GIFT': text = `${actor} gifted ${String(meta.label || 'a Duo treat')}${meta.note ? `: “${meta.note}”` : ''}`; break;
     case 'COFFEE_LEFT': text = `${actor} was thinking of you and left a warm coffee (no reply needed)`; break;
+    case 'LOW_BATTERY_PAUSED': text = `${actor} paused the clock for 48h to recharge${meta.note ? ` · “${meta.note}”` : ''}`; break;
+    case 'LOW_BATTERY_RESUMED': text = `${actor} is back from recharging`; break;
     case 'MINIGAME_COMPLETED':
       text = meta.outcome === 'DRAW'
         ? `${String(meta.label || 'Quick game')} ended in a draw`
@@ -234,6 +236,18 @@ const loadTimeline = async (friendship, viewerId, { before, focus } = {}) => {
     focusItem: focusItems[0] || null,
     checkin: state,
     moods: serializeMoods(friendship, viewerId),
+    pause: (() => {
+      const nowMs = Date.now();
+      const isUser1 = id(friendship.user1) === id(viewerId);
+      const mineP = isUser1 ? friendship.user1Perspective : friendship.user2Perspective;
+      const partnerP = isUser1 ? friendship.user2Perspective : friendship.user1Perspective;
+      const side = (p) => {
+        const untilMs = p?.pausedUntil ? new Date(p.pausedUntil).getTime() : 0;
+        const active = Number.isFinite(untilMs) && untilMs > nowMs;
+        return { active, pausedAt: active ? (p?.pausedAt || null) : null, pausedUntil: active ? new Date(untilMs) : null, remainingMs: active ? Math.max(0, untilMs - nowMs) : 0, note: active ? String(p?.pauseNote || '') : '' };
+      };
+      return { mine: side(mineP), partner: side(partnerP) };
+    })(),
     weeklyReflection: serializeWeeklyReflection(friendship, viewerId),
     miniGame: serializeMiniGame(friendship, viewerId),
     plans: serializePlans(friendship, viewerId),

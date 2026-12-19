@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Link2, QrCode, RefreshCw, Share2 } from 'lucide-react';
+import { Check, Copy, Link2, Mail, QrCode, RefreshCw, Share2 } from 'lucide-react';
 import { encode } from 'uqr';
 import { api } from '../../lib/api';
 import { fetchResource, peekResource, seedResource } from '../../lib/resourceCache';
@@ -38,10 +38,20 @@ const QrMatrixSvg = ({ value, size = 168 }) => {
   );
 };
 
+const INVITE_NOTE_STARTERS = [
+  'How are you actually doing this week?',
+  'Saved you a seat so we stop losing track of time.',
+  'Come catch up here whenever you have five quiet minutes.'
+];
+
 export const TableInviteCard = ({ username, displayName, showToast, compact = false }) => {
   const { t } = useLanguage();
   const cached = peekResource(INVITE_LINK_CACHE_KEY);
   const [token, setToken] = useState(cached?.token || '');
+  const [savedNote, setSavedNote] = useState(cached?.note || '');
+  const [noteDraft, setNoteDraft] = useState(cached?.note || '');
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
   const [loading, setLoading] = useState(!cached?.token);
   const [loadFailed, setLoadFailed] = useState(false);
   const [rotating, setRotating] = useState(false);
@@ -58,6 +68,9 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
         { ttl: 10 * 60 * 1000, force }
       );
       setToken(res?.token || '');
+      const nextNote = res?.note || '';
+      setSavedNote(nextNote);
+      setNoteDraft(nextNote);
     } catch {
       setLoadFailed(true);
     } finally {
@@ -70,6 +83,8 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
     const current = peekResource(INVITE_LINK_CACHE_KEY);
     if (current?.token) {
       setToken(current.token);
+      setSavedNote(current.note || '');
+      setNoteDraft(current.note || '');
       setLoading(false);
       return;
     }
@@ -98,7 +113,9 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
     const result = await shareHakoware({
       source: 'INVITE',
       title: t('Join my Hakoware table'),
-      text: t('{name} saved a seat for you at their Hakoware table.', { name: displayName || t('A friend') }),
+      text: savedNote
+        ? t('{name} sealed a note and saved a seat for you on Hakoware.', { name: displayName || t('A friend') })
+        : t('{name} saved a seat for you at their Hakoware table.', { name: displayName || t('A friend') }),
       url: inviteUrl
     });
     if (result.cancelled) return;
@@ -108,6 +125,25 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
       setTimeout(() => setCopied(false), 1800);
     } else if (!result.success) {
       showToast?.(result.error || t('Could not share the invite'), 'ERROR');
+    }
+  };
+
+  const saveInviteNote = async (event) => {
+    event?.preventDefault();
+    if (savingNote) return;
+    setSavingNote(true);
+    try {
+      const res = await api.patch('/users/invite-link/note', { note: noteDraft.trim() });
+      const nextNote = res?.note || '';
+      setSavedNote(nextNote);
+      setNoteDraft(nextNote);
+      seedResource(INVITE_LINK_CACHE_KEY, { token, note: nextNote });
+      setNoteOpen(false);
+      showToast?.(nextNote ? t('Sealed invite note saved.') : t('Invite note cleared.'), 'SUCCESS');
+    } catch (error) {
+      showToast?.(error.message || t('Could not save your invite note.'), 'ERROR');
+    } finally {
+      setSavingNote(false);
     }
   };
 
@@ -188,6 +224,65 @@ export const TableInviteCard = ({ username, displayName, showToast, compact = fa
           <span>{t('QR')}</span>
         </button>
       </div>
+
+      {ready && (
+        <div className="table-invite-note-row">
+          {!noteOpen ? (
+            <button
+              type="button"
+              className="table-invite-note-trigger"
+              onClick={() => { setNoteDraft(savedNote); setNoteOpen(true); }}
+            >
+              <Mail size={13} aria-hidden="true" />
+              <span>
+                {savedNote
+                  ? t('Sealed note: “{note}”', { note: savedNote.length > 54 ? `${savedNote.slice(0, 54)}…` : savedNote })
+                  : t('Attach a sealed note they can open before signing up')}
+              </span>
+              <em>{savedNote ? t('Edit') : t('Write')}</em>
+            </button>
+          ) : (
+            <div className="table-invite-note-editor">
+              <label className="table-invite-note-label" htmlFor="table-invite-note-input">
+                {t('Sealed note for your link')}
+              </label>
+              <textarea
+                id="table-invite-note-input"
+                rows={2}
+                maxLength={240}
+                value={noteDraft}
+                onChange={(event) => setNoteDraft(event.target.value)}
+                placeholder={t('Write a short note your friend opens before making an account…')}
+              />
+              <div className="table-invite-note-starters">
+                {INVITE_NOTE_STARTERS.map((starter) => (
+                  <button
+                    key={starter}
+                    type="button"
+                    className="table-invite-note-starter"
+                    onClick={() => setNoteDraft(t(starter))}
+                  >
+                    {t(starter)}
+                  </button>
+                ))}
+              </div>
+              <div className="table-invite-note-actions">
+                <button type="button" className="table-invite-note-cancel" onClick={() => setNoteOpen(false)}>
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="table-invite-note-save"
+                  disabled={savingNote}
+                  onClick={() => void saveInviteNote()}
+                >
+                  {savingNote ? t('Saving…') : t('Save note')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {showQr && ready && (
         <div className="table-invite-qr-panel">

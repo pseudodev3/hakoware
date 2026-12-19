@@ -587,7 +587,7 @@ router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
 
     const [me, inviter] = await Promise.all([
       User.findById(req.user.id).select('displayName username isTestAccount testOwnerId'),
-      User.findOne({ inviteToken: token }).select('displayName username isTestAccount testOwnerId')
+      User.findOne({ inviteToken: token }).select('displayName username isTestAccount testOwnerId +inviteNote')
     ]);
     if (!me) return res.status(404).json({ msg: 'Account not found.' });
     if (!inviter) return res.status(404).json({ msg: 'That invite link is no longer active.' });
@@ -615,6 +615,7 @@ router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
           alreadyConnected: true,
           friendshipId: String(existing._id),
           contractKey: publicKey(existing._id, 'contract'),
+          inviterId: String(inviter._id),
           inviterName: inviter.displayName
         });
       }
@@ -639,6 +640,7 @@ router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
           alreadyConnected: false,
           friendshipId: String(existing._id),
           contractKey: publicKey(existing._id, 'contract'),
+          inviterId: String(inviter._id),
           inviterName: inviter.displayName
         });
       }
@@ -666,6 +668,21 @@ router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
       userId: inviter._id,
       metadata: { templateId: 'DONT_GHOST', viaPersonalInvite: true }
     });
+    const openingNote = String(inviter.inviteNote || '').trim();
+    if (openingNote) {
+      await recordEvent(friendship._id, 'CARE_POSTCARD', {
+        userId: inviter._id,
+        metadata: {
+          style: 'THINKING',
+          styleLabel: 'Saved a seat',
+          stamp: 'Invite note',
+          tone: 'honey',
+          text: openingNote.slice(0, 240),
+          checkin: { status: 'SOCIAL_ONLY' },
+          notified: true
+        }
+      }).catch(() => {});
+    }
     await Notification.create({
       toUserId: inviter._id,
       fromUserId: me._id,
@@ -691,6 +708,7 @@ router.post('/claim-invite', auth, claimInviteLimiter, async (req, res) => {
       alreadyConnected: false,
       friendshipId: String(friendship._id),
       contractKey: publicKey(friendship._id, 'contract'),
+      inviterId: String(inviter._id),
       inviterName: inviter.displayName
     });
   } catch (err) {

@@ -210,7 +210,7 @@ router.patch('/preferences', auth, async (req, res) => {
 
 router.get('/invite-link', auth, inviteLinkReadLimiter, async (req, res) => {
   try {
-    let user = await User.findById(req.user.id).select('+inviteToken');
+    let user = await User.findById(req.user.id).select('+inviteToken +inviteNote');
     if (!user) return res.status(404).json({ msg: 'User not found' });
     if (!user.inviteToken) {
       const generated = generateInviteToken();
@@ -218,24 +218,43 @@ router.get('/invite-link', auth, inviteLinkReadLimiter, async (req, res) => {
         { _id: req.user.id, $or: [{ inviteToken: { $exists: false } }, { inviteToken: null }, { inviteToken: '' }] },
         { $set: { inviteToken: generated } },
         { returnDocument: 'after' }
-      ).select('+inviteToken');
-      user = updated || await User.findById(req.user.id).select('+inviteToken');
+      ).select('+inviteToken +inviteNote');
+      user = updated || await User.findById(req.user.id).select('+inviteToken +inviteNote');
     }
     if (!user?.inviteToken) return res.status(500).json({ msg: 'Could not load your invite link' });
-    return res.json({ token: user.inviteToken });
+    return res.json({ token: user.inviteToken, note: user.inviteNote || '' });
   } catch (err) {
     console.error('Invite link fetch failed:', err.message);
     return res.status(500).json({ msg: 'Could not load your invite link' });
   }
 });
 
+router.patch('/invite-link/note', auth, profileEditLimiter, async (req, res) => {
+  try {
+    const rawNote = typeof req.body?.note === 'string'
+      ? req.body.note.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim()
+      : '';
+    if (rawNote.length > 240) {
+      return res.status(400).json({ msg: 'Keep your sealed invite note under 240 characters' });
+    }
+    const user = await User.findById(req.user.id).select('+inviteToken +inviteNote');
+    if (!user) return res.status(404).json({ msg: 'User not found' });
+    user.inviteNote = rawNote;
+    await user.save();
+    return res.json({ success: true, note: user.inviteNote || '' });
+  } catch (err) {
+    console.error('Invite note update failed:', err.message);
+    return res.status(500).json({ msg: 'Could not save your invite note' });
+  }
+});
+
 router.post('/invite-link/rotate', auth, profileEditLimiter, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('+inviteToken');
+    const user = await User.findById(req.user.id).select('+inviteToken +inviteNote');
     if (!user) return res.status(404).json({ msg: 'User not found' });
     user.inviteToken = generateInviteToken();
     await user.save();
-    return res.json({ token: user.inviteToken });
+    return res.json({ token: user.inviteToken, note: user.inviteNote || '' });
   } catch (err) {
     console.error('Invite link rotation failed:', err.message);
     return res.status(500).json({ msg: 'Could not reset your invite link' });
@@ -247,12 +266,14 @@ router.get('/invite-preview/:token', invitePreviewLimiter, async (req, res) => {
     const token = String(req.params.token || '').trim();
     if (!INVITE_TOKEN_RE.test(token)) return res.status(404).json({ msg: 'Invite link not found' });
     const inviter = await User.findOne({ inviteToken: token, isTestAccount: { $ne: true } })
-      .select('displayName avatar')
+      .select('displayName username avatar +inviteNote')
       .lean();
     if (!inviter) return res.status(404).json({ msg: 'Invite link not found' });
     return res.json({
       displayName: inviter.displayName,
-      avatar: inviter.avatar || null
+      username: inviter.username || null,
+      avatar: inviter.avatar || null,
+      note: inviter.inviteNote || ''
     });
   } catch (err) {
     console.error('Invite preview failed:', err.message);

@@ -93,6 +93,13 @@ const performContractCheckin = async (friendshipId, userId, body = {}) => {
     friendship[key].lastInteraction = now;
     friendship[key].daysMissed = 0;
     friendship[key].isBankrupt = false;
+    friendship[key].pausedAt = null;
+    friendship[key].pausedUntil = null;
+    friendship[key].pauseNote = '';
+    const moodSlotKey = key === 'user1Perspective' ? 'user1' : 'user2';
+    if (friendship.moods?.[moodSlotKey]?.mood === 'LOW_BATTERY') {
+      friendship.moods[moodSlotKey] = { mood: null, updatedAt: null };
+    }
 
     if (recoveryStarted) {
       friendship[key].baseDebt = debtBefore.limit;

@@ -150,7 +150,117 @@
   max-width: 34ch;
 }
 
+.table-invite-note-row {
+  padding-top: 2px;
+}
+.table-invite-note-trigger {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 2px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  color: var(--text-secondary);
+  font-size: .8125rem;
+  line-height: 1.4;
+  transition: color 140ms var(--ease-out);
+}
+.table-invite-note-trigger > svg {
+  flex: 0 0 auto;
+  color: var(--aura-gold);
+}
+.table-invite-note-trigger > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table-invite-note-trigger > em {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-weight: 640;
+  color: var(--accent-text);
+  font-size: .78rem;
+}
+.table-invite-note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.table-invite-note-label {
+  font-size: .78rem;
+  font-weight: 620;
+  color: var(--text-secondary);
+}
+.table-invite-note-editor textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-active);
+  border-radius: 11px;
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: .875rem;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+.table-invite-note-editor textarea:focus {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.table-invite-note-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.table-invite-note-starter {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .75rem;
+  line-height: 1.35;
+  text-align: left;
+  transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+.table-invite-note-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.table-invite-note-cancel,
+.table-invite-note-save {
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: .8125rem;
+  font-weight: 620;
+  transition: transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out);
+}
+.table-invite-note-cancel {
+  color: var(--text-muted);
+}
+.table-invite-note-save {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.table-invite-note-save:active:not(:disabled) {
+  transform: scale(.96);
+}
+.table-invite-note-save:disabled {
+  opacity: .55;
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .table-invite-note-trigger:hover { color: var(--text-primary); }
+  .table-invite-note-starter:hover { border-color: var(--accent-text); color: var(--text-primary); }
   .table-invite-reset:hover:not(:disabled) {
     color: var(--text-primary);
   }

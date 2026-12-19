@@ -49,6 +49,9 @@
 .first-contract-copy strong { color:var(--text-primary); }
 .first-contract-actions { display:flex; align-items:center; gap:10px; }
 .onboarding-short-rule { max-width:52ch; margin-top:18px; padding-top:16px; border-top:1px solid var(--border-subtle); color:var(--text-muted); font-size:.8125rem; line-height:1.6; }
+.onboarding-invite-slot { margin-top:20px; max-width:540px; }
+.onboarding-quiet-link { color:var(--text-secondary); font-weight:600; text-decoration:underline; text-decoration-color:var(--border-strong); text-underline-offset:3px; transition:color 140ms var(--ease-out); }
+.onboarding-quiet-link:hover { color:var(--text-primary); }
 .onboarding-path { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:24px 0 28px; padding:20px 0; border-block:1px solid var(--border-subtle); list-style:none; }
 .onboarding-path li { font-size:.875rem; line-height:1.5; color:var(--text-muted); }
 .onboarding-path span { display:block; margin-bottom:6px; font-size:.75rem; font-variant-numeric:tabular-nums; }
