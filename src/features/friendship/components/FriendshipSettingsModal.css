@@ -490,6 +490,74 @@
   margin-top: 4px;
 }
 
+.contract-end-memories {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-block: 1px solid var(--border-subtle);
+}
+
+.contract-end-memory-summary {
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.contract-end-keepsake-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.contract-end-keepsake-quote {
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--aura-gold);
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: .8rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.contract-end-keepsake-quote > svg {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: var(--aura-gold);
+}
+
+.contract-breather-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.contract-breather-box strong {
+  display: block;
+  font-size: .875rem;
+  font-weight: 660;
+  color: var(--text-primary);
+}
+
+.contract-breather-box p {
+  margin-top: 3px;
+  font-size: .8rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+.contract-end-final-note {
+  font-size: .78rem;
+  line-height: 1.48;
+  color: var(--text-muted);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .contract-end-trigger:hover:not(:disabled) {
     border-color: var(--aura-red);

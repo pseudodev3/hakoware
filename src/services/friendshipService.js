@@ -184,6 +184,7 @@ export const sealDuoCapsule = async (friendshipId, payload) => {
   const result = await api.post(`/friendships/${friendshipId}/capsules`, payload);
   invalidateResource(storyCacheKey(friendshipId));
   invalidateResource(RESOURCE_KEYS.bootstrap);
+  if (payload?.twoKey) invalidateResource(RESOURCE_KEYS.aura);
   return result;
 };
 
@@ -246,6 +247,34 @@ export const resumeDuoPause = async (friendshipId) => {
   const result = await api.delete(`/friendships/${friendshipId}/pause`);
   invalidateResource(timelineCacheKey(friendshipId));
   invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const startDuoBreather = async (friendshipId) => {
+  const result = await api.post(`/friendships/${friendshipId}/breather`, {});
+  invalidateResource(timelineCacheKey(friendshipId));
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const sendPeaceOffering = async (friendshipId, payload) => {
+  const result = await api.post(`/friendships/${friendshipId}/peace-offering`, payload);
+  invalidateResource(timelineCacheKey(friendshipId));
+  return result;
+};
+
+export const acceptPeaceOffering = async (friendshipId, eventId) => {
+  const result = await api.post(`/friendships/${friendshipId}/peace-offering/${eventId}/accept`, {});
+  invalidateResource(timelineCacheKey(friendshipId));
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const coverPartnerTab = async (friendshipId) => {
+  const result = await api.post(`/friendships/${friendshipId}/cover-tab`, {});
+  invalidateResource(timelineCacheKey(friendshipId));
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  invalidateResource(RESOURCE_KEYS.aura);
   return result;
 };
 

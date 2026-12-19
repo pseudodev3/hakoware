@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Check, Clock3, Dice5, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Check, Clock3, Dice5, Moon, ShieldCheck, Trash2, X } from 'lucide-react';
 import { Modal } from '../../../shared/components/Modal';
 import { Input } from '../../../shared/components/Input';
 import { Button } from '../../../shared/components/Button';
 import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { api } from '../../../lib/api';
+import { getDuoStory, peekDuoStory, startDuoBreather } from '../../../services/friendshipService';
 import './FriendshipSettingsModal.css';
 import { DuoCover, DuoIdentity } from '../../../shared/components/DuoIdentity';
 import { DUO_PALETTES, DUO_COVERS, normalizeDuoCover } from '../../../lib/duoIdentity';
@@ -43,6 +44,8 @@ export const FriendshipSettingsModal = ({
   const [loading, setLoading] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [breatherLoading, setBreatherLoading] = useState(false);
+  const [storySnapshot, setStorySnapshot] = useState(null);
   const [identity, setIdentity] = useState({ name: '', palette: 'citron', cover: 'monolith' });
   const [identityBusy, setIdentityBusy] = useState(false);
   const [identityError, setIdentityError] = useState('');
@@ -66,8 +69,22 @@ export const FriendshipSettingsModal = ({
     if (isOpen) {
       setLimit(perspective?.limit || 7);
       setConfirmEnd(false);
+      setBreatherLoading(false);
+      const fid = friendship?._id || friendship?.id;
+      setStorySnapshot(fid ? peekDuoStory(fid) : null);
     }
-  }, [isOpen, perspective?.limit, friendship?._id]);
+  }, [isOpen, perspective?.limit, friendship?._id, friendship?.id]);
+
+  useEffect(() => {
+    if (!isOpen || !confirmEnd) return undefined;
+    const fid = friendship?._id || friendship?.id;
+    if (!fid) return undefined;
+    let alive = true;
+    void getDuoStory(fid).then((res) => {
+      if (alive && res) setStorySnapshot(res);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [isOpen, confirmEnd, friendship?._id, friendship?.id]);
 
   if (!friendship || !friend) return null;
 
@@ -266,7 +283,7 @@ export const FriendshipSettingsModal = ({
   };
 
   const terminate = async () => {
-    if (deleteLoading) return;
+    if (deleteLoading || breatherLoading) return;
     setDeleteLoading(true);
     try {
       await api.delete(`/friendships/${id}`);
@@ -279,6 +296,24 @@ export const FriendshipSettingsModal = ({
       setDeleteLoading(false);
     }
   };
+
+  const handleBreather = async () => {
+    if (breatherLoading || deleteLoading) return;
+    setBreatherLoading(true);
+    try {
+      await startDuoBreather(id);
+      showToast?.(t('72-hour breather started. Both clocks are paused.'), 'SUCCESS');
+      await onRefresh();
+      onClose();
+    } catch (error) {
+      showToast?.(error.message || t('Could not start a 72-hour breather right now.'), 'ERROR');
+    } finally {
+      setBreatherLoading(false);
+    }
+  };
+
+  const memoryStats = storySnapshot?.story || friendship.story || null;
+  const recentKeepsakes = (storySnapshot?.keepsakes || []).slice(0, 2);
 
   return (
     <Modal isOpen={isOpen} onClose={() => { if (!deleteLoading && !loading) onClose(); }} title={t('Contract with {name}', { name: friend.displayName })} size="md">
@@ -384,14 +419,45 @@ export const FriendshipSettingsModal = ({
             <div className="contract-end-confirm" role="alertdialog" aria-label={t('End your contract with {name}?', { name: friend.displayName })}>
               <div className="contract-end-confirm-head">
                 <AlertTriangle size={16} strokeWidth={1.8} aria-hidden="true" />
-                <strong>{t('End your contract with {name}?', { name: friend.displayName })}</strong>
+                <strong>{t('Need space, or ready to end this Duo?')}</strong>
               </div>
-              <p>{t('Ends the season and connection. Open bounty escrow is refunded. Can’t be undone.')}</p>
+              {memoryStats && (
+                <div className="contract-end-memories">
+                  <p className="contract-end-memory-summary">
+                    {t('You & {name} · Day {days} · Season {seasons}', {
+                      name: friend.displayName,
+                      days: memoryStats.daysTogether || 1,
+                      seasons: memoryStats.seasonsCount || season.number || 1
+                    })}
+                    {memoryStats.keepsakeCount > 0 ? ` · ${t(memoryStats.keepsakeCount === 1 ? '{count} keepsake' : '{count} keepsakes', { count: memoryStats.keepsakeCount })}` : ''}
+                  </p>
+                  {recentKeepsakes.length > 0 && (
+                    <div className="contract-end-keepsake-list">
+                      {recentKeepsakes.map((item) => (
+                        <blockquote key={item.id} className="contract-end-keepsake-quote">
+                          <Bookmark size={12} aria-hidden="true" />
+                          <span>{item.text.length > 110 ? `${item.text.slice(0, 110)}…` : item.text}</span>
+                        </blockquote>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="contract-breather-box">
+                <div>
+                  <strong>{t('Take a 72-hour breather instead')}</strong>
+                  <p>{t('Pauses both clocks and quiets alerts for 3 days without erasing your shared history.')}</p>
+                </div>
+                <Button variant="secondary" icon={Moon} loading={breatherLoading} disabled={deleteLoading} onClick={handleBreather}>
+                  {t('Take a 72-hour breather')}
+                </Button>
+              </div>
+              <p className="contract-end-final-note">{t('Ending permanently removes this Duo and refunds open bounty escrow. Can’t be undone.')}</p>
               <div className="contract-end-confirm-actions">
-                <Button variant="ghost" type="button" disabled={deleteLoading} onClick={() => setConfirmEnd(false)}>
+                <Button variant="ghost" type="button" disabled={deleteLoading || breatherLoading} onClick={() => setConfirmEnd(false)}>
                   {t('Keep contract')}
                 </Button>
-                <Button variant="danger" icon={Trash2} loading={deleteLoading} onClick={terminate}>
+                <Button variant="danger" icon={Trash2} loading={deleteLoading} disabled={breatherLoading} onClick={terminate}>
                   {t('Yes, end contract')}
                 </Button>
               </div>

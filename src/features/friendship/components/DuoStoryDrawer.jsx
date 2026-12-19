@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, Bookmark, Clock3, Heart, Images, Lock, LockOpen, Mail, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Bookmark, Check, Clock3, Heart, Images, KeyRound, Lock, LockOpen, Mail, MessageCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { getDuoStory, openDuoCapsule, peekDuoStory, removeDuoKeepsake, saveDuoKeepsake, sealDuoCapsule } from '../../../services/friendshipService';
 import { subscribeRealtime } from '../../../lib/realtimeClient';
 import { decryptEnvelope, getE2eeSnapshot } from '../../../services/e2eeService';
@@ -12,6 +12,10 @@ const UNLOCK_OPTIONS = [
   { days: 7, label: '1 week' },
   { days: 14, label: '2 weeks' },
   { days: 30, label: '30 days' }
+];
+const TWO_KEY_UNLOCK_OPTIONS = [
+  { days: 0, label: 'Anytime together' },
+  ...UNLOCK_OPTIONS
 ];
 
 export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUserId, onOpenConversation, onJumpToEvent, onChanged }) => {
@@ -38,6 +42,7 @@ export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUser
   const [capsuleTitle, setCapsuleTitle] = useState('');
   const [capsuleText, setCapsuleText] = useState('');
   const [unlockInDays, setUnlockInDays] = useState(7);
+  const [twoKeyMode, setTwoKeyMode] = useState(false);
   const [showNoteForm, setShowNoteForm] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,11 +110,18 @@ export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUser
     setBusy(true);
     setError('');
     try {
-      await sealDuoCapsule(id, { title: capsuleTitle.trim(), text: capsuleText.trim(), unlockInDays });
+      await sealDuoCapsule(id, {
+        title: capsuleTitle.trim(),
+        text: capsuleText.trim(),
+        unlockInDays,
+        twoKey: twoKeyMode
+      });
       setCapsuleTitle('');
       setCapsuleText('');
+      setTwoKeyMode(false);
+      setUnlockInDays(7);
       setShowCapsuleForm(false);
-      await load();
+      await load({ force: true });
       onChanged?.();
     } catch (err) {
       setError(err.message || 'Could not seal your note.');
@@ -276,10 +288,44 @@ export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUser
                 required
               />
             </label>
+            <div className="duo-seal-mode-picker" role="radiogroup" aria-label={t('Seal type')}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!twoKeyMode}
+                className={`duo-seal-mode-btn ${!twoKeyMode ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setTwoKeyMode(false);
+                  if (unlockInDays === 0) setUnlockInDays(7);
+                }}
+              >
+                <Lock size={14} aria-hidden="true" />
+                <span>
+                  <strong>{t('Standard seal')}</strong>
+                  <small>{t('Free · Opens on the date')}</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={twoKeyMode}
+                className={`duo-seal-mode-btn ${twoKeyMode ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setTwoKeyMode(true);
+                  setUnlockInDays(0);
+                }}
+              >
+                <KeyRound size={14} aria-hidden="true" />
+                <span>
+                  <strong>{t('Two-Key seal · 15 Aura')}</strong>
+                  <small>{t('Opens only when both turn their key')}</small>
+                </span>
+              </button>
+            </div>
             <div className="duo-unlock-picker" role="group" aria-label={t('Opens in')}>
               <span>{t('Opens in')}</span>
               <div>
-                {UNLOCK_OPTIONS.map((option) => (
+                {(twoKeyMode ? TWO_KEY_UNLOCK_OPTIONS : UNLOCK_OPTIONS).map((option) => (
                   <button
                     type="button"
                     key={option.days}
@@ -292,8 +338,14 @@ export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUser
               </div>
             </div>
             <button type="submit" className="btn btn-aura" disabled={busy || !capsuleTitle.trim() || !capsuleText.trim()}>
-              <Lock size={15} />
-              <span>{busy ? t('Sealing…') : t('Seal for {days} days', { days: unlockInDays })}</span>
+              {twoKeyMode ? <KeyRound size={15} /> : <Lock size={15} />}
+              <span>
+                {busy
+                  ? t('Sealing…')
+                  : twoKeyMode
+                    ? t('Seal Two-Key Note · 15 Aura')
+                    : t('Seal for {days} days', { days: unlockInDays })}
+              </span>
             </button>
           </form>
         )}
@@ -309,22 +361,56 @@ export const DuoStoryDrawer = ({ friendship, partnerName, partnerId, currentUser
               >
                 <div className="duo-capsule-head">
                   <span className="duo-capsule-seal" aria-hidden="true">
-                    {capsule.opened ? <LockOpen size={16} /> : capsule.unlocked ? <Sparkles size={16} /> : <Lock size={16} />}
+                    {capsule.opened ? <LockOpen size={16} /> : capsule.twoKey ? <KeyRound size={16} /> : capsule.unlocked ? <Sparkles size={16} /> : <Lock size={16} />}
                   </span>
                   <div className="duo-capsule-meta">
-                    <strong>{capsule.title}</strong>
+                    <strong>
+                      {capsule.title}
+                      {capsule.twoKey && <em className="duo-capsule-key-tag">{t('Two-Key')}</em>}
+                    </strong>
                     <small>
                       {t('From {name}', { name: capsule.senderName })} · {capsule.opened ? t('Opened {date}', { date: formatDate(capsule.openedAt) }) : formatUnlock(capsule.unlockAt)}
                     </small>
                   </div>
                 </div>
-                {capsule.text ? (
-                  <p className="duo-capsule-text">{capsule.text}</p>
+                {capsule.twoKey && !capsule.opened && capsule.unlocked && (
+                  <div className="duo-capsule-keys-status">
+                    <span className={capsule.myKeyTurned ? 'is-turned' : ''}>
+                      {capsule.myKeyTurned ? <Check size={12} aria-hidden="true" /> : <KeyRound size={12} aria-hidden="true" />}
+                      {t('You')}
+                    </span>
+                    <span className={capsule.partnerKeyTurned ? 'is-turned' : ''}>
+                      {capsule.partnerKeyTurned ? <Check size={12} aria-hidden="true" /> : <Clock3 size={12} aria-hidden="true" />}
+                      {partnerName}
+                    </span>
+                  </div>
+                )}
+                {capsule.text && (!capsule.twoKey || capsule.opened || capsule.fromMe) ? (
+                  <>
+                    <p className="duo-capsule-text">{capsule.text}</p>
+                    {capsule.twoKey && !capsule.opened && capsule.unlocked && !capsule.myKeyTurned && (
+                      <button type="button" className="btn btn-aura btn-sm" disabled={busy} onClick={() => void handleOpenCapsule(capsule.id)}>
+                        <KeyRound size={15} />
+                        <span>{capsule.partnerKeyTurned ? t('Turn key & open together') : t('Turn your key')}</span>
+                      </button>
+                    )}
+                    {capsule.twoKey && !capsule.opened && capsule.unlocked && capsule.myKeyTurned && (
+                      <p className="duo-capsule-locked"><KeyRound size={13} aria-hidden="true" /> {t('Your key is turned · Waiting for {name}', { name: partnerName })}</p>
+                    )}
+                  </>
                 ) : capsule.unlocked ? (
-                  <button type="button" className="btn btn-aura btn-sm" disabled={busy} onClick={() => void handleOpenCapsule(capsule.id)}>
-                    <LockOpen size={15} />
-                    <span>{t('Break seal & read')}</span>
-                  </button>
+                  capsule.twoKey && capsule.myKeyTurned ? (
+                    <p className="duo-capsule-locked"><KeyRound size={13} aria-hidden="true" /> {t('Your key is turned · Waiting for {name}', { name: partnerName })}</p>
+                  ) : (
+                    <button type="button" className="btn btn-aura btn-sm" disabled={busy} onClick={() => void handleOpenCapsule(capsule.id)}>
+                      {capsule.twoKey ? <KeyRound size={15} /> : <LockOpen size={15} />}
+                      <span>
+                        {capsule.twoKey
+                          ? (capsule.partnerKeyTurned ? t('Turn key & open together') : t('Turn your key'))
+                          : t('Break seal & read')}
+                      </span>
+                    </button>
+                  )
                 ) : (
                   <p className="duo-capsule-locked"><Clock3 size={13} aria-hidden="true" /> {t('Sealed until {date}', { date: formatDate(capsule.unlockAt) })}</p>
                 )}

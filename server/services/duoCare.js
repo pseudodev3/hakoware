@@ -5,7 +5,9 @@ const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
 const VoiceNote = require('../models/VoiceNote');
 const ChatImage = require('../models/ChatImage');
+const AuraTransaction = require('../models/AuraTransaction');
 const { deleteObject } = require('./bucketStorage');
+const { calculateDebtState } = require('./debtState');
 const { checkinState, enrichEvents } = require('./contractTimeline');
 const { performContractCheckin } = require('./contractCheckin');
 const { sendWarmRitualEmail } = require('./emailService');
@@ -29,13 +31,22 @@ const MAX_CAPSULES = 12;
 const MAX_GIFTS = 30;
 const COFFEE_COOLDOWN_MS = 6 * 3600000;
 const PAUSE_DURATION_MS = 48 * 3600000;
+const BREATHER_DURATION_MS = 72 * 3600000;
 const PAUSE_COOLDOWN_MS = 5 * 86400000;
+const COVER_TAB_COST = 15;
+const TWO_KEY_NOTE_COST = 15;
 const DAY_MS = 86400000;
 
 const LOW_BATTERY_SIGNALS = Object.freeze([
   'Recharging, not mad at you',
   'Heads down for a couple days, back soon',
   'Low social battery, still care about you'
+]);
+
+const PEACE_OFFERING_PROMPTS = Object.freeze([
+  'I’ve been off lately, can we reset?',
+  'Didn’t mean for things to feel weird between us.',
+  'Missed you. Want to start fresh this week?'
 ]);
 
 const POSTCARD_STYLES = Object.freeze([
@@ -89,9 +100,14 @@ const serializeKeepsake = (item, viewerId) => ({
 });
 
 const serializeCapsule = (capsule, viewerId, now = new Date()) => {
-  const fromMe = id(capsule.senderId) === id(viewerId);
+  const viewer = id(viewerId);
+  const fromMe = id(capsule.senderId) === viewer;
   const unlocked = new Date(capsule.unlockAt).getTime() <= now.getTime();
   const opened = Boolean(capsule.openedAt);
+  const twoKey = Boolean(capsule.twoKey);
+  const turnedIds = (capsule.keyTurnedBy || []).map(id);
+  const myKeyTurned = turnedIds.includes(viewer);
+  const partnerKeyTurned = turnedIds.some((uid) => uid !== viewer);
   const canRead = fromMe || (unlocked && opened);
   return {
     id: id(capsule._id),
@@ -103,6 +119,9 @@ const serializeCapsule = (capsule, viewerId, now = new Date()) => {
     openedAt: capsule.openedAt || null,
     unlocked,
     opened,
+    twoKey,
+    myKeyTurned,
+    partnerKeyTurned,
     sealed: !canRead,
     text: canRead ? capsule.text : null
   };
@@ -286,12 +305,29 @@ const createCapsule = async (friendship, viewerId, body = {}) => {
 
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   const text = typeof body.text === 'string' ? body.text.trim() : '';
+  const twoKey = Boolean(body.twoKey);
   const unlockInDays = Number(body.unlockInDays);
+  const allowedDays = twoKey ? [0, 3, 7, 14, 30] : [3, 7, 14, 30];
   if (!title || title.length > 80) fail(400, 'Give your sealed note a short title (1–80 characters).');
   if (!text || text.length > 800) fail(400, 'Write a sealed note of 1–800 characters.');
-  if (![3, 7, 14, 30].includes(unlockInDays)) fail(400, 'Choose when your sealed note opens (3, 7, 14, or 30 days).');
+  if (!allowedDays.includes(unlockInDays)) {
+    fail(400, twoKey
+      ? 'Choose when your Two-Key note can open (anytime, 3, 7, 14, or 30 days).'
+      : 'Choose when your sealed note opens (3, 7, 14, or 30 days).');
+  }
   if ((fresh.capsules || []).length >= MAX_CAPSULES) {
     fail(409, `You can keep up to ${MAX_CAPSULES} sealed notes in one Duo.`);
+  }
+
+  let auraBalance = null;
+  if (twoKey) {
+    const debited = await User.findOneAndUpdate(
+      { _id: viewerId, auraBalance: { $gte: TWO_KEY_NOTE_COST } },
+      { $inc: { auraBalance: -TWO_KEY_NOTE_COST } },
+      { returnDocument: 'after' }
+    ).select('auraBalance').lean();
+    if (!debited) fail(400, `You need ${TWO_KEY_NOTE_COST} Aura to seal a Two-Key Note.`);
+    auraBalance = debited.auraBalance;
   }
 
   const now = new Date();
@@ -303,31 +339,54 @@ const createCapsule = async (friendship, viewerId, body = {}) => {
     title,
     text,
     unlockAt,
+    twoKey,
+    keyTurnedBy: [],
     createdAt: now,
     openedAt: null
   });
-  await fresh.save();
+  try {
+    await fresh.save();
+  } catch (err) {
+    if (twoKey) {
+      await User.updateOne({ _id: viewerId }, { $inc: { auraBalance: TWO_KEY_NOTE_COST } }).catch(() => {});
+    }
+    throw err;
+  }
   const created = fresh.capsules[fresh.capsules.length - 1];
+
+  if (twoKey) {
+    await AuraTransaction.create({
+      userId: viewerId,
+      amount: -TWO_KEY_NOTE_COST,
+      type: 'TWO_KEY_NOTE',
+      description: `Sealed Two-Key Note: ${title}`,
+      metadata: { friendshipId: id(fresh._id), capsuleId: id(created._id) }
+    }).catch(() => {});
+  }
 
   await ContractEvent.create({
     friendshipId: fresh._id,
     userId: viewerId,
     type: 'CAPSULE_SEALED',
-    metadata: { capsuleId: created._id, title, unlockAt: unlockAt.toISOString() }
+    metadata: { capsuleId: created._id, title, unlockAt: unlockAt.toISOString(), twoKey }
   }).catch(() => {});
 
   const recipientId = partnerIdFor(fresh, viewerId);
-  const capsuleBody = `${senderName} sealed “${title}” for you. Opens in ${unlockInDays} days.`;
+  const capsuleBody = twoKey
+    ? unlockInDays === 0
+      ? `${senderName} sealed a Two-Key Note “${title}”. Turn both keys together to open it.`
+      : `${senderName} sealed a Two-Key Note “${title}”. Both keys unlock it in ${unlockInDays} days.`
+    : `${senderName} sealed “${title}” for you. Opens in ${unlockInDays} days.`;
   await Notification.create({
     toUserId: recipientId,
     fromUserId: viewerId,
     friendshipId: fresh._id,
     type: 'CONTRACT_MESSAGE',
-    title: 'A sealed note for later',
+    title: twoKey ? 'A Two-Key Note for both of you' : 'A sealed note for later',
     message: capsuleBody
   }).catch(() => {});
   void sendPushToUser(recipientId, {
-    title: 'A sealed note for later',
+    title: twoKey ? 'A Two-Key Note for both of you' : 'A sealed note for later',
     body: capsuleBody,
     url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
     tag: `duo-${id(fresh._id)}`
@@ -337,7 +396,8 @@ const createCapsule = async (friendship, viewerId, body = {}) => {
 
   return {
     success: true,
-    capsule: serializeCapsule(created, viewerId, now)
+    capsule: serializeCapsule(created, viewerId, now),
+    ...(auraBalance !== null ? { auraBalance } : {})
   };
 };
 
@@ -352,6 +412,72 @@ const openCapsule = async (friendship, viewerId, capsuleId) => {
   if (new Date(capsule.unlockAt).getTime() > now.getTime()) {
     fail(403, 'This note is still sealed until its unlock date.');
   }
+  const recipientId = partnerIdFor(fresh, viewerId);
+  const senderName = actorLabel(fresh, viewerId);
+
+  if (capsule.twoKey && !capsule.openedAt) {
+    const turned = new Set((capsule.keyTurnedBy || []).map(id));
+    const viewerStr = id(viewerId);
+    const alreadyTurnedByMe = turned.has(viewerStr);
+    turned.add(viewerStr);
+    capsule.keyTurnedBy = [...turned];
+
+    const bothTurned = turned.has(id(fresh.user1)) && turned.has(id(fresh.user2));
+    if (bothTurned) {
+      capsule.openedAt = now;
+      fresh.duoXP = (Number(fresh.duoXP) || 0) + 15;
+      await fresh.save();
+      await Notification.create({
+        toUserId: recipientId,
+        fromUserId: viewerId,
+        friendshipId: fresh._id,
+        type: 'CONTRACT_MESSAGE',
+        title: 'Two-Key Note unlocked!',
+        message: `${senderName} turned their key on “${capsule.title}”. It is open now.`
+      }).catch(() => {});
+      void sendPushToUser(recipientId, {
+        title: 'Two-Key Note unlocked!',
+        body: `${senderName} turned their key on “${capsule.title}”. Open your shelf to read it.`,
+        url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+        tag: `duo-${id(fresh._id)}`
+      });
+      publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'story' });
+      publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id) });
+      return {
+        success: true,
+        waitingForPartner: false,
+        unlockedNow: true,
+        capsule: serializeCapsule(capsule, viewerId, now)
+      };
+    }
+
+    await fresh.save();
+    if (!alreadyTurnedByMe) {
+      await Notification.create({
+        toUserId: recipientId,
+        fromUserId: viewerId,
+        friendshipId: fresh._id,
+        type: 'CONTRACT_MESSAGE',
+        title: `${senderName} turned their key`,
+        message: `Tap your key on “${capsule.title}” in your Shelf to open it together.`
+      }).catch(() => {});
+      void sendPushToUser(recipientId, {
+        title: `${senderName} turned their key`,
+        body: `Turn your key on “${capsule.title}” in your Shelf to open it together.`,
+        url: `/circle/${publicKey(fresh._id, 'contract')}?view=home`,
+        tag: `duo-${id(fresh._id)}`
+      });
+      publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'story' });
+      publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id) });
+    }
+    return {
+      success: true,
+      waitingForPartner: true,
+      unlockedNow: false,
+      capsule: serializeCapsule(capsule, viewerId, now)
+    };
+  }
+
   if (!capsule.openedAt) {
     capsule.openedAt = now;
     await fresh.save();
@@ -359,6 +485,8 @@ const openCapsule = async (friendship, viewerId, capsuleId) => {
   publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'story' });
   return {
     success: true,
+    waitingForPartner: false,
+    unlockedNow: false,
     capsule: serializeCapsule(capsule, viewerId, now)
   };
 };
@@ -978,10 +1106,287 @@ const resumeFromLowBatteryPause = async (friendship, viewerId) => {
   };
 };
 
+const sendPeaceOffering = async (friendship, viewerId, body = {}) => {
+  const clientId = String(body.clientId || '');
+  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(clientId)) fail(400, 'A retry key is required.');
+  const rawText = typeof body.text === 'string'
+    ? body.text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim()
+    : '';
+  const text = (rawText || PEACE_OFFERING_PROMPTS[0]).slice(0, 240);
+
+  const existing = await ContractEvent.findOne({
+    friendshipId: friendship._id,
+    userId: viewerId,
+    type: 'PEACE_OFFERING',
+    'metadata.clientId': clientId
+  });
+  if (existing) {
+    const items = await enrichEvents([existing.toObject()], friendship, viewerId);
+    return { success: true, duplicate: true, item: items[0] };
+  }
+
+  const event = await ContractEvent.create({
+    friendshipId: friendship._id,
+    userId: viewerId,
+    type: 'PEACE_OFFERING',
+    metadata: {
+      clientId,
+      text,
+      acceptedAt: null,
+      acceptedBy: null,
+      notified: true
+    }
+  });
+
+  const recipientId = partnerIdFor(friendship, viewerId);
+  const senderName = actorLabel(friendship, viewerId);
+  await Notification.create({
+    toUserId: recipientId,
+    fromUserId: viewerId,
+    friendshipId: friendship._id,
+    contractEventId: event._id,
+    type: 'CONTRACT_MESSAGE',
+    title: `${senderName} slid a Peace Offering across the table`,
+    message: text.slice(0, 140)
+  }).catch(() => {});
+
+  void sendPushToUser(recipientId, {
+    title: `${senderName} slid a Peace Offering across the table`,
+    body: text.slice(0, 140),
+    url: `/circle/${publicKey(friendship._id, 'contract')}?view=home&event=${id(event._id)}`,
+    tag: `duo-${id(friendship._id)}`
+  });
+
+  const items = await enrichEvents([event.toObject()], friendship, viewerId);
+  publishToUsers([friendship.user1, friendship.user2], 'duo:message', { friendshipId: id(friendship._id), eventId: id(event._id) });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(friendship._id), eventId: id(event._id) });
+  return { success: true, duplicate: false, item: items[0] };
+};
+
+const acceptPeaceOffering = async (friendship, viewerId, eventId) => {
+  if (!mongoose.isValidObjectId(eventId)) fail(400, 'Choose a valid Peace Offering.');
+  const existing = await ContractEvent.findOne({
+    _id: eventId,
+    friendshipId: friendship._id,
+    type: 'PEACE_OFFERING'
+  }).lean();
+  if (!existing) fail(404, 'Peace Offering not found.');
+  if (id(existing.userId) === id(viewerId)) {
+    fail(403, 'Wait for your friend to meet you halfway.');
+  }
+
+  const now = new Date();
+  const claimed = await ContractEvent.findOneAndUpdate(
+    { _id: eventId, friendshipId: friendship._id, type: 'PEACE_OFFERING', 'metadata.acceptedAt': null },
+    { $set: { 'metadata.acceptedAt': now, 'metadata.acceptedBy': viewerId } },
+    { returnDocument: 'after' }
+  ).lean();
+
+  const finalEvent = claimed || await ContractEvent.findById(eventId).lean();
+  if (claimed) {
+    await Friendship.updateOne({ _id: friendship._id }, { $inc: { duoXP: 10 } }).catch(() => {});
+    const senderId = existing.userId;
+    const responderName = actorLabel(friendship, viewerId);
+    await Notification.create({
+      toUserId: senderId,
+      fromUserId: viewerId,
+      friendshipId: friendship._id,
+      contractEventId: existing._id,
+      type: 'CONTRACT_MESSAGE',
+      title: `${responderName} met you halfway`,
+      message: 'Air cleared. Fresh start at your table (+10 Duo XP).'
+    }).catch(() => {});
+    void sendPushToUser(senderId, {
+      title: `${responderName} met you halfway`,
+      body: 'Air cleared. Fresh start at your table.',
+      url: `/circle/${publicKey(friendship._id, 'contract')}?view=home&event=${id(existing._id)}`,
+      tag: `duo-${id(friendship._id)}`
+    });
+    publishToUsers([friendship.user1, friendship.user2], 'duo:edit', { friendshipId: id(friendship._id), eventId: id(existing._id) });
+    publishToUsers([friendship.user1, friendship.user2], 'duo:update', { friendshipId: id(friendship._id), kind: 'repair' });
+    publishToUser(senderId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(friendship._id), eventId: id(existing._id) });
+  }
+
+  const items = finalEvent ? await enrichEvents([finalEvent], friendship, viewerId) : [];
+  return { success: true, alreadyAccepted: !claimed, item: items[0] || null };
+};
+
+const startBreatherPause = async (friendship, viewerId) => {
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  const now = new Date();
+  const pausedUntil = new Date(now.getTime() + BREATHER_DURATION_MS);
+  const note = 'Taking a 72-hour breather';
+
+  for (const key of ['user1Perspective', 'user2Perspective']) {
+    if (fresh[key]) {
+      fresh[key].pausedAt = now;
+      fresh[key].pausedUntil = pausedUntil;
+      fresh[key].pauseNote = note;
+      fresh[key].lastPauseAt = now;
+    }
+  }
+  const mutedSet = new Set((fresh.mutedBy || []).map(id));
+  if (!mutedSet.has(id(viewerId))) {
+    fresh.mutedBy = [...(fresh.mutedBy || []), viewerId];
+  }
+  await fresh.save();
+
+  const event = await ContractEvent.create({
+    friendshipId: fresh._id,
+    userId: viewerId,
+    type: 'BREATHER_STARTED',
+    metadata: { pausedUntil: pausedUntil.toISOString() }
+  });
+
+  const recipientId = partnerIdFor(fresh, viewerId);
+  const senderName = actorLabel(fresh, viewerId);
+  await Notification.create({
+    toUserId: recipientId,
+    fromUserId: viewerId,
+    friendshipId: fresh._id,
+    contractEventId: event._id,
+    type: 'CONTRACT_MESSAGE',
+    title: `${senderName} took a 72-hour breather`,
+    message: 'Both clocks are paused for 72 hours. Nothing was deleted.'
+  }).catch(() => {});
+
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'pause', eventId: id(event._id) });
+  publishToUser(recipientId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id), eventId: id(event._id) });
+
+  return {
+    success: true,
+    pausedUntil,
+    pause: serializePauseState(fresh, viewerId, now)
+  };
+};
+
+const coverPartnerTab = async (friendship, viewerId) => {
+  const fresh = await Friendship.findById(friendship._id);
+  if (!fresh) fail(404, 'Contract not found');
+  if (fresh.season?.status === 'COMPLETE') fail(409, 'This season is already complete.');
+
+  const isUser1 = id(fresh.user1) === id(viewerId);
+  const partnerKey = isUser1 ? 'user2Perspective' : 'user1Perspective';
+  const partnerId = isUser1 ? fresh.user2 : fresh.user1;
+  const partnerName = isUser1 ? (fresh.user2DisplayName || 'Your friend') : (fresh.user1DisplayName || 'Your friend');
+  const senderName = actorLabel(fresh, viewerId);
+  const partnerPerspective = fresh[partnerKey];
+  if (!partnerPerspective) fail(404, 'Contract not found');
+
+  const debited = await User.findOneAndUpdate(
+    { _id: viewerId, auraBalance: { $gte: COVER_TAB_COST } },
+    { $inc: { auraBalance: -COVER_TAB_COST } },
+    { returnDocument: 'after' }
+  ).select('auraBalance').lean();
+  if (!debited) fail(400, `You need ${COVER_TAB_COST} Aura to cover ${partnerName}’s tab.`);
+
+  const now = new Date();
+  const debtBefore = calculateDebtState(partnerPerspective, now);
+  const hasDebtOrWanted = debtBefore.totalDebt > 0
+    || debtBefore.isBankrupt
+    || Boolean(partnerPerspective.recoveryRequired)
+    || id(fresh.chaos?.wantedUserId) === id(partnerId);
+
+  let mode = 'GRACE_EXTENSION';
+  if (hasDebtOrWanted) {
+    mode = 'WIPE_DEBT';
+    partnerPerspective.baseDebt = 0;
+    partnerPerspective.calculatedDebt = 0;
+    partnerPerspective.daysMissed = 0;
+    partnerPerspective.isBankrupt = false;
+    partnerPerspective.isInWarningZone = false;
+    partnerPerspective.recoveryRequired = false;
+    partnerPerspective.daysUntilBankrupt = debtBefore.limit * 2;
+    partnerPerspective.lastInteraction = now;
+    partnerPerspective.pausedAt = null;
+    partnerPerspective.pausedUntil = null;
+    partnerPerspective.pauseNote = '';
+    if (id(fresh.chaos?.wantedUserId) === id(partnerId)) {
+      fresh.chaos.wantedUserId = null;
+      fresh.chaos.wantedStartedAt = null;
+      fresh.chaos.wantedUntil = null;
+    }
+  } else {
+    mode = 'GRACE_EXTENSION';
+    partnerPerspective.pausedAt = now;
+    partnerPerspective.pausedUntil = new Date(now.getTime() + PAUSE_DURATION_MS);
+    partnerPerspective.pauseNote = `Tab covered by ${senderName}`;
+  }
+
+  fresh.duoXP = (Number(fresh.duoXP) || 0) + 10;
+  try {
+    await fresh.save();
+  } catch (err) {
+    await User.updateOne({ _id: viewerId }, { $inc: { auraBalance: COVER_TAB_COST } }).catch(() => {});
+    throw err;
+  }
+
+  await AuraTransaction.create({
+    userId: viewerId,
+    amount: -COVER_TAB_COST,
+    type: 'COVER_TAB',
+    description: mode === 'WIPE_DEBT'
+      ? `Covered ${partnerName}’s tab (debt cleared)`
+      : `Covered ${partnerName}’s tab (+48h grace)`,
+    metadata: { friendshipId: id(fresh._id), mode }
+  }).catch(() => {});
+
+  const event = await ContractEvent.create({
+    friendshipId: fresh._id,
+    userId: viewerId,
+    type: 'TAB_COVERED',
+    xp: 10,
+    metadata: {
+      mode,
+      partnerName,
+      clearedDebt: debtBefore.totalDebt,
+      cost: COVER_TAB_COST
+    }
+  });
+
+  const body = mode === 'WIPE_DEBT'
+    ? `${senderName} quietly wiped your debt and covered your tab (+10 Duo XP).`
+    : `${senderName} gifted you +48h of grace time on your clock (+10 Duo XP).`;
+  await Notification.create({
+    toUserId: partnerId,
+    fromUserId: viewerId,
+    friendshipId: fresh._id,
+    contractEventId: event._id,
+    type: 'CONTRACT_MESSAGE',
+    title: `${senderName} covered your tab`,
+    message: body
+  }).catch(() => {});
+
+  void sendPushToUser(partnerId, {
+    title: `${senderName} covered your tab`,
+    body,
+    url: `/circle/${publicKey(fresh._id, 'contract')}?view=home&event=${id(event._id)}`,
+    tag: `duo-${id(fresh._id)}`
+  });
+
+  const items = await enrichEvents([event.toObject()], fresh, viewerId);
+  publishToUsers([fresh.user1, fresh.user2], 'duo:message', { friendshipId: id(fresh._id), eventId: id(event._id) });
+  publishToUsers([fresh.user1, fresh.user2], 'duo:update', { friendshipId: id(fresh._id), kind: 'tab' });
+  publishToUser(partnerId, 'notification:new', { type: 'CONTRACT_MESSAGE', friendshipId: id(fresh._id), eventId: id(event._id) });
+
+  return {
+    success: true,
+    mode,
+    cost: COVER_TAB_COST,
+    auraBalance: debited.auraBalance,
+    duoXP: fresh.duoXP,
+    item: items[0] || null
+  };
+};
+
 module.exports = {
   POSTCARD_STYLES,
   CARE_PROMPTS,
   LOW_BATTERY_SIGNALS,
+  PEACE_OFFERING_PROMPTS,
+  COVER_TAB_COST,
+  TWO_KEY_NOTE_COST,
   REACTION_EMOJIS,
   MOOD_OPTIONS,
   DUO_GIFTS,
@@ -991,6 +1396,8 @@ module.exports = {
   createCapsule,
   openCapsule,
   sendPostcard,
+  sendPeaceOffering,
+  acceptPeaceOffering,
   toggleMessageReaction,
   deleteContractMessage,
   setDuoMood,
@@ -1000,5 +1407,7 @@ module.exports = {
   leaveCoffee,
   serializePauseState,
   activateLowBatteryPause,
-  resumeFromLowBatteryPause
+  resumeFromLowBatteryPause,
+  startBreatherPause,
+  coverPartnerTab
 };

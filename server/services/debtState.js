@@ -1,5 +1,5 @@
 const DAY = 24 * 60 * 60 * 1000;
-const MAX_PAUSE_MS = 48 * 60 * 60 * 1000;
+const MAX_PAUSE_MS = 72 * 60 * 60 * 1000;
 
 const calculateDebtState = (perspective, now = new Date()) => {
   const limit = Math.max(1, Number(perspective?.limit) || 7);
