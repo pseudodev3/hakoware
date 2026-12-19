@@ -26,7 +26,7 @@ const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'CARE_POSTCARD', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'PEACE_OFFERING', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'BREATHER_STARTED', 'TAB_COVERED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -52,13 +52,20 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
   switch (event.type) {
     case 'MESSAGE': text = meta.kind === 'VOICE' ? 'Voice message' : String(meta.text || ''); break;
     case 'CARE_POSTCARD': text = String(meta.text || ''); break;
+    case 'PEACE_OFFERING': text = String(meta.text || ''); break;
     case 'KEEPSAKE_SAVED': text = `${actor} kept a moment on your shared shelf`; break;
-    case 'CAPSULE_SEALED': text = `${actor} sealed “${String(meta.title || 'a note')}” for later`; break;
+    case 'CAPSULE_SEALED': text = meta.twoKey
+      ? `${actor} sealed a Two-Key Note “${String(meta.title || 'a note')}”`
+      : `${actor} sealed “${String(meta.title || 'a note')}” for later`; break;
     case 'WEEKLY_REFLECTION_UNLOCKED': text = 'This week’s reflection unlocked. Both answers are open'; break;
     case 'DUO_GIFT': text = `${actor} gifted ${String(meta.label || 'a Duo treat')}${meta.note ? `: “${meta.note}”` : ''}`; break;
     case 'COFFEE_LEFT': text = `${actor} was thinking of you and left a warm coffee (no reply needed)`; break;
     case 'LOW_BATTERY_PAUSED': text = `${actor} paused the clock for 48h to recharge${meta.note ? ` · “${meta.note}”` : ''}`; break;
     case 'LOW_BATTERY_RESUMED': text = `${actor} is back from recharging`; break;
+    case 'BREATHER_STARTED': text = `${actor} started a 72-hour breather · Both clocks paused`; break;
+    case 'TAB_COVERED': text = meta.mode === 'WIPE_DEBT'
+      ? `${actor} covered ${String(meta.partnerName || 'their friend')}’s tab · Debt cleared`
+      : `${actor} covered ${String(meta.partnerName || 'their friend')}’s tab · +48h grace gifted`; break;
     case 'MINIGAME_COMPLETED':
       text = meta.outcome === 'DRAW'
         ? `${String(meta.label || 'Quick game')} ended in a draw`
@@ -133,6 +140,10 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
       label: String(meta.styleLabel || 'Thinking of you'),
       stamp: String(meta.stamp || 'Warm note'),
       tone: String(meta.tone || 'tangerine')
+    } : null,
+    peaceOffering: !deleted && event.type === 'PEACE_OFFERING' ? {
+      accepted: Boolean(meta.acceptedAt),
+      acceptedAt: meta.acceptedAt || null
     } : null,
     gift: event.type === 'DUO_GIFT' ? {
       id: String(meta.giftId || ''),

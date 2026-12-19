@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-const MAX_PAUSE_MS = 48 * 60 * 60 * 1000;
+const MAX_PAUSE_MS = 72 * 60 * 60 * 1000;
 
 export const calculateDebt = (perspective, now = new Date()) => {
   if (!perspective) return null;

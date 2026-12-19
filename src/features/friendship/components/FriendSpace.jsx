@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check, CheckCheck, ChevronDown, ChevronUp, Coffee, Copy, Gamepad2, Gift, Heart, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Moon, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Search, Send, ShieldCheck, SmilePlus, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check, CheckCheck, ChevronDown, ChevronUp, Coffee, Copy, Gamepad2, Gift, HandCoins, Heart, HeartHandshake, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Moon, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Search, Send, ShieldCheck, SmilePlus, Sparkles, Trash2, X } from 'lucide-react';
 import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
 import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import { useAuth } from '../../../contexts/AuthContext';
-import { activateDuoPause, deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, resumeDuoPause, saveDuoKeepsake, seedContractTimeline, sendContractMessage, setDuoMood, toggleDuoMute } from '../../../services/friendshipService';
+import { acceptPeaceOffering, activateDuoPause, coverPartnerTab, deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, resumeDuoPause, saveDuoKeepsake, seedContractTimeline, sendContractMessage, sendPeaceOffering, setDuoMood, toggleDuoMute } from '../../../services/friendshipService';
 import { decryptEnvelope, encryptForPeer, getDuoSafetyNumber, getE2eeSnapshot, getPeerE2eeKey, unlockE2eeWithSecret } from '../../../services/e2eeService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
 import { QUICK_REACTION_EMOJIS } from '../../../lib/customEmoji';
@@ -37,7 +37,7 @@ const dateLabel = (value, lang, t) => {
   return date.toLocaleDateString(lang === 'zh' ? 'zh-CN' : undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
 };
 const messageTypes = new Set(['MESSAGE', 'CHECKIN_REPLY']);
-const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
+const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'BREATHER_STARTED', 'TAB_COVERED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
 const messagesTogether = (first, second) => {
   if (!first || !second || !messageTypes.has(first.type) || !messageTypes.has(second.type) || first.mine !== second.mine) return false;
   const earlier = new Date(first.createdAt), later = new Date(second.createdAt);
@@ -77,6 +77,11 @@ const LOW_BATTERY_SIGNALS = [
   'Recharging, not mad at you',
   'Heads down for a couple days, back soon',
   'Low social battery, still care about you'
+];
+const PEACE_OFFERING_STARTERS = [
+  'I’ve been off lately, can we reset?',
+  'Didn’t mean for things to feel weird between us.',
+  'Missed you. Want to start fresh this week?'
 ];
 const CONVERSATION_SPARKS = [
   'What’s been taking up most of your headspace this week?',
@@ -145,9 +150,16 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [presence, setPresence] = useState(() => initialCachedRoom?.presence || null);
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [moodBusy, setMoodBusy] = useState(false);
+  const [careTrayOpen, setCareTrayOpen] = useState(false);
   const [pauseTrayOpen, setPauseTrayOpen] = useState(false);
   const [pauseSignal, setPauseSignal] = useState(LOW_BATTERY_SIGNALS[0]);
   const [pauseBusy, setPauseBusy] = useState(false);
+  const [peaceTrayOpen, setPeaceTrayOpen] = useState(false);
+  const [peaceText, setPeaceText] = useState(PEACE_OFFERING_STARTERS[0]);
+  const [peaceBusy, setPeaceBusy] = useState(false);
+  const [acceptingPeaceId, setAcceptingPeaceId] = useState(null);
+  const [tabTrayOpen, setTabTrayOpen] = useState(false);
+  const [tabBusy, setTabBusy] = useState(false);
   const [miniGameOpen, setMiniGameOpen] = useState(false);
   const [room, setRoom] = useState(() => initialCachedRoom || EMPTY_ROOM);
   const [loading, setLoading] = useState(() => !initialCachedRoom);
@@ -310,8 +322,12 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     setUnlockOpen(false);
     setUnlockError('');
     setUnlockSecret('');
+    setCareTrayOpen(false);
     setPauseTrayOpen(false);
     setPauseSignal(LOW_BATTERY_SIGNALS[0]);
+    setPeaceTrayOpen(false);
+    setPeaceText(PEACE_OFFERING_STARTERS[0]);
+    setTabTrayOpen(false);
     setMuted(Boolean(peekContractTimeline(id)?.muted));
   }, [id]);
   useEffect(() => {
@@ -1164,7 +1180,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     try {
       const result = await activateDuoPause(id, pauseSignal);
       if (!aliveRef.current) return;
-      setPauseTrayOpen(false);
+      setCareTrayOpen(false);
+    setPauseTrayOpen(false);
       setRoom((previous) => ({
         ...previous,
         ...(result?.pause ? { pause: result.pause } : {}),
@@ -1186,7 +1203,8 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     try {
       const result = await resumeDuoPause(id);
       if (!aliveRef.current) return;
-      setPauseTrayOpen(false);
+      setCareTrayOpen(false);
+    setPauseTrayOpen(false);
       setRoom((previous) => ({
         ...previous,
         ...(result?.pause ? { pause: result.pause } : {}),
@@ -1198,6 +1216,72 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       if (aliveRef.current) setError(err.message || t('Could not resume this Duo right now.'));
     } finally {
       if (aliveRef.current) setPauseBusy(false);
+    }
+  };
+  const handleSendPeaceOffering = async (event) => {
+    event?.preventDefault();
+    if (peaceBusy) return;
+    setPeaceBusy(true);
+    setError('');
+    try {
+      const result = await sendPeaceOffering(id, {
+        clientId: crypto.randomUUID(),
+        text: peaceText.trim() || PEACE_OFFERING_STARTERS[0]
+      });
+      if (!aliveRef.current) return;
+      setPeaceTrayOpen(false);
+      if (result?.item) {
+        scrollRef.current = { bottom: true };
+        nearBottomRef.current = true;
+        setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
+      }
+      void load();
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not send your Peace Offering right now.'));
+    } finally {
+      if (aliveRef.current) setPeaceBusy(false);
+    }
+  };
+  const handleAcceptPeaceOffering = async (itemId) => {
+    if (acceptingPeaceId) return;
+    setAcceptingPeaceId(itemId);
+    setError('');
+    try {
+      const result = await acceptPeaceOffering(id, itemId);
+      if (!aliveRef.current) return;
+      if (result?.item) {
+        setRoom((previous) => ({
+          ...previous,
+          items: previous.items.map((entry) => (entry.id === itemId ? result.item : entry))
+        }));
+      }
+      void load();
+      void callbacks.current.onRefresh?.();
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not accept this Peace Offering.'));
+    } finally {
+      if (aliveRef.current) setAcceptingPeaceId(null);
+    }
+  };
+  const handleCoverPartnerTab = async () => {
+    if (tabBusy) return;
+    setTabBusy(true);
+    setError('');
+    try {
+      const result = await coverPartnerTab(id);
+      if (!aliveRef.current) return;
+      setTabTrayOpen(false);
+      if (result?.item) {
+        scrollRef.current = { bottom: true };
+        nearBottomRef.current = true;
+        setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
+      }
+      void load();
+      void callbacks.current.onRefresh?.();
+    } catch (err) {
+      if (aliveRef.current) setError(err.message || t('Could not cover your friend’s tab right now.'));
+    } finally {
+      if (aliveRef.current) setTabBusy(false);
     }
   };
   const renderReactions = (item) => {
@@ -1392,6 +1476,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   };
   const renderItem = (item, previous = null, next = null) => {
     const postcard = item.type === 'CARE_POSTCARD';
+    const peaceOffering = item.type === 'PEACE_OFFERING';
     const conversation = messageTypes.has(item.type);
     const isFocus = item.id === focusEventId;
     const isJump = item.id === jumpHighlightId;
@@ -1399,6 +1484,43 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
     const groupedBefore = messagesTogether(previous, item);
     const groupedAfter = messagesTogether(item, next);
     const showPartnerAvatar = !item.mine && !groupedAfter;
+    if (peaceOffering) {
+      const accepted = Boolean(item.peaceOffering?.accepted);
+      return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event conversation has-postcard ${item.mine ? 'mine' : 'theirs'} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
+        <div className="friend-bubble-row">
+          {!item.mine && <span className="friend-msg-avatar"><UserAvatar person={partner} size="sm" decorative /></span>}
+          <div className="friend-bubble-stage">
+            <div className={`friend-postcard friend-peace-card tone-matcha ${accepted ? 'is-accepted' : ''}`}>
+              <div className="friend-postcard-top">
+                <span className="friend-postcard-stamp"><HeartHandshake size={12} aria-hidden="true" /> {t('Peace offering')}</span>
+                <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })}</time>
+              </div>
+              <p className="friend-postcard-body">{item.text}</p>
+              <div className="friend-peace-foot">
+                {accepted ? (
+                  <span className="friend-peace-cleared">
+                    <Check size={13} aria-hidden="true" />
+                    <span>{t('Air cleared together')}</span>
+                  </span>
+                ) : item.mine ? (
+                  <span className="friend-peace-waiting">{t('Slid across the table to {name}', { name: partner?.displayName || t('Your friend') })}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="friend-peace-accept-btn"
+                    disabled={acceptingPeaceId === item.id}
+                    onClick={() => void handleAcceptPeaceOffering(item.id)}
+                  >
+                    <HeartHandshake size={14} aria-hidden="true" />
+                    <span>{acceptingPeaceId === item.id ? t('Clearing…') : t('Meet halfway')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>;
+    }
     if (postcard) {
       return <article key={item.id} data-friend-event={item.id} tabIndex={-1} className={`friend-event conversation has-postcard ${item.mine ? 'mine' : 'theirs'} ${isFocus ? 'is-focused' : ''} ${isJump ? 'is-jump-highlight' : ''}`}>
         <div className="friend-bubble-row">
@@ -1597,62 +1719,44 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
         </button>
         {headerMenuOpen && (
           <div className="friend-header-menu" data-header-menu="true" role="menu" aria-label={t('Duo menu')}>
-            <div className="friend-header-menu-group">
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={panel === 'chat'}
-                className={`friend-header-menu-item ${panel === 'chat' ? 'is-active' : ''}`}
-                onClick={() => runHeaderAction(() => openPanel('chat'))}
-              >
-                <MessageCircle size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy">
-                  <strong>{t('Chat')}</strong>
-                  <small>{t('Conversation & voice notes')}</small>
-                </span>
-                {panel === 'chat' && <Check size={15} className="friend-header-menu-check" aria-hidden="true" />}
-              </button>
+            <div className="friend-header-menu-dock" role="group" aria-label={t('Duo views')}>
               <button
                 type="button"
                 role="menuitemradio"
                 aria-checked={plansOpen}
-                className={`friend-header-menu-item ${plansOpen ? 'is-active' : ''}`}
-                onClick={() => runHeaderAction(() => openPanel('plans'))}
+                className={`friend-menu-tile ${plansOpen ? 'is-active' : ''}`}
+                onClick={() => runHeaderAction(() => openPanel(plansOpen ? 'chat' : 'plans'))}
               >
-                <MapPin size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy">
-                  <strong>{t('Plans')}</strong>
-                  <small>{room.plans?.pinned ? room.plans.pinned.title : t('Real hangouts & special dates')}</small>
+                <span className="friend-menu-tile-icon">
+                  <MapPin size={17} aria-hidden="true" />
+                  {hasPlanAlert && <i className="friend-menu-tile-dot" aria-hidden="true" />}
                 </span>
-                {hasPlanAlert ? <span className="friend-header-menu-badge is-alert" aria-hidden="true" /> : plansOpen ? <Check size={15} className="friend-header-menu-check" aria-hidden="true" /> : null}
+                <span>{t('Plans')}</span>
               </button>
               <button
                 type="button"
                 role="menuitemradio"
                 aria-checked={storyOpen}
-                className={`friend-header-menu-item ${storyOpen ? 'is-active' : ''}`}
-                onClick={() => runHeaderAction(() => openPanel('story'))}
+                className={`friend-menu-tile ${storyOpen ? 'is-active' : ''}`}
+                onClick={() => runHeaderAction(() => openPanel(storyOpen ? 'chat' : 'story'))}
               >
-                <Bookmark size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy">
-                  <strong>{t('Shelf')}</strong>
-                  <small>{t('Keepsakes & sealed notes')}</small>
+                <span className="friend-menu-tile-icon">
+                  <Bookmark size={17} aria-hidden="true" />
+                  {readyCapsules > 0 && <b className="friend-menu-tile-count">{readyCapsules}</b>}
                 </span>
-                {readyCapsules > 0 ? <span className="friend-header-menu-count">{readyCapsules}</span> : storyOpen ? <Check size={15} className="friend-header-menu-check" aria-hidden="true" /> : null}
+                <span>{t('Shelf')}</span>
               </button>
               <button
                 type="button"
                 role="menuitemradio"
                 aria-checked={contractOpen}
-                className={`friend-header-menu-item ${contractOpen ? 'is-active' : ''}`}
-                onClick={() => runHeaderAction(() => openPanel('contract'))}
+                className={`friend-menu-tile ${contractOpen ? 'is-active' : ''}`}
+                onClick={() => runHeaderAction(() => openPanel(contractOpen ? 'chat' : 'contract'))}
               >
-                <ScrollText size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy">
-                  <strong>{t('Pact')}</strong>
-                  <small>{t('Check-in rhythm & stats')}</small>
+                <span className="friend-menu-tile-icon">
+                  <ScrollText size={17} aria-hidden="true" />
                 </span>
-                {contractOpen && <Check size={15} className="friend-header-menu-check" aria-hidden="true" />}
+                <span>{t('Pact')}</span>
               </button>
             </div>
             <div className="friend-header-menu-sep" role="separator" />
@@ -1661,24 +1765,18 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 type="button"
                 role="menuitem"
                 className="friend-header-menu-item"
-                onClick={() => runHeaderAction(() => { openPanel('chat'); setMoodPickerOpen(false); setMiniGameOpen(true); })}
+                onClick={() => runHeaderAction(() => {
+                  openPanel('chat');
+                  setMoodPickerOpen(false);
+                  setMiniGameOpen(false);
+                  setPauseTrayOpen(false);
+                  setPeaceTrayOpen(false);
+                  setTabTrayOpen(false);
+                  setCareTrayOpen(true);
+                })}
               >
-                <Gamepad2 size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy">
-                  <strong>{room.miniGame?.myTurn ? t('Your turn · {label}', { label: t(room.miniGame.label) }) : t('Play a quick game')}</strong>
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="friend-header-menu-item"
-                onClick={() => runHeaderAction(() => { openPanel('chat'); setMoodPickerOpen(false); setMiniGameOpen(false); setPauseTrayOpen(true); })}
-              >
-                <Moon size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy">
-                  <strong>{myPause.active ? t('Recharging · 48h pause') : t('Low battery · 48h pause')}</strong>
-                  <small>{myPause.active ? t('Update note or resume clock') : t('Freeze contract clock with zero guilt')}</small>
-                </span>
+                <HeartHandshake size={16} aria-hidden="true" />
+                <span className="friend-header-menu-copy"><strong>{t('Care & repair')}</strong></span>
               </button>
               <button
                 type="button"
@@ -1698,49 +1796,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 <Gift size={16} aria-hidden="true" />
                 <span className="friend-header-menu-copy"><strong>{t('Treat Duo')}</strong></span>
               </button>
-            </div>
-            <div className="friend-header-menu-sep" role="separator" />
-            <div className="friend-header-menu-group">
-              <button
-                type="button"
-                role="menuitem"
-                className="friend-header-menu-item"
-                onClick={() => runHeaderAction(() => {
-                  openPanel('chat');
-                  setSearchOpen(true);
-                  requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
-                })}
-              >
-                <Search size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy"><strong>{t('Search chat')}</strong></span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="friend-header-menu-item"
-                disabled={muteBusy}
-                onClick={() => runHeaderAction(() => void handleToggleMute())}
-              >
-                {muted ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />}
-                <span className="friend-header-menu-copy">
-                  <strong>{muted ? t('Unmute notifications') : t('Mute notifications')}</strong>
-                  <small>{muted ? t('Push alerts are paused for this Duo') : t('Pause push alerts for this Duo')}</small>
-                </span>
-              </button>
-              {e2eeActive && safetyNumber && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="friend-header-menu-item"
-                  onClick={() => runHeaderAction(() => { openPanel('chat'); setSafetyOpen((v) => !v); })}
-                >
-                  <ShieldCheck size={16} aria-hidden="true" />
-                  <span className="friend-header-menu-copy">
-                    <strong>{t('End-to-end encrypted')}</strong>
-                    <small>{t('Verify safety number')}</small>
-                  </span>
-                </button>
-              )}
               <button
                 type="button"
                 role="menuitem"
@@ -1750,6 +1805,43 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 <Palette size={16} aria-hidden="true" />
                 <span className="friend-header-menu-copy"><strong>{t('Style your Duo')}</strong></span>
               </button>
+            </div>
+            <div className="friend-header-menu-sep" role="separator" />
+            <div className="friend-header-menu-utils" role="group" aria-label={t('Chat tools')}>
+              <button
+                type="button"
+                role="menuitem"
+                className="friend-menu-util"
+                onClick={() => runHeaderAction(() => {
+                  openPanel('chat');
+                  setSearchOpen(true);
+                  requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
+                })}
+              >
+                <Search size={15} aria-hidden="true" />
+                <span>{t('Search')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={`friend-menu-util ${muted ? 'is-active' : ''}`}
+                disabled={muteBusy}
+                onClick={() => runHeaderAction(() => void handleToggleMute())}
+              >
+                {muted ? <Bell size={15} aria-hidden="true" /> : <BellOff size={15} aria-hidden="true" />}
+                <span>{muted ? t('Unmute') : t('Mute')}</span>
+              </button>
+              {e2eeActive && safetyNumber && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="friend-menu-util"
+                  onClick={() => runHeaderAction(() => { openPanel('chat'); setSafetyOpen((v) => !v); })}
+                >
+                  <ShieldCheck size={15} aria-hidden="true" />
+                  <span>{t('Safety')}</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1973,6 +2065,58 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
             )}
           </div>
         )}
+        {careTrayOpen && (
+          <div className="friend-pause-tray" role="region" aria-label={t('Care & repair')}>
+            <div className="friend-pause-tray-head">
+              <div>
+                <strong>{t('Care & repair')}</strong>
+                <p>{t('Show grace, take a guilt-free pause, or reset fixable awkwardness.')}</p>
+              </div>
+              <button type="button" className="friend-strip-close" aria-label={t('Close')} onClick={() => setCareTrayOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            <div className="friend-care-choices">
+              <button
+                type="button"
+                className="friend-care-choice"
+                onClick={() => { setCareTrayOpen(false); setPauseTrayOpen(true); }}
+              >
+                <Moon size={16} aria-hidden="true" />
+                <span>
+                  <strong>{myPause.active ? t('Recharging · 48h pause') : t('Low battery · 48h pause')}</strong>
+                  <small>{t('Freeze your clock with zero guilt')}</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="friend-care-choice"
+                onClick={() => { setCareTrayOpen(false); setPeaceTrayOpen(true); }}
+              >
+                <HeartHandshake size={16} aria-hidden="true" />
+                <span>
+                  <strong>{t('Clear the air')}</strong>
+                  <small>{t('Slide a low-ego Peace Offering card')}</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="friend-care-choice"
+                onClick={() => { setCareTrayOpen(false); setTabTrayOpen(true); }}
+              >
+                <HandCoins size={16} aria-hidden="true" />
+                <span>
+                  <strong>{t('Cover {name}’s tab · 15 Aura', { name: partnerFirst })}</strong>
+                  <small>
+                    {partnerDebt?.totalDebt > 0 || partnerDebt?.isBankrupt || partnerDebt?.isRecovering
+                      ? t('Quietly wipe their debt')
+                      : t('Gift +48h of extra grace time')}
+                  </small>
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
         {pauseTrayOpen && (
           <div className="friend-pause-tray" role="region" aria-label={t('Low battery pause')}>
             <div className="friend-pause-tray-head">
@@ -2007,6 +2151,75 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               <button type="button" className="friend-pause-primary" disabled={pauseBusy} onClick={() => void handleActivatePause()}>
                 <Moon size={14} aria-hidden="true" />
                 <span>{pauseBusy ? t('Pausing…') : myPause.active ? t('Update note') : t('Pause clock for 48h')}</span>
+              </button>
+            </div>
+          </div>
+        )}
+        {peaceTrayOpen && (
+          <form className="friend-pause-tray" onSubmit={handleSendPeaceOffering} aria-label={t('Peace offering')}>
+            <div className="friend-pause-tray-head">
+              <div>
+                <strong>{t('Slide a Peace Offering across the table')}</strong>
+                <p>{t('Reset fixable awkwardness without having to write a heavy paragraph.')}</p>
+              </div>
+              <button type="button" className="friend-strip-close" aria-label={t('Close')} onClick={() => setPeaceTrayOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            <div className="friend-pause-signals" role="group" aria-label={t('Peace offering prompts')}>
+              {PEACE_OFFERING_STARTERS.map((line) => (
+                <button
+                  key={line}
+                  type="button"
+                  className={`friend-pause-signal-chip ${peaceText.trim() === t(line) || peaceText.trim() === line ? 'is-selected' : ''}`}
+                  onClick={() => setPeaceText(t(line))}
+                >
+                  {t(line)}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              className="friend-peace-input"
+              maxLength={240}
+              value={peaceText}
+              onChange={(event) => setPeaceText(event.target.value)}
+              placeholder={t('Or write a short honest line…')}
+              aria-label={t('Peace offering message')}
+            />
+            <div className="friend-pause-tray-actions">
+              <button type="button" className="friend-pause-secondary" disabled={peaceBusy} onClick={() => setPeaceTrayOpen(false)}>
+                {t('Cancel')}
+              </button>
+              <button type="submit" className="friend-pause-primary" disabled={peaceBusy || !peaceText.trim()}>
+                <HeartHandshake size={14} aria-hidden="true" />
+                <span>{peaceBusy ? t('Sliding across…') : t('Slide across the table')}</span>
+              </button>
+            </div>
+          </form>
+        )}
+        {tabTrayOpen && (
+          <div className="friend-pause-tray" role="region" aria-label={t('Cover their tab')}>
+            <div className="friend-pause-tray-head">
+              <div>
+                <strong>{t('Cover {name}’s tab · 15 Aura', { name: partnerFirst })}</strong>
+                <p>
+                  {partnerDebt?.totalDebt > 0 || partnerDebt?.isBankrupt || partnerDebt?.isRecovering
+                    ? t('Quietly wipes {name}’s debt and resets their clock, plus +10 Duo XP together.', { name: partnerFirst })
+                    : t('Gifts {name} +48 hours of extra grace time on their clock, plus +10 Duo XP together.', { name: partnerFirst })}
+                </p>
+              </div>
+              <button type="button" className="friend-strip-close" aria-label={t('Close')} onClick={() => setTabTrayOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+            <div className="friend-pause-tray-actions">
+              <button type="button" className="friend-pause-secondary" disabled={tabBusy} onClick={() => setTabTrayOpen(false)}>
+                {t('Cancel')}
+              </button>
+              <button type="button" className="friend-pause-primary" disabled={tabBusy} onClick={() => void handleCoverPartnerTab()}>
+                <HandCoins size={14} aria-hidden="true" />
+                <span>{tabBusy ? t('Covering tab…') : t('Cover tab · 15 Aura')}</span>
               </button>
             </div>
           </div>

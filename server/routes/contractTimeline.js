@@ -8,7 +8,7 @@ const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage, editMessage, toggleDuoMute, updateDuoPresence } = require('../services/contractTimeline');
 const { publishToUser } = require('../services/realtimeHub');
-const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, deleteContractMessage, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee, activateLowBatteryPause, resumeFromLowBatteryPause } = require('../services/duoCare');
+const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, sendPeaceOffering, acceptPeaceOffering, toggleMessageReaction, deleteContractMessage, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee, activateLowBatteryPause, resumeFromLowBatteryPause, startBreatherPause, coverPartnerTab } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
 const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout, addSpecialDate, removeSpecialDate } = require('../services/duoPlans');
 const { sendRouteError } = require('../services/httpError');
@@ -85,6 +85,14 @@ router.post('/:id/postcards', auth, messageLimiter, activeParticipant, async (re
   try { return res.json(await sendPostcard(req.friendship, req.user.id, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not send this postcard'); }
 });
+router.post('/:id/peace-offering', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await sendPeaceOffering(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not send this Peace Offering'); }
+});
+router.post('/:id/peace-offering/:eventId/accept', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await acceptPeaceOffering(req.friendship, req.user.id, req.params.eventId)); }
+  catch (error) { return sendRouteError(res, error, 'Could not accept this Peace Offering'); }
+});
 router.post('/:id/messages/:eventId/react', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await toggleMessageReaction(req.friendship, req.user.id, req.params.eventId, req.body)); }
   catch (error) { return sendRouteError(res, error, 'Could not update reaction'); }
@@ -124,6 +132,14 @@ router.post('/:id/pause', auth, messageLimiter, activeParticipant, async (req, r
 router.delete('/:id/pause', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await resumeFromLowBatteryPause(req.friendship, req.user.id)); }
   catch (error) { return sendRouteError(res, error, 'Could not resume this Duo right now'); }
+});
+router.post('/:id/breather', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await startBreatherPause(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not start a 72-hour breather right now'); }
+});
+router.post('/:id/cover-tab', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await coverPartnerTab(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not cover your friend’s tab right now'); }
 });
 router.post('/:id/minigame/start', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await startDuoMiniGame(req.friendship, req.user.id, req.body)); }

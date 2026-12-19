@@ -233,6 +233,41 @@
   text-align: center;
   max-width: 42ch;
 }
+.invite-entry-reassure a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.invite-inline-signup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.invite-inline-signup-head strong {
+  display: block;
+  font-size: 1rem;
+  font-weight: 660;
+  color: var(--text-primary);
+}
+
+.invite-inline-reply-preview {
+  margin-top: 5px;
+  font-size: .8125rem;
+  color: var(--text-secondary);
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invite-inline-foot-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 
 .invite-entry-secondary-link {
   min-height: 44px;

@@ -471,6 +471,28 @@
 .friend-pause-primary { display:inline-flex; align-items:center; gap:7px; min-height:38px; padding:0 15px; border-radius:10px; background:var(--accent); color:var(--accent-ink); font-size:.8125rem; font-weight:660; transition:transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out); }
 .friend-pause-primary:active:not(:disabled) { transform:scale(.97); }
 .friend-pause-primary:disabled { opacity:.55; }
+.friend-peace-input { width:100%; min-width:0; min-height:40px; padding:0 12px; border-radius:10px; border:1px solid var(--border-active); background:var(--surface-input); color:var(--text-primary); font-size:.875rem; outline:none; }
+.friend-peace-input:focus { border-color:var(--accent-text); box-shadow:0 0 0 3px var(--accent-soft); }
+.friend-peace-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:10px; border-top:1px solid var(--border-subtle); }
+.friend-peace-accept-btn { display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:0 14px; border-radius:var(--radius-full); background:var(--aura-green); color:#0B140E; font-size:.8125rem; font-weight:680; transition:transform var(--duration-micro) var(--ease-out), opacity 140ms var(--ease-out); }
+.friend-peace-accept-btn:active:not(:disabled) { transform:scale(.96); }
+.friend-peace-accept-btn:disabled { opacity:.55; }
+.friend-peace-cleared { display:inline-flex; align-items:center; gap:6px; font-size:.8rem; font-weight:640; color:var(--aura-green); }
+.friend-peace-waiting { font-size:.76rem; color:var(--text-muted); }
+
+/* Two-Key Seal Picker & Status on Shelf */
+.duo-seal-mode-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.duo-seal-mode-btn { display:flex; align-items:flex-start; gap:10px; padding:11px 12px; text-align:left; border-radius:12px; border:1px solid var(--border-subtle); background:var(--surface-1); color:var(--text-secondary); transition:border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
+.duo-seal-mode-btn:active { transform:scale(.98); }
+.duo-seal-mode-btn > svg { flex:0 0 auto; margin-top:2px; color:var(--text-muted); }
+.duo-seal-mode-btn strong { display:block; font-size:.8125rem; font-weight:650; color:var(--text-primary); }
+.duo-seal-mode-btn small { display:block; margin-top:2px; font-size:.73rem; line-height:1.4; color:var(--text-muted); }
+.duo-seal-mode-btn.is-selected { border-color:var(--aura-gold); background:var(--aura-gold-soft); }
+.duo-seal-mode-btn.is-selected > svg { color:var(--aura-gold); }
+.duo-capsule-key-tag { display:inline-block; margin-left:7px; font-style:normal; font-size:.6875rem; font-weight:660; color:var(--aura-gold); vertical-align:middle; }
+.duo-capsule-keys-status { display:flex; align-items:center; gap:14px; padding-left:46px; font-size:.78rem; color:var(--text-muted); }
+.duo-capsule-keys-status > span { display:inline-flex; align-items:center; gap:5px; font-weight:580; }
+.duo-capsule-keys-status > span.is-turned { color:var(--aura-green); font-weight:650; }
 .friend-coffee-chip { display:inline-flex; align-items:center; gap:5px; min-height:30px; padding:0 9px; border-radius:var(--radius-full); border:1px solid transparent; background:transparent; color:var(--text-secondary); font-size:.75rem; font-weight:580; white-space:nowrap; transition:border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform var(--duration-micro) var(--ease-out); }
 .friend-coffee-chip:active:not(:disabled) { transform:scale(.96); }
 .friend-coffee-chip.is-sent { border-color:color-mix(in srgb,var(--aura-green) 30%,transparent); background:var(--aura-green-glow); color:var(--aura-green); }
@@ -507,6 +529,7 @@
 }
 
 @media(max-width:760px) {
+  .duo-seal-mode-picker { grid-template-columns:1fr; }
   .duo-photo-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .your-table-seats { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .duo-story-stats { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:14px; }

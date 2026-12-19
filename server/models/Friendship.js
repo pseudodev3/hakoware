@@ -86,6 +86,8 @@ const CapsuleSchema = new mongoose.Schema({
   title: { type: String, required: true, maxlength: 80 },
   text: { type: String, required: true, maxlength: 800 },
   unlockAt: { type: Date, required: true },
+  twoKey: { type: Boolean, default: false },
+  keyTurnedBy: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   createdAt: { type: Date, default: Date.now },
   openedAt: { type: Date, default: null }
 });
