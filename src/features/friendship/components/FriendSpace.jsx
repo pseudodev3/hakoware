@@ -1698,15 +1698,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
                 <Gift size={16} aria-hidden="true" />
                 <span className="friend-header-menu-copy"><strong>{t('Treat Duo')}</strong></span>
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="friend-header-menu-item"
-                onClick={() => runHeaderAction(() => onAction('DUEL', friendship))}
-              >
-                <Swords size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy"><strong>{t('Card duel')}</strong></span>
-              </button>
             </div>
             <div className="friend-header-menu-sep" role="separator" />
             <div className="friend-header-menu-group">

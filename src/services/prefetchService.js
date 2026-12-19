@@ -4,10 +4,6 @@ import { getBountyMeta, getContractBounty, getHunterProfile } from './bountyServ
 import { getMyGrudges, getPublicGrudges, getUserAura } from './auraService';
 import { RESOURCE_KEYS } from './bootstrapService';
 import { prefetchContractTimeline } from './friendshipService';
-import { prefetchStrangerTable } from './strangerTableService';
-import { prefetchConnectionChat, prefetchConnections } from './peopleService';
-import { prefetchDuels } from './duelService';
-import { getCardCollection, getPlayHub } from './cardService';
 
 let modulePreloaders = [];
 
@@ -91,20 +87,7 @@ export const prefetchWarmTabs = () => {
   const run = () => {
     void Promise.allSettled([
       ...modulePreloaders.map((loader) => loader()),
-      prefetchStrangerTable(),
-      getYouSnapshot(),
-      prefetchConnections().then((result) => {
-        const recentChats = (result?.connections || [])
-          .filter((item) => item?.status === 'CONNECTED' && item?.id)
-          .slice(0, 4);
-        if (recentChats.length) {
-          void Promise.allSettled(recentChats.map((item) => prefetchConnectionChat(item.id)));
-        }
-      }),
-      prefetchDuels(),
-      getPlayHub(),
-      getCardCollection(),
-      getArenaSnapshot()
+      getYouSnapshot()
     ]);
   };
 

@@ -1,14 +1,37 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Bell, Check, CheckCheck, Clock, Gift, MessageSquare, MoreHorizontal, Radio, RotateCcw, Sparkles, Swords, Trash2, UserCheck, UserMinus, UserPlus, X, Zap } from 'lucide-react';
-import { deleteNotification, getUserNotifications, peekUserNotifications, markAllNotificationsAsRead, markNotificationAsRead, NOTIFICATION_TYPES } from '../../../services/notificationService';
+import {
+  Bell,
+  BellRing,
+  Check,
+  CheckCheck,
+  ChevronRight,
+  Clock,
+  Gift,
+  Heart,
+  MessageCircle,
+  Mic,
+  Moon,
+  MoreHorizontal,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  X
+} from 'lucide-react';
+import {
+  deleteNotification,
+  getUserNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+  NOTIFICATION_TYPES,
+  peekUserNotifications
+} from '../../../services/notificationService';
 import { respondToInvitation } from '../../../services/friendshipService';
-import { Button } from '../../../shared/components/Button';
 import { VoiceNotesInbox } from '../../debt/components/VoiceNotesInbox';
-import { ViewTabs } from '../../../shared/components/ViewTabs';
-import { getWorldActivity } from '../../../services/worldActivityService';
-import { WorldActivity } from './WorldActivity';
+import { UserAvatar } from '../../../shared/components/UserAvatar';
 import { IncomingMessageBanner } from './IncomingMessageBanner';
 import {
   countUnreadMessageNotifications,
@@ -33,13 +56,13 @@ import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeCli
 import './NotificationsPanel.css';
 
 const notificationId = (item) => String(item.id || item._id);
+
 const destinationFor = (type = '') => {
   if (type === 'COSMETIC_GIFT') return 'you';
-  if (type.startsWith('AFTER_HOURS_') || type.startsWith('SPARK_')) return 'sparks';
-  if (type === 'CARD_TRADE' || type.startsWith('BOUNTY_') || type.startsWith('DUEL_')) return 'arena';
   if (type === 'VOICE_NOTE') return 'voice';
   return 'contracts';
 };
+
 const dayGroup = (value) => {
   const date = new Date(value);
   const today = new Date();
@@ -50,16 +73,34 @@ const dayGroup = (value) => {
   return 'Earlier';
 };
 
-export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMessageUnreadCountChange, onWorldUnreadCountChange, worldUnreadCount = 0, activeChat = null, viewerId, pendingInvitations, onRefresh, onNavigate, showToast }) => {
+const isPauseNotification = (item) => (
+  String(item?.title || '').toLowerCase().includes('recharging')
+  || String(item?.message || '').toLowerCase().startsWith('48h pause:')
+);
+
+export const NotificationsPanel = ({
+  isOpen,
+  onClose,
+  onUnreadCountChange,
+  onMessageUnreadCountChange,
+  activeChat = null,
+  viewerId,
+  pendingInvitations,
+  onRefresh,
+  onNavigate,
+  showToast
+}) => {
   const { lang, t } = useLanguage();
-  const [section, setSection] = useState('you');
-  const [notifications, setNotifications] = useState(() => peekUserNotifications().filter((item) => item.type !== 'CONTRACT_INVITE'));
+  const [notifications, setNotifications] = useState(() => (
+    peekUserNotifications().filter((item) => item.type !== 'CONTRACT_INVITE')
+  ));
   const [incomingAlert, setIncomingAlert] = useState(null);
   const [browserPermission, setBrowserPermission] = useState(() => getBrowserNotificationPermission());
   const [pushSupported] = useState(() => isPushSupported());
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const pushSubscribedRef = useRef(false);
   pushSubscribedRef.current = pushSubscribed;
+  const [enablingPush, setEnablingPush] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState('all');
@@ -75,26 +116,10 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
   countCallback.current = onUnreadCountChange;
   const msgCountCallback = useRef(onMessageUnreadCountChange);
   msgCountCallback.current = onMessageUnreadCountChange;
-  const worldCallback = useRef(onWorldUnreadCountChange); worldCallback.current = onWorldUnreadCountChange;
   const activeChatRef = useRef(activeChat);
   activeChatRef.current = activeChat;
   const openNotificationRef = useRef(null);
   const seenMessageStateRef = useRef({ owner: null, seeded: false, keys: new Set() });
-  const openingActivity = useRef(null);
-  openingActivity.current = { world: worldUnreadCount, personal: notifications.some(item => !item.read) || Boolean(pendingInvitations?.length) };
-  useEffect(() => {
-    let active = true;
-    let request = 0;
-    worldCallback.current?.(0);
-    const refresh = async () => { const current = ++request; try { const data = await getWorldActivity({ limit: 1 }); if (active && current === request) worldCallback.current?.(data.unreadCount); } catch { /* Personal activity remains available during a board outage. */ } };
-    const refreshVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
-    void refresh(); const interval = setInterval(refreshVisible, 30000);
-    window.addEventListener('hakoware-world-read', refresh);
-    window.addEventListener('hakoware-world-refresh', refresh);
-    window.addEventListener('focus', refreshVisible);
-    document.addEventListener('visibilitychange', refreshVisible);
-    return () => { active = false; clearInterval(interval); window.removeEventListener('hakoware-world-read', refresh); window.removeEventListener('hakoware-world-refresh', refresh); window.removeEventListener('focus', refreshVisible); document.removeEventListener('visibilitychange', refreshVisible); };
-  }, [viewerId]);
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches);
   const shouldReduceMotion = useReducedMotion();
 
@@ -149,6 +174,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       playMessageChime(viewerId);
     }
   }, [viewerId, t]);
+
   const formatDecryptedNotification = useCallback((item, plainText) => {
     const p = item?.e2eePreview;
     if (!p || !plainText) return item;
@@ -164,7 +190,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
 
   const resolveEncryptedNotifications = useCallback(async (list) => {
     if (!Array.isArray(list) || !list.length) return [];
-    const results = await Promise.all(list.map(async (item) => {
+    return Promise.all(list.map(async (item) => {
       const p = item?.e2eePreview;
       if (!p?.envelope || !p.scopeId || !p.senderId) return item;
       const cached = peekDecryptedEnvelope({
@@ -184,7 +210,6 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       }
       return item;
     }));
-    return results;
   }, [viewerId, formatDecryptedNotification]);
 
   const loadNotifications = useCallback(async ({ force = false, checkIncoming = true } = {}) => {
@@ -230,6 +255,7 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       window.removeEventListener('hakoware-e2ee-change', onE2eeChange);
     };
   }, [resolveEncryptedNotifications]);
+
   useEffect(() => {
     let active = true;
     const syncPushStatus = async () => {
@@ -310,24 +336,24 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       requestRef.current += 1;
     };
   }, [loadNotifications]);
+
   useEffect(() => {
     const query = window.matchMedia('(max-width: 640px)');
     const update = () => setMobile(query.matches);
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+
   useEffect(() => {
     if (!isOpen) return undefined;
     setExpanded(null);
-    setSection(openingActivity.current.world > 0 && !openingActivity.current.personal ? 'world' : 'you');
-    window.dispatchEvent(new Event('hakoware-world-refresh'));
     void loadNotifications({ force: true });
     const previousFocus = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event) => keyHandlerRef.current?.(event);
     document.addEventListener('keydown', onKeyDown);
-    const frame = requestAnimationFrame(() => dialogRef.current?.querySelector('.close-panel')?.focus());
+    const frame = requestAnimationFrame(() => dialogRef.current?.querySelector('.activity-close-btn')?.focus());
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKeyDown);
@@ -335,22 +361,35 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       requestAnimationFrame(() => { if (previousFocus?.isConnected) previousFocus.focus(); });
     };
   }, [isOpen, loadNotifications]);
+
   const onDialogKeyDown = (event) => {
     if (event.key === 'Escape') {
       event.stopPropagation();
-      if (expanded) setExpanded(null); else onClose();
+      if (expanded) setExpanded(null);
+      else onClose();
     }
-    if (event.key !== 'Tab') return;
+    if (event.key !== 'Tab' || !dialogRef.current) return;
     const controls = [...dialogRef.current.querySelectorAll('button:not(:disabled), [href], [tabindex="0"]')];
-    const first = controls[0]; const last = controls[controls.length - 1];
-    if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement))) { event.preventDefault(); last?.focus(); }
-    if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement))) { event.preventDefault(); first?.focus(); }
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement))) {
+      event.preventDefault();
+      last?.focus();
+    }
+    if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement))) {
+      event.preventDefault();
+      first?.focus();
+    }
   };
   keyHandlerRef.current = onDialogKeyDown;
+
   // Serialize mutations so failed writes can restore their snapshot without undoing another action.
   const mutate = async (operation, optimistic, failure) => {
     if (busyRef.current) return;
-    busyRef.current = true; setBusy(true); requestRef.current += 1; setLoading(false);
+    busyRef.current = true;
+    setBusy(true);
+    requestRef.current += 1;
+    setLoading(false);
     const previous = itemsRef.current;
     const previousLoad = inFlightRef.current;
     applyItems(optimistic(previous));
@@ -362,17 +401,34 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       showToast?.(error.message || failure, 'ERROR');
     } finally {
       await previousLoad?.catch(() => {});
-      busyRef.current = false; setBusy(false);
+      busyRef.current = false;
+      setBusy(false);
       void loadNotifications({ force: true });
     }
   };
-  const handleMarkAsRead = (id) => mutate(() => markNotificationAsRead(id), (items) => items.map((item) => notificationId(item) === id ? { ...item, read: true } : item), 'Could not mark activity as read');
-  const handleMarkAllRead = () => mutate(markAllNotificationsAsRead, (items) => items.map((item) => ({ ...item, read: true })), 'Could not mark activity as read');
+
+  const handleMarkAsRead = (id) => mutate(
+    () => markNotificationAsRead(id),
+    (items) => items.map((item) => (notificationId(item) === id ? { ...item, read: true } : item)),
+    t('Could not mark activity as read')
+  );
+
+  const handleMarkAllRead = () => mutate(
+    markAllNotificationsAsRead,
+    (items) => items.map((item) => ({ ...item, read: true })),
+    t('Could not mark activity as read')
+  );
+
   const handleDelete = (id) => {
     setExpanded(null);
-    dialogRef.current?.querySelector('.close-panel')?.focus();
-    return mutate(() => deleteNotification(id), (items) => items.filter((item) => notificationId(item) !== id), 'Could not delete activity');
+    dialogRef.current?.querySelector('.activity-close-btn')?.focus();
+    return mutate(
+      () => deleteNotification(id),
+      (items) => items.filter((item) => notificationId(item) !== id),
+      t('Could not delete activity')
+    );
   };
+
   const openNotification = (notification) => {
     if (busyRef.current) return;
     setIncomingAlert(null);
@@ -383,19 +439,34 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       onClose();
       return;
     }
-    if (destination === 'voice') { setFilter('voice'); setExpanded(null); return; }
-    if (notification.cosmeticOrderId) { onNavigate?.('you', { cosmeticOrderId: notification.cosmeticOrderId }); onClose(); return; }
-    if (notification.duelId) { onNavigate?.('arena', { section: 'duels', duelId: notification.duelId }); onClose(); return; }
-    if (notification.connectionId) { onNavigate?.('contracts', { section: 'connections', ...(notification.type === 'CONNECTION_MESSAGE' || notification.type === 'CONNECTION_ACCEPTED' ? { connectionId: notification.connectionId } : {}) }); onClose(); return; }
-    if (notification.cardTradeId) { onNavigate?.('arena', { section: 'cards', focusTradeId: notification.cardTradeId }); onClose(); return; }
-    if (notification.sparkPostId) { onNavigate?.('sparks', { focusPostId: notification.sparkPostId, focusReplyId: notification.sparkReplyId }); onClose(); return; }
-    if (notification.wallPieceId || notification.type === 'AFTER_HOURS_WALL') { onNavigate?.('sparks', { legacy: true }); onClose(); return; }
-    const roomEvent = [NOTIFICATION_TYPES.AFTER_HOURS_TAG_IN, NOTIFICATION_TYPES.AFTER_HOURS_CALLOUT].includes(notification.type);
-    onNavigate?.(destination, destination === 'sparks' ? { legacy: true, focusActivityId: roomEvent ? 'room-event' : (notification.afterHoursActivityId || null) } : destination === 'arena' ? { section: 'bounties' } : undefined);
+    if (destination === 'voice') {
+      setFilter('voice');
+      setExpanded(null);
+      return;
+    }
+    if (notification.cosmeticOrderId) {
+      onNavigate?.('you', { cosmeticOrderId: notification.cosmeticOrderId });
+      onClose();
+      return;
+    }
+    if (notification.connectionId) {
+      onNavigate?.('contracts', {
+        section: 'connections',
+        ...(notification.type === 'CONNECTION_MESSAGE' || notification.type === 'CONNECTION_ACCEPTED'
+          ? { connectionId: notification.connectionId }
+          : {})
+      });
+      onClose();
+      return;
+    }
+    onNavigate?.(destination === 'you' ? 'you' : 'home');
     onClose();
   };
   openNotificationRef.current = openNotification;
+
   const enableBrowserAlertsFromPanel = async () => {
+    if (enablingPush) return;
+    setEnablingPush(true);
     try {
       const result = await subscribeDeviceForPush(viewerId);
       const state = await getDevicePushState();
@@ -413,103 +484,121 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       }
     } catch (error) {
       showToast?.(error?.message || t('Could not enable push notifications right now.'), 'ERROR');
+    } finally {
+      setEnablingPush(false);
     }
   };
+
   const handleRespond = async (id, action) => {
     if (busyRef.current) return;
-    busyRef.current = true; setBusy(true); requestRef.current += 1;
+    busyRef.current = true;
+    setBusy(true);
+    requestRef.current += 1;
     try {
       const result = await respondToInvitation(id, action);
-      if (!result.success) throw new Error(result.error || 'Could not respond to contract');
-      showToast?.(action === 'ACCEPT' ? 'Contract accepted' : 'Contract declined', 'SUCCESS');
+      if (!result.success) throw new Error(result.error || t('Could not respond to contract'));
+      showToast?.(action === 'ACCEPT' ? t('Contract accepted.') : t('Contract declined.'), 'SUCCESS');
       await onRefresh?.();
-    } catch (error) { showToast?.(error.message, 'ERROR'); }
-    finally { busyRef.current = false; setBusy(false); void loadNotifications({ force: true }); }
+    } catch (error) {
+      showToast?.(error.message, 'ERROR');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+      void loadNotifications({ force: true });
+    }
   };
-  const getIcon = (type) => {
-    switch (type) {
+
+  const getIcon = (item) => {
+    if (isPauseNotification(item)) return <Moon size={16} strokeWidth={1.8} />;
+    switch (item.type) {
       case 'COSMETIC_GIFT': return <Gift size={16} strokeWidth={1.8} />;
       case 'CONNECTION_INVITE': return <UserPlus size={16} strokeWidth={1.8} />;
-      case 'CONNECTION_ACCEPTED': return <UserCheck size={16} strokeWidth={1.8} />;
-      case 'CONTRACT_MESSAGE':
-      case 'CONNECTION_MESSAGE': return <MessageSquare size={16} strokeWidth={1.8} />;
-      case NOTIFICATION_TYPES.SPARK_REACTION:
-      case NOTIFICATION_TYPES.SPARK_REPLY: return <Sparkles size={16} strokeWidth={1.8} />;
-      case NOTIFICATION_TYPES.LIMIT_CHANGED: return <Clock size={16} strokeWidth={1.8} />;
-      case NOTIFICATION_TYPES.VOICE_NOTE: return <MessageSquare size={16} strokeWidth={1.8} />;
+      case 'CONNECTION_ACCEPTED':
       case NOTIFICATION_TYPES.CONTRACT_ACCEPTED: return <UserCheck size={16} strokeWidth={1.8} />;
+      case 'CONTRACT_MESSAGE':
+      case 'CONNECTION_MESSAGE': return <MessageCircle size={16} strokeWidth={1.8} />;
+      case NOTIFICATION_TYPES.VOICE_NOTE: return <Mic size={16} strokeWidth={1.8} />;
+      case NOTIFICATION_TYPES.CHECKIN:
+      case NOTIFICATION_TYPES.CHECKIN_REACTION:
+      case NOTIFICATION_TYPES.CHECKIN_REPLY: return <Heart size={16} strokeWidth={1.8} />;
+      case NOTIFICATION_TYPES.LIMIT_CHANGED: return <Clock size={16} strokeWidth={1.8} />;
       case NOTIFICATION_TYPES.CONTRACT_DECLINED:
       case NOTIFICATION_TYPES.CONTRACT_ENDED: return <UserMinus size={16} strokeWidth={1.8} />;
-      case NOTIFICATION_TYPES.BOUNTY_PLACED:
-      case NOTIFICATION_TYPES.BOUNTY_HUNTING: return <Swords size={16} strokeWidth={1.8} />;
-      case 'DUEL_INVITE':
-      case 'DUEL_TURN':
-      case 'DUEL_RESULT':
-      case 'DUEL_UPDATE': return <Swords size={16} strokeWidth={1.8} />;
-      case NOTIFICATION_TYPES.BOUNTY_REWARD: return <Zap size={16} strokeWidth={1.8} />;
-      case NOTIFICATION_TYPES.BOUNTY_REFUND: return <RotateCcw size={16} strokeWidth={1.8} />;
-      case NOTIFICATION_TYPES.AFTER_HOURS_CALLOUT:
-      case NOTIFICATION_TYPES.AFTER_HOURS_TAG_IN:
-      case NOTIFICATION_TYPES.AFTER_HOURS_CHALLENGE:
-      case NOTIFICATION_TYPES.AFTER_HOURS_REPLY:
-      case NOTIFICATION_TYPES.AFTER_HOURS_SPARK:
-      case NOTIFICATION_TYPES.AFTER_HOURS_NOTE: return <Radio size={16} strokeWidth={1.8} />;
+      case 'OFFICIAL_NOTICE': return <Sparkles size={16} strokeWidth={1.8} />;
       default: return <Bell size={16} strokeWidth={1.8} />;
     }
   };
 
-  const getTone = (type) => {
-    switch (type) {
-      case NOTIFICATION_TYPES.SPARK_REACTION:
-      case NOTIFICATION_TYPES.SPARK_REPLY: return 'gold';
-      case NOTIFICATION_TYPES.BOUNTY_PLACED:
+  const getTone = (item) => {
+    if (isPauseNotification(item)) return 'gold';
+    switch (item.type) {
       case NOTIFICATION_TYPES.CONTRACT_DECLINED:
       case NOTIFICATION_TYPES.CONTRACT_ENDED: return 'red';
-      case NOTIFICATION_TYPES.VOICE_NOTE:
-      case NOTIFICATION_TYPES.BOUNTY_HUNTING: return 'blue';
+      case NOTIFICATION_TYPES.VOICE_NOTE: return 'blue';
       case NOTIFICATION_TYPES.CONTRACT_ACCEPTED:
-      case NOTIFICATION_TYPES.CHECKIN:
-      case NOTIFICATION_TYPES.BOUNTY_REWARD: return 'green';
+      case NOTIFICATION_TYPES.CHECKIN: return 'green';
       case NOTIFICATION_TYPES.CHECKIN_REACTION:
       case NOTIFICATION_TYPES.CHECKIN_REPLY:
-      case NOTIFICATION_TYPES.POKE:
-      case NOTIFICATION_TYPES.MUTUAL_POKE:
-      case NOTIFICATION_TYPES.HOT_SEAT_OPENED:
-      case NOTIFICATION_TYPES.HOT_SEAT_ANSWERED:
-      case NOTIFICATION_TYPES.HOT_SEAT_REVEALED:
-      case NOTIFICATION_TYPES.SPLIT_DECISION_OPENED:
-      case NOTIFICATION_TYPES.SPLIT_DECISION_ANSWERED:
-      case NOTIFICATION_TYPES.SPLIT_DECISION_REVEALED:
-      case NOTIFICATION_TYPES.DOUBLE_DARE_SENT:
-      case NOTIFICATION_TYPES.DOUBLE_DARE_REVEALED: return 'gold';
       case NOTIFICATION_TYPES.LIMIT_CHANGED:
-      case NOTIFICATION_TYPES.BOUNTY_REFUND:
-      case NOTIFICATION_TYPES.AFTER_HOURS_CALLOUT:
-      case NOTIFICATION_TYPES.AFTER_HOURS_TAG_IN:
-      case NOTIFICATION_TYPES.AFTER_HOURS_CHALLENGE:
-      case NOTIFICATION_TYPES.AFTER_HOURS_REPLY:
-      case NOTIFICATION_TYPES.AFTER_HOURS_SPARK:
-      case NOTIFICATION_TYPES.AFTER_HOURS_NOTE: return 'gold';
+      case 'COSMETIC_GIFT':
+      case 'OFFICIAL_NOTICE': return 'gold';
       default: return 'neutral';
     }
   };
 
-  const formatType = (type = '') => type === 'CHECKIN' ? 'Check-in' : type
-    .replace(/_/g, ' ')
-    .toLowerCase()
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-
-  const formatTime = (dateString) => formatRelativeCompact(dateString, lang);
+  const getRowCopy = (item) => {
+    if (item.type === 'CONTRACT_MESSAGE' || item.type === 'CONNECTION_MESSAGE') {
+      if (isPauseNotification(item)) {
+        return {
+          heading: item.title || t('Recharging'),
+          body: item.message || ''
+        };
+      }
+      const parsed = parseMessageNotification(item, t('New message'));
+      const hasActorPrefix = parsed.sender && parsed.sender !== t('New message') && parsed.preview;
+      if (hasActorPrefix) {
+        return { heading: parsed.sender, body: parsed.preview };
+      }
+      return {
+        heading: item.title || t('Message'),
+        body: item.message || ''
+      };
+    }
+    const labelMap = {
+      [NOTIFICATION_TYPES.CHECKIN]: t('Check-in'),
+      [NOTIFICATION_TYPES.CHECKIN_REACTION]: t('Check-in reaction'),
+      [NOTIFICATION_TYPES.CHECKIN_REPLY]: t('Check-in reply'),
+      [NOTIFICATION_TYPES.VOICE_NOTE]: t('Voice note'),
+      [NOTIFICATION_TYPES.CONTRACT_ACCEPTED]: t('Duo accepted'),
+      [NOTIFICATION_TYPES.CONTRACT_DECLINED]: t('Invite declined'),
+      [NOTIFICATION_TYPES.CONTRACT_ENDED]: t('Duo ended'),
+      [NOTIFICATION_TYPES.LIMIT_CHANGED]: t('Pace updated'),
+      CONNECTION_INVITE: t('Connection invite'),
+      CONNECTION_ACCEPTED: t('Connected'),
+      COSMETIC_GIFT: t('Gift received'),
+      OFFICIAL_NOTICE: item.title || t('Hakoware')
+    };
+    return {
+      heading: labelMap[item.type] || item.title || t('Update'),
+      body: item.message || ''
+    };
+  };
 
   const unreadCount = notifications.filter((item) => !item.read).length;
+  const pendingCount = pendingInvitations?.length || 0;
+  const totalAttention = unreadCount + pendingCount;
   const visible = filter === 'unread' ? notifications.filter((item) => !item.read) : notifications;
+  const showPushOptIn = browserPermission === 'default'
+    || (browserPermission === 'granted' && pushSupported && !pushSubscribed);
+
   const offset = mobile ? 'translateY(100%)' : 'translateX(100%)';
   const panelMotion = {
     initial: { opacity: shouldReduceMotion ? 0 : 1, transform: shouldReduceMotion ? 'none' : offset },
     animate: { opacity: 1, transform: 'none' },
     exit: { opacity: shouldReduceMotion ? 0 : 1, transform: shouldReduceMotion ? 'none' : offset },
-    transition: { duration: shouldReduceMotion ? .1 : .24, ease: [0.32, 0.72, 0, 1] }
+    transition: { duration: shouldReduceMotion ? 0.1 : 0.24, ease: [0.16, 1, 0.3, 1] }
   };
+
   return createPortal(<>
     <IncomingMessageBanner
       notification={isOpen ? null : incomingAlert}
@@ -517,61 +606,256 @@ export const NotificationsPanel = ({ isOpen, onClose, onUnreadCountChange, onMes
       onDismiss={() => setIncomingAlert(null)}
     />
     <AnimatePresence initial={false}>
-    {isOpen && <>
-      <motion.div className="panel-backdrop" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .14 }} onClick={onClose} />
-      <motion.aside ref={dialogRef} className="notifications-panel" role="dialog" aria-modal="true" aria-labelledby="activity-title" {...panelMotion}>
-        <div className="panel-handle" aria-hidden="true" />
-        <header className="panel-header">
-          <div className="panel-heading"><h2 id="activity-title">{t('Activity')}</h2><p>{section === 'world' ? t('Flares, milestones, and Arena results.') : unreadCount ? t(unreadCount === 1 ? '{count} unread update' : '{count} unread updates', { count: unreadCount }) : t('You’re all caught up')}</p></div>
-          <button className="close-panel" onClick={onClose} aria-label={t('Close activity')}><X size={20} /></button>
-        </header>
-        {section === 'you' && (browserPermission === 'default' || (browserPermission === 'granted' && pushSupported && !pushSubscribed)) && (
-          <button type="button" className="activity-browser-optin" onClick={() => void enableBrowserAlertsFromPanel()}>
-            <Bell size={14} strokeWidth={1.9} aria-hidden="true" />
-            <span>{t('Enable lock-screen & browser alerts for new messages')}</span>
-          </button>
-        )}
-        <ViewTabs id="activity-view" label={t('Activity')} className="activity-view-tabs" value={section} onChange={setSection} items={[{ value: 'you', label: t('For you'), count: unreadCount }, { value: 'world', label: t('Around Hakoware'), count: worldUnreadCount }]} />
-        {section === 'you' && <div className="activity-filters" role="group" aria-label={t('Activity')}>
-          {[['all', t('All')], ['unread', `${t('Unread')}${unreadCount ? ` · ${unreadCount}` : ''}`], ['voice', t('Voice')]].map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => { setFilter(id); setExpanded(null); }}>{label}</button>)}
-        </div>}
-        <div className="panel-content" role="tabpanel" id={`activity-view-panel-${section}`} aria-labelledby={`activity-view-tab-${section}`}>
-          {section === 'world' ? <WorldActivity onNavigate={onNavigate} onClose={onClose} onUnreadCountChange={onWorldUnreadCountChange} /> : <>
-          {loadError && <div className="activity-sync-error" role="status"><span>{t('Couldn’t sync activity.')}</span><button disabled={loading} onClick={() => void loadNotifications({ force: true })}>{t('Retry')}</button></div>}
-          {filter === 'voice' ? <section className="voice-section"><VoiceNotesInbox /></section> : <>
-            {pendingInvitations?.length > 0 && <section className="invitations-section" aria-labelledby="pending-contracts-title">
-              <h3 className="panel-section-title" id="pending-contracts-title"><UserPlus size={16} /> {t('Contract invites')}</h3>
-              {pendingInvitations.map((invitation) => <div className="invitation-card" key={invitation._id}>
-                <p><strong>{invitation.user1?.displayName || t('Someone')}</strong> {t('wants to start a contract.')}</p>
-                <div className="invitation-actions"><Button variant="aura" size="sm" disabled={busy} onClick={() => handleRespond(invitation._id, 'ACCEPT')}>{t('Accept')}</Button><Button variant="secondary" size="sm" disabled={busy} onClick={() => handleRespond(invitation._id, 'DECLINE')}>{t('Decline')}</Button></div>
-              </div>)}
-            </section>}
-            {loading && !notifications.length ? <div className="panel-empty" role="status"><div className="loading-spinner" /><p>{t('Syncing activity…')}</p></div> : !visible.length ? <div className="panel-empty"><Bell size={32} strokeWidth={1.5} /><p>{loadError ? t('Your updates will appear here.') : filter === 'unread' ? t('All caught up.') : t('No updates yet.')}</p><span>{filter === 'unread' ? t('You can revisit everything in All.') : t('Check-ins, replies and invites land here.')}</span></div> : ['Today', 'Yesterday', 'Earlier'].map((group) => {
-              const items = visible.filter((item) => dayGroup(item.createdAt) === group);
-              if (!items.length) return null;
-              return <section className="activity-group" key={group} aria-label={t(group)}><h3 className="activity-group-title">{t(group)}</h3><div className="notification-list">
-                {items.map((notification) => {
-                  const id = notificationId(notification); const destination = destinationFor(notification.type);
-                  const destinationLabel = t({ contracts: 'Contracts', arena: 'Arena', sparks: 'Sparks', voice: 'Voice inbox', you: 'Your editions' }[destination]);
-                  return <article className={`notification-item ${notification.read ? 'read' : 'unread'}`} key={id}>
-                    <button className="notification-open" disabled={busy} onClick={() => openNotification(notification)} aria-label={`${formatType(notification.type)}: ${notification.message}`}>
-                      <span className={`item-icon ${getTone(notification.type)}`} aria-hidden="true">{getIcon(notification.type)}</span>
-                      <span className="item-body"><span className="item-header"><span className="item-type">{formatType(notification.type)}</span>{!notification.read && <span className="unread-dot" aria-label={t('Unread')} />}</span><span className="item-msg">{notification.message}</span><span className="item-meta"><time dateTime={notification.createdAt}>{formatTime(notification.createdAt)}</time><span>·</span><span>{destinationLabel}</span></span></span>
-                    </button>
-                    <button className="activity-more" disabled={busy} aria-label={t('More')} aria-expanded={expanded === id} aria-controls={`activity-options-${id}`} onClick={() => setExpanded(expanded === id ? null : id)}><MoreHorizontal size={20} /></button>
-                    {expanded === id && <div className="activity-options" id={`activity-options-${id}`}>
-                      {!notification.read && <button disabled={busy} onClick={() => void handleMarkAsRead(id)}><Check size={16} /> {t('Mark read')}</button>}
-                      <button className="activity-delete" disabled={busy} onClick={() => void handleDelete(id)}><Trash2 size={16} /> {t('Delete')}</button>
-                    </div>}
-                  </article>;
-                })}
-              </div></section>;
-            })}
-          </>}
-          </>}
-        </div>
-        <footer className="panel-footer">{section === 'you' ? <button className="mark-all-btn" disabled={busy || !unreadCount} onClick={() => void handleMarkAllRead()}><CheckCheck size={18} />{busy ? t('Updating…') : t('Mark all read')}</button> : <span className="world-footer-note">{t('Public game moments · Last 7 days')}</span>}<button className="activity-done" onClick={onClose}>{t('Done')}</button></footer>
-      </motion.aside>
-    </>}
-  </AnimatePresence></>, document.body);
+      {isOpen && <>
+        <motion.div
+          className="activity-backdrop"
+          aria-hidden="true"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.14 }}
+          onClick={onClose}
+        />
+        <motion.aside
+          ref={dialogRef}
+          className="activity-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="activity-title"
+          {...panelMotion}
+        >
+          <div className="activity-sheet-handle" aria-hidden="true" />
+          <header className="activity-header">
+            <div className="activity-header-copy">
+              <h2 id="activity-title">{t('Activity')}</h2>
+              <p>
+                {totalAttention > 0
+                  ? t(totalAttention === 1 ? '{count} unread update' : '{count} unread updates', { count: totalAttention })
+                  : t('You’re all caught up')}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="activity-close-btn"
+              onClick={onClose}
+              aria-label={t('Close activity')}
+            >
+              <X size={19} strokeWidth={1.9} />
+            </button>
+          </header>
+
+          {showPushOptIn && (
+            <button
+              type="button"
+              className="activity-push-strip"
+              disabled={enablingPush}
+              onClick={() => void enableBrowserAlertsFromPanel()}
+            >
+              <BellRing size={15} strokeWidth={1.85} aria-hidden="true" />
+              <span>{enablingPush ? t('Setting up alerts…') : t('Turn on lock-screen alerts')}</span>
+              <ChevronRight size={15} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          )}
+
+          <div className="activity-toolbar">
+            <div className="activity-filter-tabs" role="tablist" aria-label={t('Activity')}>
+              {[
+                ['all', t('All'), null],
+                ['unread', t('Unread'), unreadCount || null],
+                ['voice', t('Voice'), null]
+              ].map(([id, label, badge]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === id}
+                  className={`activity-filter-tab ${filter === id ? 'is-active' : ''}`}
+                  onClick={() => { setFilter(id); setExpanded(null); }}
+                >
+                  <span>{label}</span>
+                  {badge ? <b className="activity-filter-count">{badge > 99 ? '99+' : badge}</b> : null}
+                </button>
+              ))}
+            </div>
+            {filter !== 'voice' && unreadCount > 0 && (
+              <button
+                type="button"
+                className="activity-mark-all"
+                disabled={busy}
+                onClick={() => void handleMarkAllRead()}
+              >
+                <CheckCheck size={15} strokeWidth={1.9} aria-hidden="true" />
+                <span>{busy ? t('Updating…') : t('Mark all read')}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="activity-body">
+            {loadError && (
+              <div className="activity-sync-notice" role="status">
+                <span>{t('Couldn’t sync activity.')}</span>
+                <button type="button" disabled={loading} onClick={() => void loadNotifications({ force: true })}>
+                  {t('Retry')}
+                </button>
+              </div>
+            )}
+
+            {filter === 'voice' ? (
+              <section className="activity-voice-wrap"><VoiceNotesInbox /></section>
+            ) : (
+              <>
+                {pendingCount > 0 && (
+                  <section className="activity-invites" aria-labelledby="pending-contracts-title">
+                    <h3 className="activity-group-label" id="pending-contracts-title">
+                      {t('Table invites')}
+                    </h3>
+                    <div className="activity-invite-list">
+                      {pendingInvitations.map((invitation) => {
+                        const inviter = invitation.user1;
+                        const inviterName = inviter?.displayName || t('Someone');
+                        return (
+                          <article className="activity-invite-row" key={invitation._id}>
+                            <div className="activity-invite-top">
+                              <UserAvatar person={inviter} size="sm" decorative />
+                              <div className="activity-invite-copy">
+                                <strong>{inviterName}</strong>
+                                <span>{t('wants to sit at your table.')}</span>
+                              </div>
+                            </div>
+                            <div className="activity-invite-actions">
+                              <button
+                                type="button"
+                                className="activity-invite-btn is-primary"
+                                disabled={busy}
+                                onClick={() => void handleRespond(invitation._id, 'ACCEPT')}
+                              >
+                                {t('Accept')}
+                              </button>
+                              <button
+                                type="button"
+                                className="activity-invite-btn"
+                                disabled={busy}
+                                onClick={() => void handleRespond(invitation._id, 'DECLINE')}
+                              >
+                                {t('Decline')}
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {loading && !notifications.length ? (
+                  <div className="activity-skeleton-list" role="status" aria-label={t('Syncing activity…')}>
+                    {[0, 1, 2].map((idx) => (
+                      <div className="activity-skeleton-row" key={idx}>
+                        <span className="activity-skeleton-icon" />
+                        <span className="activity-skeleton-lines">
+                          <i className="is-short" />
+                          <i className="is-long" />
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : !visible.length ? (
+                  <div className="activity-empty">
+                    <Bell size={24} strokeWidth={1.5} aria-hidden="true" />
+                    <strong>
+                      {loadError
+                        ? t('Your updates will appear here.')
+                        : filter === 'unread'
+                          ? t('All caught up.')
+                          : t('No updates yet.')}
+                    </strong>
+                    <span>
+                      {filter === 'unread'
+                        ? t('Everything from your table has been read.')
+                        : t('Messages, check-ins, and table invites land here.')}
+                    </span>
+                  </div>
+                ) : (
+                  ['Today', 'Yesterday', 'Earlier'].map((group) => {
+                    const items = visible.filter((item) => dayGroup(item.createdAt) === group);
+                    if (!items.length) return null;
+                    return (
+                      <section className="activity-group" key={group} aria-label={t(group)}>
+                        <h3 className="activity-group-label">{t(group)}</h3>
+                        <div className="activity-list">
+                          {items.map((notification) => {
+                            const id = notificationId(notification);
+                            const { heading, body } = getRowCopy(notification);
+                            const isExpanded = expanded === id;
+                            return (
+                              <article
+                                className={`activity-row ${notification.read ? 'is-read' : 'is-unread'}`}
+                                key={id}
+                              >
+                                <button
+                                  type="button"
+                                  className="activity-row-main"
+                                  disabled={busy}
+                                  onClick={() => openNotification(notification)}
+                                  aria-label={`${heading}: ${body}`}
+                                >
+                                  <span className={`activity-row-icon tone-${getTone(notification)}`} aria-hidden="true">
+                                    {!notification.read && <i className="activity-unread-dot" />}
+                                    {getIcon(notification)}
+                                  </span>
+                                  <span className="activity-row-content">
+                                    <span className="activity-row-top">
+                                      <strong className="activity-row-title">{heading}</strong>
+                                      <time className="activity-row-time" dateTime={notification.createdAt}>
+                                        {formatRelativeCompact(notification.createdAt, lang)}
+                                      </time>
+                                    </span>
+                                    {body && <span className="activity-row-preview">{body}</span>}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`activity-row-more ${isExpanded ? 'is-open' : ''}`}
+                                  disabled={busy}
+                                  aria-label={t('More')}
+                                  aria-expanded={isExpanded}
+                                  aria-controls={`activity-options-${id}`}
+                                  onClick={() => setExpanded(isExpanded ? null : id)}
+                                >
+                                  <MoreHorizontal size={17} />
+                                </button>
+                                {isExpanded && (
+                                  <div className="activity-row-actions" id={`activity-options-${id}`}>
+                                    {!notification.read && (
+                                      <button type="button" disabled={busy} onClick={() => void handleMarkAsRead(id)}>
+                                        <Check size={14} aria-hidden="true" />
+                                        <span>{t('Mark read')}</span>
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="is-danger"
+                                      disabled={busy}
+                                      onClick={() => void handleDelete(id)}
+                                    >
+                                      <Trash2 size={14} aria-hidden="true" />
+                                      <span>{t('Delete')}</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
+                  })
+                )}
+              </>
+            )}
+          </div>
+        </motion.aside>
+      </>}
+    </AnimatePresence>
+  </>, document.body);
 };

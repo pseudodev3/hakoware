@@ -11,7 +11,6 @@ import { TableInviteCard } from '../../shared/components/TableInviteCard';
 import { getBankruptPartner, getContractSides } from '../friendship/contractState';
 import './HomeView.css';
 import { HomeReunion } from './HomeReunion';
-import { DuelReturn } from '../duels/DuelReturn';
 import { formatRelativeCompact, useLanguage } from '../../i18n/LanguageContext';
 
 const contractState = (friendship, userId) => {
@@ -253,10 +252,7 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
             </div>
           )}
           <p className="onboarding-short-rule">
-            {t('Your private Duo booth, keepsake shelf, and sealed notes open the moment they accept.')}{' '}
-            <button type="button" className="onboarding-quiet-link" onClick={() => onNavigate('arena', { section: 'stranger' })}>
-              {t('Or meet someone new')}
-            </button>
+            {t('Your private Duo booth, keepsake shelf, and sealed notes open the moment they accept.')}
           </p>
         </section>
       </div>
@@ -311,8 +307,6 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
         );
       })()}
       <HomeReunion friendship={sorted[0]} userId={userId} socialState={socialContracts[sorted[0]._id || sorted[0].id]} onOpenFriend={onOpenFriend} onAction={onAction} />
-
-      <DuelReturn userId={userId} onNavigate={onNavigate} />
 
       {pendingInvitations.length > 0 && (() => {
         const invitation = pendingInvitations[0];
