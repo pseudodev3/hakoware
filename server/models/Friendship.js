@@ -13,7 +13,11 @@ const PerspectiveSchema = new mongoose.Schema({
   daysMissed: { type: Number, default: 0 },
   isBankrupt: { type: Boolean, default: false },
   isInWarningZone: { type: Boolean, default: false },
-  daysUntilBankrupt: { type: Number, default: 7 }
+  daysUntilBankrupt: { type: Number, default: 7 },
+  pausedAt: { type: Date, default: null },
+  pausedUntil: { type: Date, default: null },
+  pauseNote: { type: String, default: '', maxlength: 140 },
+  lastPauseAt: { type: Date, default: null }
 }, { _id: false });
 
 const SeasonSchema = new mongoose.Schema({

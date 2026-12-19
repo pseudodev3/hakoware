@@ -1,26 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Cake, Clock3, LockOpen, Plus, Swords, UserPlus, Users } from 'lucide-react';
+import { Cake, Clock3, LockOpen, Plus, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../shared/components/Button';
 import { respondToInvitation } from '../../services/friendshipService';
 import { decryptEnvelope, peekDecryptedEnvelope } from '../../services/e2eeService';
 import { FriendCard } from '../friendship/components/FriendCard';
-import { HomePlay } from './HomePlay';
 import { NextMove } from './NextMove';
 import { DailyCoasterHub } from '../cards/DailyCoasterHub';
 import { InstallAppBanner } from '../../shared/components/InstallAppBanner';
+import { TableInviteCard } from '../../shared/components/TableInviteCard';
 import { getBankruptPartner, getContractSides } from '../friendship/contractState';
 import './HomeView.css';
 import { HomeReunion } from './HomeReunion';
-import { DuelReturn } from '../duels/DuelReturn';
 import { formatRelativeCompact, useLanguage } from '../../i18n/LanguageContext';
 
 const contractState = (friendship, userId) => {
-  const user1Id = friendship.user1?._id || friendship.user1;
-  const perspective = String(user1Id) === String(userId) ? friendship.user1Perspective : friendship.user2Perspective;
-  const limit = Number(perspective?.limit) || 7;
-  const daysMissed = Math.floor(Math.max(0, Date.now() - new Date(perspective?.lastInteraction || Date.now())) / 86400000);
-  const debt = (perspective?.baseDebt || 0) + Math.max(0, daysMissed - limit);
-  return { debt, daysLeft: Math.max(0, limit - daysMissed), daysMissed };
+  const { ownDebt } = getContractSides(friendship, userId);
+  const limit = ownDebt?.limit || 7;
+  const daysMissed = ownDebt?.daysMissed || 0;
+  const debt = ownDebt?.totalDebt || 0;
+  const isPaused = Boolean(ownDebt?.isPaused);
+  return { debt, daysLeft: isPaused ? limit : Math.max(0, limit - daysMissed), daysMissed, isPaused };
 };
 
 const WORLD_RULE_COPY = {
@@ -208,8 +207,6 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
             </button>
           )}
         </section>
-        <DuelReturn userId={userId} onNavigate={onNavigate} />
-        <HomePlay user={user} onNavigate={onNavigate} />
       </div>
     );
   }
@@ -219,17 +216,20 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       <div className="home-view onboarding-home">
         <section className="first-contract-card pending-first-contract">
           <div className="first-contract-mark pending"><Clock3 size={24} strokeWidth={1.8} /></div>
-          <p className="eyebrow">{t('Challenge sent')}</p>
+          <p className="eyebrow">{t('Invite sent')}</p>
           <h1>{t('Your first move is made.')}</h1>
-          <p className="first-contract-copy">{t('Your friend’s acceptance starts the season. Send them a quick heads-up so they know where to find your invite.')}</p>
+          <p className="first-contract-copy">{t('Your friend’s acceptance starts the season. Send them a quick heads-up or share your sealed table link.')}</p>
           <ol className="onboarding-path" aria-label="Your first Duo"><li className="complete"><span>01</span>{t('Invite your person')}</li><li className="current"><span>02</span>{t('They accept')}</li><li><span>03</span>{t('Check in together')}</li></ol>
           <div className="first-contract-actions">
             <Button variant="aura" onClick={() => onNavigate('contracts')}>{t('View your invitation')}</Button>
-            <Button variant="secondary" onClick={() => onNavigate('arena', { section: 'duels' })}>{t('Play someone new')}</Button>
+            <Button variant="secondary" onClick={onAddFriend}>{t('Invite another friend')}</Button>
           </div>
+          {user?.username && (
+            <div className="onboarding-invite-slot">
+              <TableInviteCard username={user.username} displayName={user.displayName} showToast={showToast} />
+            </div>
+          )}
         </section>
-        <DuelReturn userId={userId} onNavigate={onNavigate} />
-        <HomePlay user={user} onNavigate={onNavigate} />
       </div>
     );
   }
@@ -242,16 +242,19 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
           <div className="first-contract-mark"><img src="/hakoware-mark-v2.png" alt="" /></div>
           <p className="eyebrow">{t('You’re in, {identity}', { identity })}</p>
           <h1>{t('Who do you want')}<br />{t('to show up for?')}</h1>
-          <p className="first-contract-copy">{t('A far-away friend. Your gym partner. The person you keep meaning to call. Start with them.')}</p>
-          <ol className="onboarding-path" aria-label="Your first Duo"><li className="current"><span>01</span>{t('Invite your person')}</li><li><span>02</span>{t('Pick your pace')}</li><li><span>03</span>{t('Check in together')}</li></ol>
+          <p className="first-contract-copy">{t('A far-away friend. Your gym partner. The person you keep meaning to call. Leave them a sealed note and save them a seat.')}</p>
           <div className="first-contract-actions">
-            <Button variant="aura" icon={UserPlus} onClick={onAddFriend}>{t('Invite your first friend')}</Button>
-            <Button variant="secondary" onClick={() => onNavigate('arena', { section: 'duels' })}>{t('Play someone new')}</Button>
+            <Button variant="aura" icon={UserPlus} onClick={onAddFriend}>{t('Invite by @username or email')}</Button>
           </div>
-          <p className="onboarding-short-rule">{t('Invite someone you know. Your private Duo booth, keepsake shelf, and sealed notes open up when they accept.')}</p>
+          {user?.username && (
+            <div className="onboarding-invite-slot">
+              <TableInviteCard username={user.username} displayName={user.displayName} showToast={showToast} />
+            </div>
+          )}
+          <p className="onboarding-short-rule">
+            {t('Your private Duo booth, keepsake shelf, and sealed notes open the moment they accept.')}
+          </p>
         </section>
-        <DuelReturn userId={userId} onNavigate={onNavigate} />
-        <HomePlay user={user} onNavigate={onNavigate} />
       </div>
     );
   }
@@ -264,7 +267,6 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
         <div className="home-quick-actions" role="group" aria-label="Quick actions">
           <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>{t('Save a seat')}</span></button>
           <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>{t('Table ({count}/8)', { count: friendships.length })}</span></button>
-          <button type="button" className="home-quick-pill" onClick={() => onNavigate('arena', { section: 'stranger' })}><Swords size={14} aria-hidden="true" /><span>{t('Talk to someone new')}</span></button>
         </div>
       </div>
       {hot.length === 0 && !hasNewUpdates && pendingInvitations.length === 0 && (
@@ -305,8 +307,6 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
         );
       })()}
       <HomeReunion friendship={sorted[0]} userId={userId} socialState={socialContracts[sorted[0]._id || sorted[0].id]} onOpenFriend={onOpenFriend} onAction={onAction} />
-
-      <DuelReturn userId={userId} onNavigate={onNavigate} />
 
       {pendingInvitations.length > 0 && (() => {
         const invitation = pendingInvitations[0];
@@ -371,7 +371,6 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
         <aside className="home-side">
           <NextMove friendships={sorted} userId={userId} socialContracts={socialContracts} handledContractId={sorted[0]?._id || sorted[0]?.id} onOpenFriend={onOpenFriend} onAction={onAction} />
           <DailyCoasterHub compact showToast={showToast} />
-          <HomePlay user={user} onNavigate={onNavigate} />
         </aside>
       </div>
 

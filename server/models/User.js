@@ -85,6 +85,7 @@ const UserSchema = new mongoose.Schema({
   resetPasswordToken: { type: String, select: false },
   resetPasswordExpire: { type: Date, select: false },
   inviteToken: { type: String, select: false, unique: true, sparse: true, default: undefined },
+  inviteNote: { type: String, select: false, default: '', maxlength: 240 },
   e2ee: {
     publicKey: { type: String, default: null, maxlength: 128 },
     keyVersion: { type: Number, default: 1, min: 1 },

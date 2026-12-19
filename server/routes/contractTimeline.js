@@ -8,7 +8,7 @@ const Friendship = require('../models/Friendship');
 const { ensureActiveGameState } = require('../services/contractQueries');
 const { loadTimeline, sendMessage, editMessage, toggleDuoMute, updateDuoPresence } = require('../services/contractTimeline');
 const { publishToUser } = require('../services/realtimeHub');
-const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, deleteContractMessage, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee } = require('../services/duoCare');
+const { getStory, saveKeepsake, removeKeepsake, createCapsule, openCapsule, sendPostcard, toggleMessageReaction, deleteContractMessage, setDuoMood, answerWeeklyReflection, pinWeeklyReflection, sendDuoGift, leaveCoffee, activateLowBatteryPause, resumeFromLowBatteryPause } = require('../services/duoCare');
 const { startDuoMiniGame, submitDuoMiniGame } = require('../services/cozyGames');
 const { addDuoPlan, togglePinDuoPlan, removeDuoPlan, confirmDuoPlan, confirmStandaloneHangout, addSpecialDate, removeSpecialDate } = require('../services/duoPlans');
 const { sendRouteError } = require('../services/httpError');
@@ -116,6 +116,14 @@ router.post('/:id/gifts', auth, messageLimiter, activeParticipant, async (req, r
 router.post('/:id/coffee', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await leaveCoffee(req.friendship, req.user.id)); }
   catch (error) { return sendRouteError(res, error, 'Could not leave a coffee'); }
+});
+router.post('/:id/pause', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await activateLowBatteryPause(req.friendship, req.user.id, req.body)); }
+  catch (error) { return sendRouteError(res, error, 'Could not pause this Duo right now'); }
+});
+router.delete('/:id/pause', auth, messageLimiter, activeParticipant, async (req, res) => {
+  try { return res.json(await resumeFromLowBatteryPause(req.friendship, req.user.id)); }
+  catch (error) { return sendRouteError(res, error, 'Could not resume this Duo right now'); }
 });
 router.post('/:id/minigame/start', auth, messageLimiter, activeParticipant, async (req, res) => {
   try { return res.json(await startDuoMiniGame(req.friendship, req.user.id, req.body)); }

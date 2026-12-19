@@ -69,9 +69,26 @@ export const friendSummary = (friendship, userId, t = defaultT) => {
     return { label, detail: t(own ? 'Check in to escape. The bounty is in Arena.' : 'They need to check in to escape. The bounty is in Arena.'), tone: 'danger', needsAction: true };
   }
   if (friendship.chaos?.activeEvent) return { label: friendship.chaos.activeEvent.name, detail: friendship.chaos.activeEvent.description, tone: 'danger', needsAction: true };
+  if (ownDebt?.isPaused) {
+    const hours = Math.max(1, Math.ceil((ownDebt.pauseRemainingMs || 0) / 3600000));
+    return {
+      label: t('Recharging · {hours}h left', { hours }),
+      detail: ownDebt.pauseNote || t('Your contract clock is paused for 48 hours.'),
+      tone: 'good',
+      needsAction: false
+    };
+  }
   if (ownDebt?.isRecovering) return { label: t('Recovering'), detail: t('One clean check-in completes your recovery.'), tone: 'gold', needsAction: true };
   if (ownDebt?.totalDebt > 0) return { label: t('{count} debt', { count: ownDebt.totalDebt }), detail: t('Your next check-in clears it.'), tone: 'gold', needsAction: true };
   if (partnerDebt?.isRecovering) return { label: t('{name} is recovering', { name }), detail: t('They have one clean check-in left.'), tone: 'gold', needsAction: true };
+  if (partnerDebt?.isPaused) {
+    return {
+      label: t('{name} is recharging', { name }),
+      detail: partnerDebt.pauseNote || t('Their contract clock is paused for 48 hours.'),
+      tone: 'good',
+      needsAction: false
+    };
+  }
   const days = Math.max(0, (ownDebt?.limit || 7) - (ownDebt?.daysMissed || 0));
   if (days <= 1) return { label: t('Check-in due soon'), detail: t('Stay in touch before debt starts.'), tone: 'gold', needsAction: true };
   return { label: t('On track'), detail: t('Your contract is clear.'), tone: 'good', needsAction: false };

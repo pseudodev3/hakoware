@@ -77,7 +77,7 @@ const AuthShell = ({ children, onBack, signup = false }) => {
   );
 };
 
-const InviteWelcomeBanner = ({ token }) => {
+const InviteWelcomeBanner = ({ token, inviteReply = '' }) => {
   const { t } = useLanguage();
   const [inviter, setInviter] = useState(null);
   const [invalid, setInvalid] = useState(false);
@@ -105,13 +105,17 @@ const InviteWelcomeBanner = ({ token }) => {
       {inviter?.displayName && <UserAvatar person={inviter} size="sm" decorative />}
       <div>
         <strong>{t('{name} saved a seat for you.', { name: label })}</strong>
-        <small>{t('Finish signing in and you’ll land straight in a Duo chat together.')}</small>
+        <small>
+          {inviteReply
+            ? t('Your reply is ready and will land straight in your Duo chat.')
+            : t('Finish signing in and you’ll land straight in a Duo chat together.')}
+        </small>
       </div>
     </div>
   );
 };
 
-export const Login = ({ onToggle, onBack, showToast, inviteToken = '' }) => {
+export const Login = ({ onToggle, onBack, showToast, inviteToken = '', inviteReply = '' }) => {
   const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
   const [identifier, setIdentifier] = useState('');
@@ -139,7 +143,7 @@ export const Login = ({ onToggle, onBack, showToast, inviteToken = '' }) => {
     <AuthShell onBack={onBack}>
       <motion.div className="auth-card" initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .25 }}>
         <AuthBrand eyebrow={t('Pick up where you left off')} title={t('Your people are here.')} description={t('Sign in to your conversations, shared moments and Duos.')} />
-        <InviteWelcomeBanner token={inviteToken} />
+        <InviteWelcomeBanner token={inviteToken} inviteReply={inviteReply} />
         <form className="auth-form" onSubmit={handleSubmit}>
           {error && <p className="auth-error-banner" role="alert"><AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" /><span>{error}</span></p>}
           <Input
@@ -167,7 +171,7 @@ export const Login = ({ onToggle, onBack, showToast, inviteToken = '' }) => {
   );
 };
 
-export const Signup = ({ onToggle, onBack, inviteToken = '' }) => {
+export const Signup = ({ onToggle, onBack, inviteToken = '', inviteReply = '' }) => {
   const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
   const [username, setUsername] = useState('');
@@ -196,7 +200,7 @@ export const Signup = ({ onToggle, onBack, inviteToken = '' }) => {
       <motion.div className="auth-card" initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .25 }}>
         <div className="auth-journey" aria-label="Step 1: your account. Next: invite your person."><span className="current">{t('01 Your account')}</span><ArrowRight size={14} aria-hidden="true" /><span>{t('02 Your person')}</span></div>
         <AuthBrand eyebrow={t('Start something together')} title={t('Your Duo starts here.')} description={t('Claim a username. Then bring the person you want to stay close to.')} />
-        <InviteWelcomeBanner token={inviteToken} />
+        <InviteWelcomeBanner token={inviteToken} inviteReply={inviteReply} />
         <form className="auth-form" onSubmit={handleSubmit}>
           {error && <p className="auth-error-banner" role="alert"><AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" /><span>{error}</span></p>}
           <Input

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Compass, Globe, Home, LogOut, Moon, PanelLeft, Plus, Settings, Sun, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
+import { Bell, Globe, Home, LogOut, Moon, PanelLeft, Plus, Settings, Sun, UserRound, UserRoundPlus, X, Zap } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { LanguageToggle } from '../../i18n/LanguageToggle';
@@ -13,7 +13,6 @@ import './Layout.css';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Table', description: 'Your 8 people', icon: Home },
-  { id: 'arena', label: 'Meet', description: 'Strangers, cards & charms', icon: Compass },
   { id: 'you', label: 'You', description: 'Profile, look & Aura', icon: UserRound },
   { id: 'settings', label: 'Settings', description: 'Appearance, alerts & safety', icon: Settings }
 ];
@@ -26,16 +25,15 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(bootstrapData?.notifications?.unreadCount || 0);
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
-  const [worldUnreadCount, setWorldUnreadCount] = useState(0);
   const [theme, setTheme] = useState(getInitialTheme);
   const shellRef = useRef(null);
-  const circleContext = ['home', 'contracts', 'arena'].includes(activeTab);
+  const circleContext = ['home', 'contracts'].includes(activeTab);
   const closeNotifications = useCallback(() => setShowNotifications(false), []);
   const closeAccountActions = () => setShowAccountActions(false);
   const accountAction = action => { setShowAccountActions(false); action(); };
   const rawLabel = activeTab === 'contracts' ? 'Table' : (NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Table');
   const currentLabel = t(rawLabel);
-  const totalBadge = unreadCount + worldUnreadCount + pendingInvitations.length;
+  const totalBadge = unreadCount + pendingInvitations.length;
   const tableUnreadCount = unreadMessageCount + pendingInvitations.length;
 
   useEffect(() => {
@@ -232,8 +230,6 @@ export const Layout = ({ children, activeTab, onTabChange, onAddFriend, pendingI
         onClose={closeNotifications}
         onUnreadCountChange={setUnreadCount}
         onMessageUnreadCountChange={setUnreadMessageCount}
-        onWorldUnreadCountChange={setWorldUnreadCount}
-        worldUnreadCount={worldUnreadCount}
         activeChat={activeChat}
         viewerId={user?.uid || user?.id || user?._id}
         pendingInvitations={pendingInvitations}

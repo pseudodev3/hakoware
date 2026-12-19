@@ -235,6 +235,20 @@ export const leaveCoffeeOnTable = async (friendshipId) => {
   return result;
 };
 
+export const activateDuoPause = async (friendshipId, note = '') => {
+  const result = await api.post(`/friendships/${friendshipId}/pause`, { note });
+  invalidateResource(timelineCacheKey(friendshipId));
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
+export const resumeDuoPause = async (friendshipId) => {
+  const result = await api.delete(`/friendships/${friendshipId}/pause`);
+  invalidateResource(timelineCacheKey(friendshipId));
+  invalidateResource(RESOURCE_KEYS.bootstrap);
+  return result;
+};
+
 export const startDuoMiniGame = async (friendshipId, kind, variant = null) => (
   api.post(`/friendships/${friendshipId}/minigame/start`, variant ? { kind, variant } : { kind })
 );

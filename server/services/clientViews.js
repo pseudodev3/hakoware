@@ -59,7 +59,10 @@ const perspectiveView = (value) => {
     baseDebt: Number(data.baseDebt) || 0,
     limit: Number(data.limit) || 7,
     lastInteraction: data.lastInteraction || null,
-    recoveryRequired: Boolean(data.recoveryRequired)
+    recoveryRequired: Boolean(data.recoveryRequired),
+    pausedAt: data.pausedAt || null,
+    pausedUntil: data.pausedUntil || null,
+    pauseNote: data.pauseNote || ''
   };
 };
 

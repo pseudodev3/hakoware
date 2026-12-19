@@ -188,11 +188,14 @@ const participantPerspectiveKey = (friendship, userId) => {
 };
 
 const pickEligibleChaosTarget = (friendship, now = new Date()) => {
+  const nowMs = now.getTime();
   const candidates = [
     { id: idString(friendship.user1), key: 'user1Perspective' },
     { id: idString(friendship.user2), key: 'user2Perspective' }
   ].filter(({ key }) => {
-    const last = new Date(friendship[key]?.lastInteraction || 0);
+    const p = friendship[key];
+    if (p?.pausedUntil && new Date(p.pausedUntil).getTime() > nowMs) return false;
+    const last = new Date(p?.lastInteraction || 0);
     return (now - last) / HOUR >= 20;
   });
   if (!candidates.length) return null;

@@ -43,7 +43,9 @@ export const getNextMove = (friendships, userId, social = {}, now = Date.now(), 
     const { own, partner } = sides(contract);
     const started = time(contract.season?.startedAt);
     const last = time(own?.lastInteraction);
+    const pausedUntil = time(own?.pausedUntil);
     if (!own || !started || !last || started > now || last > now) return null;
+    if (pausedUntil && pausedUntil > now) return null;
     return { contract, partner, at: last > started ? last + WINDOW_MS : now };
   }).filter(Boolean).sort((a, b) => a.at - b.at)[0];
   return next ? { ...next, kind: next.at > now ? 'later' : 'ready' } : null;

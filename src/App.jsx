@@ -9,12 +9,15 @@ import {
   getUserFriendships,
   reactToLatestCheckin,
   replyToLatestCheckin,
-  respondToContractMoment
+  respondToContractMoment,
+  sendContractMessage
 } from './services/friendshipService';
+import { encryptForPeer } from './services/e2eeService';
 import { subscribeRealtime } from './lib/realtimeClient';
 import { getUserAura } from './services/auraService';
 import { Layout } from './shared/components/Layout';
 import { ClaimUsername, Login, Signup } from './features/auth/Auth';
+import { InviteEntryView } from './features/auth/InviteEntryView';
 import { ResetPassword } from './features/auth/ResetPassword';
 import { AddFriendModal } from './features/friendship/components/AddFriendModal';
 import { FriendshipSettingsModal } from './features/friendship/components/FriendshipSettingsModal';
@@ -38,6 +41,7 @@ import { PageMetadata } from './shared/components/PageMetadata';
 import { useLanguage } from './i18n/LanguageContext';
 
 const PENDING_INVITE_KEY = 'hakoware:pending-invite';
+const PENDING_INVITE_REPLY_KEY = 'hakoware:pending-invite-reply';
 const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{16,40}$/;
 const getUrlInvite = () => {
   const params = new URLSearchParams(window.location.search);
@@ -48,12 +52,10 @@ const isJoinLink = () => {
   const params = new URLSearchParams(window.location.search);
   return params.get('join') === '1' || Boolean(getUrlInvite());
 };
-const loadArena = () => import('./features/arena/components/Arena').then(module => ({ default: module.Arena }));
 const loadYouView = () => import('./features/profile/YouView').then(module => ({ default: module.YouView }));
 const loadSettingsView = () => import('./features/profile/SettingsView').then(module => ({ default: module.SettingsView }));
 const loadCircleSpace = () => import('./features/people/CircleSpace').then(module => ({ default: module.CircleSpace }));
-registerTabPreloaders([loadArena, loadYouView, loadSettingsView, loadCircleSpace]);
-const Arena = lazy(loadArena);
+registerTabPreloaders([loadYouView, loadSettingsView, loadCircleSpace]);
 const YouView = lazy(loadYouView);
 const SettingsView = lazy(loadSettingsView);
 const CircleSpace = lazy(loadCircleSpace);
@@ -96,13 +98,16 @@ function MainApp({ showToast }) {
       return '';
     } catch { return ''; }
   });
+  const [pendingInviteReply, setPendingInviteReply] = useState(() => {
+    try { return sessionStorage.getItem(PENDING_INVITE_REPLY_KEY) || ''; } catch { return ''; }
+  });
+  const [invitePreviewOpen, setInvitePreviewOpen] = useState(() => Boolean(getUrlInvite()));
   const claimingInviteRef = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
-  const legacyDiscover = params.get('view') === 'contracts' && params.get('section') === 'discover';
-  const requestedTab = legacyDiscover ? 'arena' : params.get('view') || 'home';
-  const activeTab = ['home', 'contracts', 'arena', 'you', 'settings'].includes(requestedTab) ? requestedTab : 'home';
+  const requestedTab = params.get('view') || 'home';
+  const activeTab = ['home', 'contracts', 'you', 'settings'].includes(requestedTab) ? requestedTab : 'home';
   const friendKey = location.pathname.startsWith('/circle/') ? location.pathname.split('/')[2] : null;
   const returnFocusRef = useRef(null);
   const [friendships, setFriendships] = useState(bootstrapData?.contracts?.active || []);
@@ -296,8 +301,7 @@ function MainApp({ showToast }) {
     else navigateTo('contracts');
   };
   const navigateTo = (tab, options = {}) => {
-    const previousRoom = tab === 'afterHours';
-    if (previousRoom) tab = 'sparks';
+    if (tab === 'afterHours' || tab === 'sparks' || tab === 'arena') tab = 'home';
     if (tab === 'friend') {
       const match = friendships.find((item) => item.contractKey === options.contractKey);
       if (match) { openFriend(match, options); return; }
@@ -305,11 +309,7 @@ function MainApp({ showToast }) {
     }
     const query = new URLSearchParams({ view: tab });
     if (tab === 'you' && options.cosmeticOrderId) query.set('cosmetic_order', options.cosmeticOrderId);
-    if (tab === 'arena') { query.set('section', options.section || (options.focusTradeId ? 'cards' : 'duels')); if (options.focusTradeId) query.set('trade', options.focusTradeId); if (options.duelId) query.set('duel', options.duelId); }
     if (tab === 'contracts') { query.set('section', options.section || 'duos'); if (options.connectionId) query.set('connection', options.connectionId); }
-    if (tab === 'sparks' && options.focusPostId) query.set('spark', options.focusPostId);
-    if (tab === 'sparks' && options.focusReplyId) query.set('reply', options.focusReplyId);
-    if (tab === 'sparks' && (previousRoom || options.legacy)) { query.set('legacy', '1'); if (options.focusActivityId) query.set('activity', options.focusActivityId); }
     navigate(tab === 'home' ? '/' : `/?${query}`, { replace: Boolean(options.replace) });
   };
 
@@ -412,6 +412,7 @@ function MainApp({ showToast }) {
     if (clean && INVITE_TOKEN_RE.test(clean)) {
       try { sessionStorage.setItem(PENDING_INVITE_KEY, clean); } catch { /* Optional storage. */ }
       setPendingInviteToken(clean);
+      setInvitePreviewOpen(true);
       setHasEntered(true);
       setShowSignup(true);
     }
@@ -421,11 +422,38 @@ function MainApp({ showToast }) {
     if (!isAuthenticated || !user?.username || !pendingInviteToken || claimingInviteRef.current) return;
     claimingInviteRef.current = true;
     const targetToken = pendingInviteToken;
+    const queuedReply = pendingInviteReply.trim();
+    const viewerId = String(user.uid || user.id || user._id || '');
     void (async () => {
       try {
         const res = await claimPersonalInvite(targetToken);
-        try { sessionStorage.removeItem(PENDING_INVITE_KEY); } catch { /* Optional storage. */ }
+        try {
+          sessionStorage.removeItem(PENDING_INVITE_KEY);
+          sessionStorage.removeItem(PENDING_INVITE_REPLY_KEY);
+        } catch { /* Optional storage. */ }
         setPendingInviteToken('');
+        setPendingInviteReply('');
+        setInvitePreviewOpen(false);
+        if (queuedReply && res?.friendshipId) {
+          try {
+            let encryptedPayload = null;
+            if (res.inviterId && viewerId) {
+              const enc = await encryptForPeer({
+                userId: viewerId,
+                peerId: String(res.inviterId),
+                scopeId: String(res.friendshipId),
+                plaintext: queuedReply
+              }).catch(() => null);
+              if (enc?.encrypted && enc?.e2ee) encryptedPayload = enc.e2ee;
+            }
+            await sendContractMessage(res.friendshipId, {
+              clientId: crypto.randomUUID(),
+              ...(encryptedPayload ? { e2ee: encryptedPayload } : { text: queuedReply })
+            });
+          } catch {
+            /* Keep onboarding smooth even if the optional first reply could not auto-send. */
+          }
+        }
         const contracts = await loadData();
         const match = (contracts?.active || []).find((item) => item.contractKey === res.contractKey || String(item._id || item.id) === String(res.friendshipId));
         if (res?.inviterName) {
@@ -442,8 +470,13 @@ function MainApp({ showToast }) {
           navigate('/', { replace: true });
         }
       } catch (err) {
-        try { sessionStorage.removeItem(PENDING_INVITE_KEY); } catch { /* Optional storage. */ }
+        try {
+          sessionStorage.removeItem(PENDING_INVITE_KEY);
+          sessionStorage.removeItem(PENDING_INVITE_REPLY_KEY);
+        } catch { /* Optional storage. */ }
         setPendingInviteToken('');
+        setPendingInviteReply('');
+        setInvitePreviewOpen(false);
         showToast(err.message || t('Could not join this table right now.'), 'ERROR');
         if (new URLSearchParams(location.search).has('invite')) {
           navigate('/', { replace: true });
@@ -501,10 +534,51 @@ function MainApp({ showToast }) {
   }
 
   if (!isAuthenticated) {
+    if (pendingInviteToken && invitePreviewOpen) {
+      const stashReply = (text) => {
+        const clean = String(text || '').trim().slice(0, 280);
+        setPendingInviteReply(clean);
+        try {
+          if (clean) sessionStorage.setItem(PENDING_INVITE_REPLY_KEY, clean);
+          else sessionStorage.removeItem(PENDING_INVITE_REPLY_KEY);
+        } catch { /* Optional storage. */ }
+      };
+      return (
+        <InviteEntryView
+          token={pendingInviteToken}
+          initialReply={pendingInviteReply}
+          onContinueSignup={(replyText) => {
+            stashReply(replyText);
+            setInvitePreviewOpen(false);
+            setHasEntered(true);
+            setShowSignup(true);
+          }}
+          onContinueLogin={(replyText) => {
+            stashReply(replyText);
+            setInvitePreviewOpen(false);
+            setHasEntered(true);
+            setShowSignup(false);
+          }}
+          onBack={() => {
+            try {
+              sessionStorage.removeItem(PENDING_INVITE_KEY);
+              sessionStorage.removeItem(PENDING_INVITE_REPLY_KEY);
+            } catch { /* Optional storage. */ }
+            setPendingInviteToken('');
+            setPendingInviteReply('');
+            setInvitePreviewOpen(false);
+            setHasEntered(false);
+            if (new URLSearchParams(location.search).has('invite')) {
+              navigate('/', { replace: true });
+            }
+          }}
+        />
+      );
+    }
     if (!hasEntered) return <LandingPage onEnter={handleEnter} />;
     return showSignup
-      ? <Signup onToggle={() => setShowSignup(false)} onBack={handleBackToLanding} showToast={showToast} inviteToken={pendingInviteToken} />
-      : <Login onToggle={() => setShowSignup(true)} onBack={handleBackToLanding} showToast={showToast} inviteToken={pendingInviteToken} />;
+      ? <Signup onToggle={() => setShowSignup(false)} onBack={pendingInviteToken ? () => setInvitePreviewOpen(true) : handleBackToLanding} showToast={showToast} inviteToken={pendingInviteToken} inviteReply={pendingInviteReply} />
+      : <Login onToggle={() => setShowSignup(true)} onBack={pendingInviteToken ? () => setInvitePreviewOpen(true) : handleBackToLanding} showToast={showToast} inviteToken={pendingInviteToken} inviteReply={pendingInviteReply} />;
   }
 
   return (
@@ -584,7 +658,6 @@ function MainApp({ showToast }) {
           />
         )}
 
-        {!friendKey && activeTab === 'arena' && <Arena friendships={friendships} showToast={showToast} onNavigate={navigateTo} onRefresh={loadData} focusTradeId={params.get('trade')} focusDuelId={params.get('duel')} initialView={legacyDiscover ? 'stranger' : ['stranger','cards','duels'].includes(params.get('section')) ? params.get('section') : 'stranger'} />}
         {!friendKey && activeTab === 'you' && <YouView friendships={friendships} showToast={showToast} onNavigate={navigateTo} />}
         {!friendKey && activeTab === 'settings' && <SettingsView showToast={showToast} onNavigate={navigateTo} />}
         </DeferredView>
