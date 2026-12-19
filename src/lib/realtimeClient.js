@@ -12,6 +12,7 @@ const STREAM_EVENTS = [
   'duo:joined',
   'duo:invite',
   'duo:update',
+  'table:open-seat',
   'conn:message',
   'conn:update',
   'conn:invite',

@@ -86,6 +86,14 @@ const UserSchema = new mongoose.Schema({
   resetPasswordExpire: { type: Date, select: false },
   inviteToken: { type: String, select: false, unique: true, sparse: true, default: undefined },
   inviteNote: { type: String, select: false, default: '', maxlength: 240 },
+  openSeat: {
+    activeUntil: { type: Date, default: null },
+    startedAt: { type: Date, default: null },
+    tag: { type: String, enum: ['WALKING', 'UNWINDING', 'COFFEE_BREAK', 'QUICK_GAME', 'QUIET_COMPANY', null], default: null },
+    note: { type: String, default: '', maxlength: 60 },
+    quietNudge: { type: Boolean, default: false }
+  },
+  openSeatLastNudgeAt: { type: Date, default: null, select: false },
   e2ee: {
     publicKey: { type: String, default: null, maxlength: 128 },
     keyVersion: { type: Number, default: 1, min: 1 },

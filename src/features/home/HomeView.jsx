@@ -11,6 +11,7 @@ import { TableInviteCard } from '../../shared/components/TableInviteCard';
 import { getBankruptPartner, getContractSides } from '../friendship/contractState';
 import './HomeView.css';
 import { HomeReunion } from './HomeReunion';
+import { AtTheTableBar } from './AtTheTableBar';
 import { formatRelativeCompact, useLanguage } from '../../i18n/LanguageContext';
 
 const contractState = (friendship, userId) => {
@@ -49,7 +50,7 @@ const priority = (friendship, userId, socialContracts = {}) => {
 };
 
 
-export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboundCount = 0, worldEvent, onAction, onAddFriend, onNavigate, onRefresh, showToast, socialPresence = { pulse: [], contracts: {} }, socialStatus = 'ready', onActivitySeen, onOpenFriend, onAcceptedFriend }) => {
+export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboundCount = 0, worldEvent, openSeat = null, onOpenSeatChange, onAction, onAddFriend, onNavigate, onRefresh, showToast, socialPresence = { pulse: [], contracts: {} }, socialStatus = 'ready', onActivitySeen, onOpenFriend, onAcceptedFriend }) => {
   const { lang, t } = useLanguage();
   const userId = user.uid || user.id || user._id;
   const socialContracts = socialPresence?.contracts || {};
@@ -269,6 +270,14 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
           <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>{t('Table ({count}/8)', { count: friendships.length })}</span></button>
         </div>
       </div>
+      <AtTheTableBar
+        openSeat={openSeat}
+        friendships={friendships}
+        onOpenSeatChange={onOpenSeatChange}
+        onOpenFriend={onOpenFriend}
+        onRefresh={onRefresh}
+        showToast={showToast}
+      />
       {hot.length === 0 && !hasNewUpdates && pendingInvitations.length === 0 && (
         <div className="home-caught-up" role="status">
           <strong>{t('You’re all caught up with your people.')}</strong>

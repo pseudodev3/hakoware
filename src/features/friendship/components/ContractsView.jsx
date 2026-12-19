@@ -22,7 +22,7 @@ const FALLBACK_NAMES = {
   CUSTOM: 'Custom'
 };
 
-export const ContractsView = ({ user, friendships, pendingReceived, pendingSent, pendingExternal = [], templates = [], onAction, onAddFriend, onRefresh, onNavigate, showToast, socialContracts = {}, socialStatus = 'ready', onOpenFriend, onAcceptedFriend }) => {
+export const ContractsView = ({ user, friendships, pendingReceived, pendingSent, pendingExternal = [], templates = [], openSeat = null, onAction, onAddFriend, onRefresh, onNavigate, showToast, socialContracts = {}, socialStatus = 'ready', onOpenFriend, onAcceptedFriend }) => {
   const { isZh, t } = useLanguage();
   const [respondingId, setRespondingId] = useState(null);
   const [query, setQuery] = useState(''), [filter, setFilter] = useState('all'), [now, setNow] = useState(Date.now);
@@ -30,6 +30,10 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
   useEffect(() => { setQuery(''); setFilter('all'); setNow(Date.now()); }, [userId]);
   useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === 'visible') setNow(Date.now()); }, 60000); return () => clearInterval(timer); }, []);
   const waitingOnThem = pendingSent.length + pendingExternal.length;
+  const activeSeatIds = useMemo(
+    () => new Set((openSeat?.seats || []).filter((seat) => seat?.activeUntil && new Date(seat.activeUntil).getTime() > now).map((seat) => String(seat.friendshipId))),
+    [openSeat?.seats, now]
+  );
   const modeNames = useMemo(() => Object.fromEntries(templates.map((item) => [item.id, item.name])), [templates]);
   const modeName = (id) => modeNames[id] || FALLBACK_NAMES[id] || FALLBACK_NAMES.DONT_GHOST;
   const completeSeasons = friendships.filter((item) => item.season?.status === 'COMPLETE').length;
@@ -111,14 +115,16 @@ export const ContractsView = ({ user, friendships, pendingReceived, pendingSent,
             if (seatFriend) {
               const { partner } = getContractSides(seatFriend, userId);
               const firstName = (partner?.displayName || t('Friend')).trim().split(/\s+/)[0];
+              const seatActive = activeSeatIds.has(String(seatFriend._id || seatFriend.id));
               return (
                 <button
                   type="button"
                   key={seatFriend._id || seatFriend.id}
-                  className="table-seat is-filled"
-                  aria-label={partner?.displayName || t('Your friend')}
+                  className={`table-seat is-filled ${seatActive ? 'is-at-table' : ''}`}
+                  aria-label={seatActive ? `${partner?.displayName || t('Your friend')} · ${t('At the table')}` : (partner?.displayName || t('Your friend'))}
                   onClick={() => onOpenFriend(seatFriend)}
                 >
+                  {seatActive && <i className="table-seat-warm-dot" aria-hidden="true" />}
                   <UserAvatar person={partner} size="sm" decorative />
                   <span>{firstName}</span>
                 </button>
