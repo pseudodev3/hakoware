@@ -6,13 +6,15 @@ const Notification = require('../models/Notification');
 const { TEMPLATES, getWorldEvent } = require('../services/contractGame');
 const { loadContractsForUser } = require('../services/contractQueries');
 const { buildAuraSummary } = require('../services/auraSummary');
+const { getOpenSeatState } = require('../services/openSeat');
 const { currentUserView, notificationView } = require('../services/clientViews');
 
 router.get('/', auth, async (req, res) => {
   try {
-    const [contracts, aura] = await Promise.all([
+    const [contracts, aura, openSeat] = await Promise.all([
       loadContractsForUser(req.user.id),
-      buildAuraSummary(req.user.id)
+      buildAuraSummary(req.user.id),
+      getOpenSeatState(req.user.id)
     ]);
 
     const [user, notifications] = await Promise.all([
@@ -42,6 +44,7 @@ router.get('/', auth, async (req, res) => {
         worldEvent: getWorldEvent()
       },
       aura,
+      openSeat,
       notifications: {
         items: visibleNotifications,
         unreadCount: visibleNotifications.filter((notification) => !notification.read).length

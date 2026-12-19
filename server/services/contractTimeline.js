@@ -26,7 +26,7 @@ const MESSAGE_MAX_LENGTH = 1000;
 const id = (value) => String(value?._id || value || '');
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const TIMELINE_TYPES = Object.freeze([
-  'MESSAGE', 'CARE_POSTCARD', 'PEACE_OFFERING', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'BREATHER_STARTED', 'TAB_COVERED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
+  'MESSAGE', 'CARE_POSTCARD', 'PEACE_OFFERING', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'DUO_GIFT', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'BREATHER_STARTED', 'TAB_COVERED', 'WARM_SEAT_OVERLAP', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED', 'SIGNAL_FLARE', 'DUO_IDENTITY_CHANGED', 'CARD_TRADE_ACCEPTED', 'CHECKIN', 'VOICE_CHECKIN', 'CHECKIN_REPLY', 'CHECKIN_REACTION', 'POKE', 'MUTUAL_POKE',
   'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'SEASON_COMPLETED', 'DUO_LEVEL_UP',
   'CHAOS_TRIGGERED', 'CHAOS_SURVIVED', 'CHAOS_FAILED', 'BANKRUPTCY',
   'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'BOUNTY_REWARD', 'BOUNTY_ESCAPED',
@@ -66,6 +66,9 @@ const timelineView = (event, friendship, viewerId, voice = null, moment = null, 
     case 'TAB_COVERED': text = meta.mode === 'WIPE_DEBT'
       ? `${actor} covered ${String(meta.partnerName || 'their friend')}’s tab · Debt cleared`
       : `${actor} covered ${String(meta.partnerName || 'their friend')}’s tab · +48h grace gifted`; break;
+    case 'WARM_SEAT_OVERLAP': text = meta.debtForgiven
+      ? `${actor} pulled up a chair while ${String(meta.hostName || 'their friend')} was at the table · Warm Seat +${Number(meta.xp) || 10} Duo XP & 1d debt eased`
+      : `${actor} pulled up a chair while ${String(meta.hostName || 'their friend')} was at the table · Warm Seat +${Number(meta.xp) || 10} Duo XP`; break;
     case 'MINIGAME_COMPLETED':
       text = meta.outcome === 'DRAW'
         ? `${String(meta.label || 'Quick game')} ended in a draw`

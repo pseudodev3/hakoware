@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check, CheckCheck, ChevronDown, ChevronUp, Coffee, Copy, Gamepad2, Gift, HandCoins, Heart, HeartHandshake, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Moon, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Search, Send, ShieldCheck, SmilePlus, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check, CheckCheck, ChevronDown, ChevronUp, Coffee, Copy, Gamepad2, HandCoins, Heart, HeartHandshake, ImagePlus, LoaderCircle, Lock, Mail, MapPin, MessageCircle, Mic, Moon, MoreHorizontal, MoreVertical, Palette, Pencil, Plus, Reply, ScrollText, Search, Send, ShieldCheck, SmilePlus, Sparkles, Trash2, X } from 'lucide-react';
 import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
 import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -17,7 +17,6 @@ import { ContractDetails } from './ContractDetails';
 import { DuoStoryDrawer } from './DuoStoryDrawer';
 import { DuoPlansPanel } from './DuoPlansPanel';
 import { CarePostcardSheet } from './CarePostcardSheet';
-import { DuoGiftSheet } from './DuoGiftSheet';
 import { DuoMiniGameCard } from './DuoMiniGameCard';
 import { canCheckin, friendSummary, getContractSides } from '../contractState';
 import { VoiceMessage, VoiceMessageComposer } from './VoiceMessage';
@@ -37,7 +36,7 @@ const dateLabel = (value, lang, t) => {
   return date.toLocaleDateString(lang === 'zh' ? 'zh-CN' : undefined, { month: 'short', day: 'numeric', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
 };
 const messageTypes = new Set(['MESSAGE', 'CHECKIN_REPLY']);
-const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'BREATHER_STARTED', 'TAB_COVERED', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
+const routineTypes = new Set(['CHECKIN', 'CHECKIN_REACTION', 'POKE', 'DUO_IDENTITY_CHANGED', 'BANKRUPTCY_RECOVERY_STARTED', 'BANKRUPTCY_RECOVERED', 'CONTRACT_CREATED', 'CONTRACT_ACCEPTED', 'SEASON_STARTED', 'KEEPSAKE_SAVED', 'CAPSULE_SEALED', 'WEEKLY_REFLECTION_UNLOCKED', 'COFFEE_LEFT', 'LOW_BATTERY_PAUSED', 'LOW_BATTERY_RESUMED', 'BREATHER_STARTED', 'TAB_COVERED', 'WARM_SEAT_OVERLAP', 'MINIGAME_COMPLETED', 'HANGOUT_CONFIRMED']);
 const messagesTogether = (first, second) => {
   if (!first || !second || !messageTypes.has(first.type) || !messageTypes.has(second.type) || first.mine !== second.mine) return false;
   const earlier = new Date(first.createdAt), later = new Date(second.createdAt);
@@ -95,7 +94,7 @@ const CONVERSATION_SPARKS = [
 ];
 const readDraft = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
 
-export const FriendSpace = ({ friendship, currentUserId, socialState, focusEventId, initialContract = false, onBack, onAction, onRefresh, onActivitySeen }) => {
+export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpenSeat = null, focusEventId, initialContract = false, onBack, onAction, onRefresh, onActivitySeen }) => {
   const { user: authUser } = useAuth();
   const { lang, t } = useLanguage();
   const id = friendship._id || friendship.id;
@@ -129,7 +128,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
   const [muted, setMuted] = useState(() => Boolean(peekContractTimeline(id)?.muted));
   const [muteBusy, setMuteBusy] = useState(false);
   const [postcardOpen, setPostcardOpen] = useState(false);
-  const [giftOpen, setGiftOpen] = useState(false);
   const [coffeeBusy, setCoffeeBusy] = useState(false);
   const [coffeeSent, setCoffeeSent] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
@@ -1700,6 +1698,12 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
           ) : (
             <span>{friendship.identity?.name ? t('With {name}', { name: partner?.displayName || t('Your friend') }) : partner?.username ? `@${partner.username}` : t('Your shared space')}</span>
           )}
+          {partnerOpenSeat && (
+            <span className="friend-identity-pill is-at-table">
+              <Coffee size={11} aria-hidden="true" />
+              {t('At the table')}
+            </span>
+          )}
           {daysTogether > 1 && <span className="friend-identity-pill">{t('Day {count}', { count: daysTogether })}</span>}
           <span className="friend-identity-pill">{t('Lv. {level}', { level: friendship.duoLevel || 1 })}</span>
         </div>
@@ -1786,15 +1790,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
               >
                 <Mail size={16} aria-hidden="true" />
                 <span className="friend-header-menu-copy"><strong>{t('Postcard')}</strong></span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="friend-header-menu-item"
-                onClick={() => runHeaderAction(() => setGiftOpen(true))}
-              >
-                <Gift size={16} aria-hidden="true" />
-                <span className="friend-header-menu-copy"><strong>{t('Treat Duo')}</strong></span>
               </button>
               <button
                 type="button"
@@ -2422,23 +2417,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, focusEvent
       </>}
       </div>
     </>}
-    {giftOpen && (
-      <DuoGiftSheet
-        friendshipId={id}
-        partnerName={partner?.displayName || 'your friend'}
-        auraBalance={authUser?.auraBalance || 0}
-        onClose={() => setGiftOpen(false)}
-        onSent={(item) => {
-          if (item) {
-            scrollRef.current = { bottom: true };
-            nearBottomRef.current = true;
-            setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [item]) }));
-          }
-          void load();
-          void callbacks.current.onRefresh?.();
-        }}
-      />
-    )}
     {postcardOpen && (
       <CarePostcardSheet
         friendshipId={id}

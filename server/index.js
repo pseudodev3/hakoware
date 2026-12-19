@@ -90,6 +90,7 @@ app.use('/api/people', require('./routes/people'));
 app.use('/api/chat-links', require('./routes/chatLinks')());
 app.use('/api/after-hours/wall', require('./routes/roomWall'));
 app.use('/api/bounties', require('./routes/bounties'));
+app.use('/api/open-seat', require('./routes/openSeat'));
 app.use('/api/after-hours', require('./routes/afterHours'));
 app.use('/api/sparks', require('./routes/sparks'));
 app.use('/api/world-activity', require('./routes/worldActivity'));

@@ -202,6 +202,8 @@ const FriendshipSchema = new mongoose.Schema({
   plans: { type: [HangoutPlanSchema], default: [] },
   hangoutCheck: { type: HangoutCheckSchema, default: () => ({}) },
   hangoutCount: { type: Number, default: 0, min: 0 },
+  warmSeatCount: { type: Number, default: 0, min: 0 },
+  lastWarmSeatDayKey: { type: String, default: null },
   specialDates: { type: [SpecialDateSchema], default: [] },
   mutedBy: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   user1Perspective: { type: PerspectiveSchema, default: () => ({}) },

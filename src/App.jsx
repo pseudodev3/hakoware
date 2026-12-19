@@ -13,6 +13,7 @@ import {
   sendContractMessage
 } from './services/friendshipService';
 import { encryptForPeer } from './services/e2eeService';
+import { getOpenSeatState } from './services/openSeatService';
 import { subscribeRealtime } from './lib/realtimeClient';
 import { getUserAura } from './services/auraService';
 import { Layout } from './shared/components/Layout';
@@ -115,6 +116,7 @@ function MainApp({ showToast }) {
   const [pendingSent, setPendingSent] = useState(bootstrapData?.contracts?.pendingSent || []);
   const [pendingExternal, setPendingExternal] = useState(bootstrapData?.contracts?.pendingExternal || []);
   const [contractMeta, setContractMeta] = useState(bootstrapData?.meta || { templates: [], worldEvent: null });
+  const [openSeat, setOpenSeat] = useState(bootstrapData?.openSeat || { self: null, seats: [] });
   const [showSignup, setShowSignup] = useState(joining);
   const [preferredMode, setPreferredMode] = useState('DONT_GHOST');
   const [modalType, setModalType] = useState(null);
@@ -140,6 +142,17 @@ function MainApp({ showToast }) {
     setPendingSent(contracts.pendingSent || []);
     setPendingExternal(contracts.pendingExternal || []);
     if (payload.meta) setContractMeta(payload.meta);
+    if (payload.openSeat) setOpenSeat(payload.openSeat);
+  };
+
+  const loadOpenSeat = async () => {
+    if (!isAuthenticated || !user) return;
+    try {
+      const next = await getOpenSeatState();
+      if (next) setOpenSeat(next);
+    } catch {
+      /* Keep current open seat snapshot on transient error. */
+    }
   };
 
 
@@ -244,6 +257,8 @@ function MainApp({ showToast }) {
   loadDataRef.current = loadData;
   const loadSocialRef = useRef(null);
   loadSocialRef.current = loadSocial;
+  const loadOpenSeatRef = useRef(null);
+  loadOpenSeatRef.current = loadOpenSeat;
   const tRef = useRef(t);
   tRef.current = t;
   const showToastRef = useRef(showToast);
@@ -491,6 +506,7 @@ function MainApp({ showToast }) {
     if (!isAuthenticated || !user) return undefined;
     let dataTimer = null;
     let socialTimer = null;
+    let seatTimer = null;
     const queueDataRefresh = () => {
       if (dataTimer) return;
       dataTimer = setTimeout(() => {
@@ -505,6 +521,13 @@ function MainApp({ showToast }) {
         void loadSocialRef.current?.();
       }, 140);
     };
+    const queueSeatRefresh = () => {
+      if (seatTimer || dataTimer) return;
+      seatTimer = setTimeout(() => {
+        seatTimer = null;
+        void loadOpenSeatRef.current?.();
+      }, 140);
+    };
     const viewerUid = String(user.uid || user.id || user._id || '');
     const unsubscribe = subscribeRealtime(({ type, data }) => {
       if (type === 'duo:joined' || type === 'duo:invite' || type === 'duo:update') {
@@ -516,6 +539,8 @@ function MainApp({ showToast }) {
         } else if (type === 'duo:joined' && data?.joinerName) {
           showToastRef.current?.(tRef.current('{name} joined your Table.', { name: data.joinerName }), 'SUCCESS');
         }
+      } else if (type === 'table:open-seat') {
+        queueSeatRefresh();
       } else if (type === 'stream:ready' && data?.reconnected) {
         queueDataRefresh();
       } else if (['duo:message', 'duo:edit', 'duo:delete', 'duo:react', 'duo:mood', 'duo:game'].includes(type)) {
@@ -526,6 +551,7 @@ function MainApp({ showToast }) {
       unsubscribe();
       if (dataTimer) clearTimeout(dataTimer);
       if (socialTimer) clearTimeout(socialTimer);
+      if (seatTimer) clearTimeout(seatTimer);
     };
   }, [isAuthenticated, user?.uid, user?.id, user?._id]);
 
@@ -602,6 +628,7 @@ function MainApp({ showToast }) {
           friendship={openedFriend}
           currentUserId={user.uid || user.id || user._id}
           socialState={socialPresence.contracts?.[openedFriend._id || openedFriend.id]}
+          partnerOpenSeat={(openSeat?.seats || []).find((seat) => String(seat.friendshipId) === String(openedFriend._id || openedFriend.id) && new Date(seat.activeUntil).getTime() > Date.now()) || null}
           focusEventId={params.get('event')}
           initialContract={params.get('contract') === '1'}
           onBack={() => navigateTo(activeTab, { replace: true, section: params.get('section'), duelId: params.get('duel'), focusPostId: activeTab === 'sparks' ? params.get('spark') : null, focusReplyId: activeTab === 'sparks' ? params.get('reply') : null })}
@@ -617,6 +644,8 @@ function MainApp({ showToast }) {
             pendingInvitations={pendingReceived}
             pendingOutboundCount={pendingSent.length + pendingExternal.length}
             worldEvent={contractMeta.worldEvent}
+            openSeat={openSeat}
+            onOpenSeatChange={setOpenSeat}
             onAction={handleAction}
             onAddFriend={() => openNewContract()}
             onNavigate={navigateTo}
@@ -640,6 +669,7 @@ function MainApp({ showToast }) {
             pendingSent={pendingSent}
             pendingExternal={pendingExternal}
             templates={contractMeta.templates}
+            openSeat={openSeat}
             onAction={handleAction}
             onAddFriend={person => openNewContract(person)}
             onRefresh={loadData}
