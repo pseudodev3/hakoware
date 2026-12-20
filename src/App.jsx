@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from './contexts/AuthContext';
@@ -18,22 +18,10 @@ import { subscribeRealtime } from './lib/realtimeClient';
 import { getUserAura } from './services/auraService';
 import { Layout } from './shared/components/Layout';
 import { ClaimUsername, Login, Signup } from './features/auth/Auth';
-import { InviteEntryView } from './features/auth/InviteEntryView';
-import { ResetPassword } from './features/auth/ResetPassword';
-import { AddFriendModal } from './features/friendship/components/AddFriendModal';
-import { FriendshipSettingsModal } from './features/friendship/components/FriendshipSettingsModal';
-import { FriendSpace } from './features/friendship/components/FriendSpace';
-import { ContractRecapModal } from './features/friendship/components/ContractRecapModal';
-import { GameMoment } from './features/friendship/components/GameMoment';
-import { GameSoundManager } from './shared/components/GameSoundManager';
 import { duoShareFeedback, shareDuo } from './services/duoSharingService';
-import { CheckinModal } from './features/debt/components/CheckinModal';
-import { VoiceCheckinModal } from './features/debt/components/VoiceCheckinModal';
 import { LandingPage } from './features/landing/LandingPage';
 import { HomeView } from './features/home/HomeView';
 import { DeferredView } from './shared/components/DeferredView';
-import { LegalPage } from './features/legal/LegalPage';
-import { GuidePage } from './features/seo/GuidePage';
 import { returnToFounderSession } from './services/testLabService';
 import { prefetchCheckinState, prefetchWarmTabs, registerTabPreloaders } from './services/prefetchService';
 import Toast from './components/Toast';
@@ -53,13 +41,31 @@ const isJoinLink = () => {
   const params = new URLSearchParams(window.location.search);
   return params.get('join') === '1' || Boolean(getUrlInvite());
 };
+const loadFriendSpace = () => import('./features/friendship/components/FriendSpace').then(module => ({ default: module.FriendSpace }));
 const loadYouView = () => import('./features/profile/YouView').then(module => ({ default: module.YouView }));
 const loadSettingsView = () => import('./features/profile/SettingsView').then(module => ({ default: module.SettingsView }));
 const loadCircleSpace = () => import('./features/people/CircleSpace').then(module => ({ default: module.CircleSpace }));
-registerTabPreloaders([loadYouView, loadSettingsView, loadCircleSpace]);
+const loadContractRecapModal = () => import('./features/friendship/components/ContractRecapModal').then(module => ({ default: module.ContractRecapModal }));
+const loadAddFriendModal = () => import('./features/friendship/components/AddFriendModal').then(module => ({ default: module.AddFriendModal }));
+const loadFriendshipSettingsModal = () => import('./features/friendship/components/FriendshipSettingsModal').then(module => ({ default: module.FriendshipSettingsModal }));
+const loadCheckinModal = () => import('./features/debt/components/CheckinModal').then(module => ({ default: module.CheckinModal }));
+const loadVoiceCheckinModal = () => import('./features/debt/components/VoiceCheckinModal').then(module => ({ default: module.VoiceCheckinModal }));
+registerTabPreloaders([loadFriendSpace, loadYouView, loadSettingsView, loadCircleSpace]);
+const FriendSpace = lazy(loadFriendSpace);
 const YouView = lazy(loadYouView);
 const SettingsView = lazy(loadSettingsView);
 const CircleSpace = lazy(loadCircleSpace);
+const ContractRecapModal = lazy(loadContractRecapModal);
+const AddFriendModal = lazy(loadAddFriendModal);
+const FriendshipSettingsModal = lazy(loadFriendshipSettingsModal);
+const CheckinModal = lazy(loadCheckinModal);
+const VoiceCheckinModal = lazy(loadVoiceCheckinModal);
+const InviteEntryView = lazy(() => import('./features/auth/InviteEntryView').then(module => ({ default: module.InviteEntryView })));
+const ResetPassword = lazy(() => import('./features/auth/ResetPassword').then(module => ({ default: module.ResetPassword })));
+const GameMoment = lazy(() => import('./features/friendship/components/GameMoment').then(module => ({ default: module.GameMoment })));
+const GameSoundManager = lazy(() => import('./shared/components/GameSoundManager').then(module => ({ default: module.GameSoundManager })));
+const LegalPage = lazy(() => import('./features/legal/LegalPage').then(module => ({ default: module.LegalPage })));
+const GuidePage = lazy(() => import('./features/seo/GuidePage').then(module => ({ default: module.GuidePage })));
 const FounderLabPage = lazy(() => import('./features/testlab/FounderLabPage').then(module => ({ default: module.FounderLabPage })));
 
 function FounderRoute({ showToast }) {
@@ -81,7 +87,7 @@ const TestSessionBar = ({ user }) => {
 };
 
 function MainApp({ showToast }) {
-  const { user, isAuthenticated, bootstrapData, refreshBootstrap, refreshUser } = useAuth();
+  const { user, isAuthenticated, bootstrapData, restoreError, retryingRestore, retryRestore, logout, refreshBootstrap, refreshUser } = useAuth();
   const { t } = useLanguage();
   const shouldReduceMotion = useReducedMotion();
   const joining = isJoinLink();
@@ -559,6 +565,36 @@ function MainApp({ showToast }) {
     return <ClaimUsername />;
   }
 
+  if (!isAuthenticated && restoreError) {
+    return (
+      <div className="session-reconnect-screen" role="status" aria-live="polite">
+        <div className="session-reconnect-card">
+          <img src="/hakoware-mark-v2.png" alt="" width="40" height="40" className="session-reconnect-mark" />
+          <h1>{t('Waking up the table…')}</h1>
+          <p>{t('Your session is safe, but Hakoware could not reach the server just yet.')}</p>
+          <div className="session-reconnect-actions">
+            <button
+              type="button"
+              className="session-reconnect-primary"
+              disabled={retryingRestore}
+              onClick={() => void retryRestore()}
+            >
+              {retryingRestore ? t('Reconnecting…') : t('Try again')}
+            </button>
+            <button
+              type="button"
+              className="session-reconnect-secondary"
+              disabled={retryingRestore}
+              onClick={logout}
+            >
+              {t('Sign out')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     if (pendingInviteToken && invitePreviewOpen) {
       const stashReply = (text) => {
@@ -570,30 +606,32 @@ function MainApp({ showToast }) {
         } catch { /* Optional storage. */ }
       };
       return (
-        <InviteEntryView
-          token={pendingInviteToken}
-          initialReply={pendingInviteReply}
-          onCommitReply={stashReply}
-          onContinueLogin={(replyText) => {
-            stashReply(replyText);
-            setInvitePreviewOpen(false);
-            setHasEntered(true);
-            setShowSignup(false);
-          }}
-          onBack={() => {
-            try {
-              sessionStorage.removeItem(PENDING_INVITE_KEY);
-              sessionStorage.removeItem(PENDING_INVITE_REPLY_KEY);
-            } catch { /* Optional storage. */ }
-            setPendingInviteToken('');
-            setPendingInviteReply('');
-            setInvitePreviewOpen(false);
-            setHasEntered(false);
-            if (new URLSearchParams(location.search).has('invite')) {
-              navigate('/', { replace: true });
-            }
-          }}
-        />
+        <DeferredView>
+          <InviteEntryView
+            token={pendingInviteToken}
+            initialReply={pendingInviteReply}
+            onCommitReply={stashReply}
+            onContinueLogin={(replyText) => {
+              stashReply(replyText);
+              setInvitePreviewOpen(false);
+              setHasEntered(true);
+              setShowSignup(false);
+            }}
+            onBack={() => {
+              try {
+                sessionStorage.removeItem(PENDING_INVITE_KEY);
+                sessionStorage.removeItem(PENDING_INVITE_REPLY_KEY);
+              } catch { /* Optional storage. */ }
+              setPendingInviteToken('');
+              setPendingInviteReply('');
+              setInvitePreviewOpen(false);
+              setHasEntered(false);
+              if (new URLSearchParams(location.search).has('invite')) {
+                navigate('/', { replace: true });
+              }
+            }}
+          />
+        </DeferredView>
       );
     }
     if (!hasEntered) return <LandingPage onEnter={handleEnter} />;
@@ -688,55 +726,67 @@ function MainApp({ showToast }) {
         </DeferredView>
       </motion.div>
 
-      <AddFriendModal
-        isOpen={modalType === 'ADD_FRIEND'}
-        onClose={closeModal}
-        onRefresh={loadData}
-        showToast={showToast}
-        templates={contractMeta.templates}
-        prefillPerson={contractPrefill?.person || null}
-        initialTemplateId={contractPrefill?.templateId || 'DONT_GHOST'}
-        source={contractPrefill?.source || 'DIRECT'}
-      />
+      <Suspense fallback={null}>
+        {modalType === 'ADD_FRIEND' && (
+          <AddFriendModal
+            isOpen
+            onClose={closeModal}
+            onRefresh={loadData}
+            showToast={showToast}
+            templates={contractMeta.templates}
+            prefillPerson={contractPrefill?.person || null}
+            initialTemplateId={contractPrefill?.templateId || 'DONT_GHOST'}
+            source={contractPrefill?.source || 'DIRECT'}
+          />
+        )}
 
-      <FriendshipSettingsModal
-        isOpen={modalType === 'SETTINGS' || modalType === 'STYLE_DUO'}
-        mode={modalType === 'STYLE_DUO' ? 'style' : 'pact'}
-        onClose={closeModal}
-        friendship={selectedFriendship}
-        currentUserId={user.uid || user.id || user._id}
-        onRefresh={loadData}
-        showToast={showToast}
-      />
+        {(modalType === 'SETTINGS' || modalType === 'STYLE_DUO') && (
+          <FriendshipSettingsModal
+            isOpen
+            mode={modalType === 'STYLE_DUO' ? 'style' : 'pact'}
+            onClose={closeModal}
+            friendship={selectedFriendship}
+            currentUserId={user.uid || user.id || user._id}
+            onRefresh={loadData}
+            showToast={showToast}
+          />
+        )}
 
-      <CheckinModal
-        isOpen={modalType === 'CHECKIN'}
-        onClose={closeModal}
-        friendship={selectedFriendship}
-        currentUserId={user.uid || user.id || user._id}
-        onRefresh={loadData}
-        showToast={showToast}
-      />
+        {modalType === 'CHECKIN' && (
+          <CheckinModal
+            isOpen
+            onClose={closeModal}
+            friendship={selectedFriendship}
+            currentUserId={user.uid || user.id || user._id}
+            onRefresh={loadData}
+            showToast={showToast}
+          />
+        )}
 
-      <VoiceCheckinModal
-        isOpen={modalType === 'VOICE_CHECKIN'}
-        onClose={closeModal}
-        friendship={selectedFriendship}
-        currentUserId={user.uid || user.id || user._id}
-        onRefresh={loadData}
-        showToast={showToast}
-      />
+        {modalType === 'VOICE_CHECKIN' && (
+          <VoiceCheckinModal
+            isOpen
+            onClose={closeModal}
+            friendship={selectedFriendship}
+            currentUserId={user.uid || user.id || user._id}
+            onRefresh={loadData}
+            showToast={showToast}
+          />
+        )}
 
-      <ContractRecapModal
-        isOpen={modalType === 'RECAP'}
-        onClose={closeModal}
-        friendship={selectedFriendship}
-        onRefresh={loadData}
-        showToast={showToast}
-      />
+        {modalType === 'RECAP' && (
+          <ContractRecapModal
+            isOpen
+            onClose={closeModal}
+            friendship={selectedFriendship}
+            onRefresh={loadData}
+            showToast={showToast}
+          />
+        )}
 
-      <GameMoment user={user} friendships={friendships} onAction={handleAction} showToast={showToast} />
-      <GameSoundManager userId={String(user.uid || user.id || user._id)} />
+        <GameMoment user={user} friendships={friendships} onAction={handleAction} showToast={showToast} />
+        <GameSoundManager userId={String(user.uid || user.id || user._id)} />
+      </Suspense>
       </Layout>
     </>
   );
@@ -750,16 +800,16 @@ function App() {
     <BrowserRouter>
       <PageMetadata />
       <Routes>
-        <Route path="/reset-password" element={<ResetPassword showToast={showToast} />} />
-        <Route path="/reset-password/:token" element={<ResetPassword showToast={showToast} />} />
+        <Route path="/reset-password" element={<DeferredView><ResetPassword showToast={showToast} /></DeferredView>} />
+        <Route path="/reset-password/:token" element={<DeferredView><ResetPassword showToast={showToast} /></DeferredView>} />
         <Route path="/founder" element={<FounderRoute showToast={showToast} />} />
-        <Route path="/close-friends" element={<GuidePage slug="close-friends" />} />
-        <Route path="/long-distance" element={<GuidePage slug="long-distance" />} />
-        <Route path="/tabletop-games" element={<GuidePage slug="tabletop-games" />} />
-        <Route path="/privacy" element={<LegalPage type="privacy" />} />
-        <Route path="/terms" element={<LegalPage type="terms" />} />
-        <Route path="/community" element={<LegalPage type="community" />} />
-        <Route path="/contact" element={<LegalPage type="contact" />} />
+        <Route path="/close-friends" element={<DeferredView><GuidePage slug="close-friends" /></DeferredView>} />
+        <Route path="/long-distance" element={<DeferredView><GuidePage slug="long-distance" /></DeferredView>} />
+        <Route path="/tabletop-games" element={<DeferredView><GuidePage slug="tabletop-games" /></DeferredView>} />
+        <Route path="/privacy" element={<DeferredView><LegalPage type="privacy" /></DeferredView>} />
+        <Route path="/terms" element={<DeferredView><LegalPage type="terms" /></DeferredView>} />
+        <Route path="/community" element={<DeferredView><LegalPage type="community" /></DeferredView>} />
+        <Route path="/contact" element={<DeferredView><LegalPage type="contact" /></DeferredView>} />
         <Route path="/*" element={<MainApp showToast={showToast} />} />
       </Routes>
       <AnimatePresence>

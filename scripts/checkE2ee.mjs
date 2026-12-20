@@ -252,3 +252,18 @@ test('Service Worker public/sw.js decrypts E2EE lock-screen push payloads on-dev
   assert.equal(shown.length, 2);
   assert.equal(shown[1].body, 'Sent a message');
 });
+
+test('initE2eeWithPassword shares pendingInit lock with restoreE2eeSession to prevent false locked flash', () => {
+  const serviceCode = fs.readFileSync(new URL('../src/services/e2eeService.js', import.meta.url), 'utf8');
+  const initStart = serviceCode.indexOf('export const initE2eeWithPassword');
+  const restoreStart = serviceCode.indexOf('export const restoreE2eeSession');
+  assert.ok(initStart > 0 && restoreStart > initStart, 'e2eeService exports both init and restore');
+  const initBody = serviceCode.slice(initStart, restoreStart);
+  assert.ok(initBody.includes('pendingInit.set(uid, task)'), 'initE2eeWithPassword registers in pendingInit');
+  assert.ok(initBody.includes('pendingInit.delete(uid)'), 'initE2eeWithPassword cleans up pendingInit');
+
+  const authCode = fs.readFileSync(new URL('../src/contexts/AuthContext.jsx', import.meta.url), 'utf8');
+  const initCallIdx = authCode.indexOf('void initE2eeWithPassword(');
+  const setUserAfterAuthIdx = authCode.indexOf('setUser(nextUser);', initCallIdx);
+  assert.ok(initCallIdx > 0 && setUserAfterAuthIdx > initCallIdx, 'initE2eeWithPassword starts before setUser triggers restoreE2eeSession');
+});

@@ -1,5 +1,4 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { ZH_STRINGS } from './zh';
 
 export const LANG_STORAGE_KEY = 'hakoware_lang';
 
@@ -9,6 +8,24 @@ export const LANGUAGES = [
 ];
 
 const SUPPORTED = new Set(LANGUAGES.map((item) => item.code));
+let loadedZhStrings = null;
+let zhLoadPromise = null;
+
+const loadZhStrings = () => {
+  if (loadedZhStrings) return Promise.resolve(loadedZhStrings);
+  if (!zhLoadPromise) {
+    zhLoadPromise = import('./zh')
+      .then((module) => {
+        loadedZhStrings = module.ZH_STRINGS || {};
+        return loadedZhStrings;
+      })
+      .catch(() => ({}))
+      .finally(() => {
+        zhLoadPromise = null;
+      });
+  }
+  return zhLoadPromise;
+};
 
 export const normalizeLanguage = (value) => {
   const raw = String(value || '').trim().toLowerCase();
@@ -50,8 +67,8 @@ export const interpolate = (template, vars) => {
 };
 
 export const translate = (lang, englishKey, vars = null) => {
-  const base = lang === 'zh' && Object.prototype.hasOwnProperty.call(ZH_STRINGS, englishKey)
-    ? ZH_STRINGS[englishKey]
+  const base = lang === 'zh' && loadedZhStrings && Object.prototype.hasOwnProperty.call(loadedZhStrings, englishKey)
+    ? loadedZhStrings[englishKey]
     : englishKey;
   return interpolate(base, vars);
 };
@@ -93,9 +110,18 @@ export const LanguageProvider = ({ children, initialLang }) => {
   const [lang, setLangState] = useState(() => (
     initialLang && SUPPORTED.has(initialLang) ? initialLang : getInitialLanguage()
   ));
+  const [zhReady, setZhReady] = useState(() => Boolean(loadedZhStrings));
 
   useEffect(() => {
     applyLanguage(lang);
+    if (lang === 'zh' && !loadedZhStrings) {
+      let alive = true;
+      void loadZhStrings().then(() => {
+        if (alive) setZhReady(true);
+      });
+      return () => { alive = false; };
+    }
+    return undefined;
   }, [lang]);
 
   useEffect(() => {
@@ -110,6 +136,9 @@ export const LanguageProvider = ({ children, initialLang }) => {
 
   const setLang = useCallback((nextLang) => {
     const normalized = normalizeLanguage(nextLang) || 'en';
+    if (normalized === 'zh' && !loadedZhStrings) {
+      void loadZhStrings().then(() => setZhReady(true));
+    }
     setLangState(normalized);
     applyLanguage(normalized);
     try {
@@ -123,7 +152,10 @@ export const LanguageProvider = ({ children, initialLang }) => {
     setLang(lang === 'zh' ? 'en' : 'zh');
   }, [lang, setLang]);
 
-  const t = useCallback((englishKey, vars = null) => translate(lang, englishKey, vars), [lang]);
+  const t = useCallback((englishKey, vars = null) => {
+    if (lang === 'zh' && zhReady) return translate('zh', englishKey, vars);
+    return translate(lang, englishKey, vars);
+  }, [lang, zhReady]);
 
   const value = useMemo(() => ({
     lang,

@@ -72,10 +72,41 @@
   border-radius: 14px;
   box-shadow: var(--shadow-lg);
 }
-.chat-photo-lightbox-close {
+.chat-photo-lightbox-bar {
   position: fixed;
   top: max(14px, var(--safe-area-top));
   right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
+}
+.chat-photo-lightbox-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(24, 20, 17, .86);
+  color: #faf4ea;
+  font-size: .84rem;
+  font-weight: 620;
+  white-space: nowrap;
+  transition: transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+.chat-photo-lightbox-save.is-saved {
+  border-color: rgba(134, 239, 172, .45);
+  color: #86efac;
+}
+.chat-photo-lightbox-save:active:not(:disabled) {
+  transform: scale(.96);
+}
+.chat-photo-lightbox-save:disabled {
+  opacity: .72;
+}
+.chat-photo-lightbox-close {
   width: 44px;
   height: 44px;
   display: grid;
@@ -142,7 +173,8 @@
     background: var(--surface-soft-strong);
     color: var(--text-primary);
   }
-  .chat-photo-lightbox-close:hover {
+  .chat-photo-lightbox-close:hover,
+  .chat-photo-lightbox-save:hover:not(:disabled) {
     background: rgba(42, 35, 30, .95);
   }
 }

@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../lib/api';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api, isAuthInvalidError } from '../lib/api';
 import { clearResourceCache, seedResource } from '../lib/resourceCache';
 import { getBootstrap, RESOURCE_KEYS, seedBootstrap } from '../services/bootstrapService';
 import { unsubscribePushOnLogout } from '../lib/webPushClient';
@@ -19,7 +19,10 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [bootstrapData, setBootstrapData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [restoreError, setRestoreError] = useState(null);
+  const [retryingRestore, setRetryingRestore] = useState(false);
   const purchaseKeys = useRef({});
+  const restoringRef = useRef(false);
 
   useEffect(() => {
     const syncSession = event => {
@@ -32,31 +35,37 @@ export const AuthProvider = ({ children }) => {
     return () => window.removeEventListener('storage', syncSession);
   }, []);
 
-  useEffect(() => {
-    const loadUser = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        setLoading(false);
-        return;
-      }
+  const restoreSession = useCallback(async ({ isRetry = false } = {}) => {
+    if (restoringRef.current) return;
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setRestoreError(null);
+      setLoading(false);
+      return;
+    }
 
+    restoringRef.current = true;
+    if (isRetry) setRetryingRestore(true);
+    try {
+      const payload = await getBootstrap({ force: true });
+      const normalized = { ...payload, user: withUid(payload.user) };
+      seedBootstrap(normalized);
+      setBootstrapData(normalized);
+      setUser(normalized.user);
+      setRestoreError(null);
+    } catch (bootstrapError) {
+      if (localStorage.getItem('token') !== token) return;
+      console.warn('Bootstrap restore failed, falling back to account restore:', bootstrapError.message);
       try {
-        const payload = await getBootstrap({ force: true });
-        const normalized = { ...payload, user: withUid(payload.user) };
-        seedBootstrap(normalized);
-        setBootstrapData(normalized);
-        setUser(normalized.user);
-      } catch (bootstrapError) {
+        const nextUser = withUid(await api.get('/auth/user'));
+        seedResource(RESOURCE_KEYS.user, nextUser);
+        setBootstrapData(null);
+        setUser(nextUser);
+        setRestoreError(null);
+      } catch (error) {
         if (localStorage.getItem('token') !== token) return;
-        console.warn('Bootstrap restore failed, falling back to account restore:', bootstrapError.message);
-        try {
-          const nextUser = withUid(await api.get('/auth/user'));
-          seedResource(RESOURCE_KEYS.user, nextUser);
-          setBootstrapData(null);
-          setUser(nextUser);
-        } catch (error) {
-          if (localStorage.getItem('token') !== token) return;
-          console.error('Failed to restore session:', error);
+        console.error('Failed to restore session:', error);
+        if (isAuthInvalidError(error)) {
           const founderToken = localStorage.getItem('hakoware_founder_token');
           if (founderToken) {
             localStorage.setItem('token', founderToken);
@@ -66,13 +75,29 @@ export const AuthProvider = ({ children }) => {
           }
           localStorage.removeItem('token');
           setUser(null);
+          setRestoreError(null);
+        } else {
+          // Keep localStorage.token intact during transient offline, timeout, or 502/503 API wake-up.
+          setRestoreError(error?.message || 'Could not reach Hakoware right now.');
         }
-      } finally {
-        setLoading(false);
       }
-    };
-    loadUser();
+    } finally {
+      restoringRef.current = false;
+      setRetryingRestore(false);
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void restoreSession();
+  }, [restoreSession]);
+
+  useEffect(() => {
+    if (!restoreError || user) return undefined;
+    const onOnline = () => void restoreSession({ isRetry: true });
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [restoreError, user, restoreSession]);
 
   useEffect(() => {
     const uid = user?.uid || user?.id || user?._id;
@@ -93,10 +118,12 @@ export const AuthProvider = ({ children }) => {
       const nextUser = withUid(res.user);
       seedResource(RESOURCE_KEYS.user, nextUser);
       setBootstrapData(null);
-      setUser(nextUser);
+      setRestoreError(null);
       if (nextUser?.uid && payload?.password) {
+        // Start password E2EE unlock before setUser so restoreE2eeSession joins this in-flight task.
         void initE2eeWithPassword(nextUser.uid, payload.password);
       }
+      setUser(nextUser);
       return { success: true, user: nextUser };
     } catch (error) {
       return { success: false, error: error.message };
@@ -127,6 +154,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('hakoware_founder_token');
     clearResourceCache();
     setBootstrapData(null);
+    setRestoreError(null);
     setUser(null);
   };
 
@@ -179,10 +207,15 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const retryRestore = useCallback(() => restoreSession({ isRetry: true }), [restoreSession]);
+
   const value = useMemo(() => ({
     user,
     bootstrapData,
     loading,
+    restoreError,
+    retryingRestore,
+    retryRestore,
     signup,
     login,
     claimUsername,
@@ -192,7 +225,7 @@ export const AuthProvider = ({ children }) => {
     buyCard,
     useCard,
     isAuthenticated: Boolean(user)
-  }), [user, bootstrapData, loading]);
+  }), [user, bootstrapData, loading, restoreError, retryingRestore, retryRestore]);
 
   return <AuthContext.Provider value={value}>{!loading && children}</AuthContext.Provider>;
 };

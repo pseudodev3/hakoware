@@ -213,35 +213,86 @@ const createAndPublishFreshIdentity = async (userId, password = null) => {
 };
 
 export const initE2eeWithPassword = async (userId, password) => {
-  if (!userId || !password) return getE2eeSnapshot();
+  const uid = String(userId || '');
+  if (!uid || !password) return getE2eeSnapshot();
   if (!isWebCryptoSupported()) {
     memory.status = 'unsupported';
     emitChange();
     return getE2eeSnapshot();
   }
-  try {
-    const remote = await api.get('/e2ee/me');
-    if (remote?.publicKey && remote?.backup) {
-      try {
-        const privateJwk = await unwrapPrivateKeyWithSecret(remote.backup, password);
-        const derivedPub = await exportPublicKeyFromJwk(privateJwk);
-        if (derivedPub === remote.publicKey) {
-          const fingerprint = remote.fingerprint || await computePublicKeyFingerprint(derivedPub);
-          const local = await readLocalIdentity(userId);
-          await activateLocalIdentity(userId, {
-            publicKey: derivedPub,
-            fingerprint,
-            privateJwk,
-            recoveryKey: local?.publicKey === derivedPub ? local.recoveryKey : null,
-            hasBackup: true,
-            hasRecoveryBackup: Boolean(remote.hasRecoveryBackup)
-          });
-          return getE2eeSnapshot();
-        }
-      } catch {
-        // Password changed previously via forgot-password reset; keep locked for recovery key.
+
+  const priorTask = pendingInit.get(uid) || null;
+  const task = (async () => {
+    if (priorTask) {
+      await priorTask.catch(() => null);
+      if (memory.userId === uid && memory.status === 'ready' && memory.privateKey) {
+        return getE2eeSnapshot();
       }
-      memory.userId = String(userId);
+    }
+    try {
+      const remote = await api.get('/e2ee/me');
+      if (remote?.publicKey && remote?.backup) {
+        try {
+          const privateJwk = await unwrapPrivateKeyWithSecret(remote.backup, password);
+          const derivedPub = await exportPublicKeyFromJwk(privateJwk);
+          if (derivedPub === remote.publicKey) {
+            const fingerprint = remote.fingerprint || await computePublicKeyFingerprint(derivedPub);
+            const local = await readLocalIdentity(uid);
+            await activateLocalIdentity(uid, {
+              publicKey: derivedPub,
+              fingerprint,
+              privateJwk,
+              recoveryKey: local?.publicKey === derivedPub ? local.recoveryKey : null,
+              hasBackup: true,
+              hasRecoveryBackup: Boolean(remote.hasRecoveryBackup)
+            });
+            return getE2eeSnapshot();
+          }
+        } catch {
+          // Password changed previously via forgot-password reset; keep locked for recovery key.
+        }
+        memory.userId = uid;
+        memory.status = 'locked';
+        memory.publicKey = remote.publicKey;
+        memory.fingerprint = remote.fingerprint || null;
+        memory.hasBackup = Boolean(remote.hasBackup);
+        memory.hasRecoveryBackup = Boolean(remote.hasRecoveryBackup);
+        memory.serverBackup = remote.backup || null;
+        memory.serverRecoveryBackup = remote.recoveryBackup || null;
+        emitChange();
+        return getE2eeSnapshot();
+      }
+
+      const local = await readLocalIdentity(uid);
+      if (local?.privateJwk && (!remote?.publicKey || local.publicKey === remote.publicKey)) {
+        const backup = await wrapPrivateKeyWithSecret(local.privateJwk, password);
+        const recoveryKey = local.recoveryKey || (!remote?.hasRecoveryBackup ? generateRecoveryKey() : null);
+        const recoveryBackup = !remote?.hasRecoveryBackup && recoveryKey
+          ? await wrapPrivateKeyWithSecret(local.privateJwk, normalizeRecoveryKey(recoveryKey))
+          : undefined;
+        const saved = await api.put('/e2ee/keys', {
+          publicKey: local.publicKey,
+          fingerprint: local.fingerprint || await computePublicKeyFingerprint(local.publicKey),
+          backup,
+          ...(recoveryBackup ? { recoveryBackup } : {})
+        });
+        await activateLocalIdentity(uid, {
+          publicKey: local.publicKey,
+          fingerprint: local.fingerprint || await computePublicKeyFingerprint(local.publicKey),
+          privateJwk: local.privateJwk,
+          recoveryKey,
+          hasBackup: Boolean(saved?.hasBackup || backup),
+          hasRecoveryBackup: Boolean(saved?.hasRecoveryBackup || remote?.hasRecoveryBackup)
+        });
+        return getE2eeSnapshot();
+      }
+
+      if (!remote?.publicKey) {
+        return await createAndPublishFreshIdentity(uid, password);
+      }
+
+      // Remote publicKey exists without a matching local key or password backup.
+      memory.userId = uid;
       memory.status = 'locked';
       memory.publicKey = remote.publicKey;
       memory.fingerprint = remote.fingerprint || null;
@@ -251,51 +302,16 @@ export const initE2eeWithPassword = async (userId, password) => {
       memory.serverRecoveryBackup = remote.recoveryBackup || null;
       emitChange();
       return getE2eeSnapshot();
-    }
-
-    const local = await readLocalIdentity(userId);
-    if (local?.privateJwk && (!remote?.publicKey || local.publicKey === remote.publicKey)) {
-      const backup = await wrapPrivateKeyWithSecret(local.privateJwk, password);
-      const recoveryKey = local.recoveryKey || (!remote?.hasRecoveryBackup ? generateRecoveryKey() : null);
-      const recoveryBackup = !remote?.hasRecoveryBackup && recoveryKey
-        ? await wrapPrivateKeyWithSecret(local.privateJwk, normalizeRecoveryKey(recoveryKey))
-        : undefined;
-      const saved = await api.put('/e2ee/keys', {
-        publicKey: local.publicKey,
-        fingerprint: local.fingerprint || await computePublicKeyFingerprint(local.publicKey),
-        backup,
-        ...(recoveryBackup ? { recoveryBackup } : {})
-      });
-      await activateLocalIdentity(userId, {
-        publicKey: local.publicKey,
-        fingerprint: local.fingerprint || await computePublicKeyFingerprint(local.publicKey),
-        privateJwk: local.privateJwk,
-        recoveryKey,
-        hasBackup: Boolean(saved?.hasBackup || backup),
-        hasRecoveryBackup: Boolean(saved?.hasRecoveryBackup || remote?.hasRecoveryBackup)
-      });
+    } catch (error) {
+      console.warn('E2EE initialization skipped:', error.message);
       return getE2eeSnapshot();
+    } finally {
+      if (pendingInit.get(uid) === task) pendingInit.delete(uid);
     }
+  })();
 
-    if (!remote?.publicKey) {
-      return await createAndPublishFreshIdentity(userId, password);
-    }
-
-    // Remote publicKey exists without a matching local key or password backup.
-    memory.userId = String(userId);
-    memory.status = 'locked';
-    memory.publicKey = remote.publicKey;
-    memory.fingerprint = remote.fingerprint || null;
-    memory.hasBackup = Boolean(remote.hasBackup);
-    memory.hasRecoveryBackup = Boolean(remote.hasRecoveryBackup);
-    memory.serverBackup = remote.backup || null;
-    memory.serverRecoveryBackup = remote.recoveryBackup || null;
-    emitChange();
-    return getE2eeSnapshot();
-  } catch (error) {
-    console.warn('E2EE initialization skipped:', error.message);
-    return getE2eeSnapshot();
-  }
+  pendingInit.set(uid, task);
+  return task;
 };
 
 export const restoreE2eeSession = async (userId) => {
