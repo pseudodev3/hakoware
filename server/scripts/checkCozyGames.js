@@ -7,6 +7,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server-core');
 
 const User = require('../models/User');
 const Friendship = require('../models/Friendship');
+const AuraTransaction = require('../models/AuraTransaction');
 
 async function main() {
   const mongo = await MongoMemoryServer.create({ binary: { version: '8.0.12' } });
@@ -139,7 +140,13 @@ async function main() {
     assert.equal(r3End.data.miniGame.winner, 'PARTNER');
     assert.equal(r3End.data.rewards.xp, 15);
 
-    console.log('PASS: Aura theme unlocks, Charms, Daily Coaster, Four in a Row, Bolt Tic-Tac-Toe, and RPS Best-of-3 passed.');
+    // 6. Verify all Aura mutations (theme unlock, daily coaster, tabletop mini-games) are recorded in AuraTransaction.
+    const ariTx = await AuraTransaction.find({ userId: ari._id }).lean();
+    assert.ok(ariTx.some((tx) => tx.type === 'COSMETIC_UNLOCK' && tx.amount < 0), 'cosmetic unlock recorded in Aura history');
+    assert.ok(ariTx.some((tx) => tx.type === 'DAILY_COASTER' && tx.amount > 0), 'daily coaster flip recorded in Aura history');
+    assert.equal(ariTx.filter((tx) => tx.type === 'MINIGAME_REWARD').length, 4, 'all 4 mini-game completions recorded in Aura history');
+
+    console.log('PASS: Aura theme unlocks, Charms, Daily Coaster, Four in a Row, Bolt Tic-Tac-Toe, RPS Best-of-3, and Aura ledger passed.');
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     await mongoose.disconnect();

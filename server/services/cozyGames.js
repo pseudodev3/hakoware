@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Friendship = require('../models/Friendship');
 const ContractEvent = require('../models/ContractEvent');
 const Notification = require('../models/Notification');
+const AuraTransaction = require('../models/AuraTransaction');
 const { publicKey } = require('./clientViews');
 const { sendPushToUser } = require('./webPush');
 const { publishToUsers } = require('./realtimeHub');
@@ -114,6 +115,14 @@ const flipDailyCoaster = async (userId, body = {}) => {
       { $inc: { auraBalance: auraGain }, $push: { inventory: droppedId }, $addToSet: { cardDiscoveries: droppedId } },
       { returnDocument: 'after' }
     ).select('auraBalance').lean();
+    await AuraTransaction.create({
+      userId,
+      amount: auraGain,
+      type: 'DAILY_COASTER',
+      description: `Daily coaster · ${dropped.name} charm`,
+      idempotencyKey: `coaster:${userId}:${key}`,
+      metadata: { slot, cardId: dropped.id, emberBonus }
+    }).catch(() => {});
     reward = {
       type: 'CHARM_DROP',
       cardId: dropped.id,
@@ -131,6 +140,14 @@ const flipDailyCoaster = async (userId, body = {}) => {
       { $inc: { auraBalance: auraGain } },
       { returnDocument: 'after' }
     ).select('auraBalance').lean();
+    await AuraTransaction.create({
+      userId,
+      amount: auraGain,
+      type: 'DAILY_COASTER',
+      description: 'Daily cafe coaster flip',
+      idempotencyKey: `coaster:${userId}:${key}`,
+      metadata: { slot, emberBonus }
+    }).catch(() => {});
     reward = {
       type: 'AURA_DROP',
       aura: auraGain,
@@ -283,14 +300,24 @@ const finishMatchRewards = async (fresh, viewerId, winnerCode) => {
   const xpGain = hasOrbit ? 18 : 15;
   fresh.duoXP = (Number(fresh.duoXP) || 0) + xpGain;
 
+  const label = labelForGame(mg);
   const winnerId = winnerCode === 'P1' ? id(fresh.user1) : winnerCode === 'P2' ? id(fresh.user2) : null;
   for (const participant of participants) {
-    const baseAura = winnerCode === 'DRAW' ? 12 : id(participant._id) === winnerId ? 15 : 10;
+    const isWin = id(participant._id) === winnerId;
+    const baseAura = winnerCode === 'DRAW' ? 12 : isWin ? 15 : 10;
     const auraGain = baseAura + (participant.equippedCharm === 'EMBER' ? 10 : 0);
     await User.updateOne({ _id: participant._id }, { $inc: { auraBalance: auraGain } });
+    const outcomeLabel = winnerCode === 'DRAW' ? 'Draw' : isWin ? 'Win' : 'Match played';
+    await AuraTransaction.create({
+      userId: participant._id,
+      amount: auraGain,
+      type: 'MINIGAME_REWARD',
+      description: `${label} · ${outcomeLabel}`,
+      idempotencyKey: `minigame:${mg.roundId}:${participant._id}`,
+      metadata: { friendshipId: fresh._id, kind: mg.kind, outcome: winnerCode === 'DRAW' ? 'DRAW' : isWin ? 'WIN' : 'PLAYED' }
+    }).catch(() => {});
   }
 
-  const label = labelForGame(mg);
   const scoreSummary = mg.kind === 'RPS' ? `${Math.max(mg.p1Wins, mg.p2Wins)}–${Math.min(mg.p1Wins, mg.p2Wins)}` : null;
   await ContractEvent.create({
     friendshipId: fresh._id,

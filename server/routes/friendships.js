@@ -387,8 +387,18 @@ router.get('/:id/recap', auth, async (req, res) => {
     return res.json(recapView({
       ...recap,
       players: [
-        { displayName: friendship.user1?.displayName || friendship.user1DisplayName, username: friendship.user1?.username || null },
-        { displayName: friendship.user2?.displayName || friendship.user2DisplayName, username: friendship.user2?.username || null }
+        {
+          displayName: friendship.user1?.displayName || friendship.user1DisplayName,
+          username: friendship.user1?.username || null,
+          avatar: friendship.user1?.avatar || null,
+          avatarFrame: friendship.user1?.avatarFrame || 'none'
+        },
+        {
+          displayName: friendship.user2?.displayName || friendship.user2DisplayName,
+          username: friendship.user2?.username || null,
+          avatar: friendship.user2?.avatar || null,
+          avatarFrame: friendship.user2?.avatarFrame || 'none'
+        }
       ]
     }));
   } catch (err) {
