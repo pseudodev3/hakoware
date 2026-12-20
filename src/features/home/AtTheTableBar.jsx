@@ -25,13 +25,22 @@ const minutesLeft = (iso, nowMs) => {
 export const AtTheTableBar = ({
   openSeat = null,
   friendships = [],
+  drawerOpen: controlledDrawerOpen,
+  onDrawerOpenChange,
   onOpenSeatChange,
   onOpenFriend,
   onRefresh,
   showToast
 }) => {
   const { t } = useLanguage();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const drawerOpen = typeof controlledDrawerOpen === 'boolean' ? controlledDrawerOpen : uncontrolledOpen;
+  const setDrawerOpen = (next) => {
+    const value = typeof next === 'function' ? next(drawerOpen) : next;
+    if (onDrawerOpenChange) onDrawerOpenChange(value);
+    else setUncontrolledOpen(value);
+  };
+
   const [selectedTag, setSelectedTag] = useState('UNWINDING');
   const [duration, setDuration] = useState(30);
   const [note, setNote] = useState('');
@@ -119,80 +128,64 @@ export const AtTheTableBar = ({
     }
   };
 
+  const showComposer = drawerOpen && !selfSeat;
+  if (!selfSeat && friendSeats.length === 0 && !showComposer) {
+    return null;
+  }
+
   const selfMins = selfSeat ? minutesLeft(selfSeat.activeUntil, nowMs) : 0;
 
   return (
     <section
-      className={`at-table-bar ${selfSeat ? 'is-self-seated' : ''} ${friendSeats.length > 0 ? 'has-friends' : ''}`}
+      className={`at-table-bar ${selfSeat ? 'is-self-seated' : ''} ${friendSeats.length > 0 ? 'has-friends' : ''} ${showComposer ? 'is-composing' : ''}`}
       aria-label={t('At the table')}
     >
-      <div className="at-table-row">
-        <div className="at-table-lead">
-          <span className={`at-table-cup ${selfSeat || friendSeats.length > 0 ? 'is-warm' : ''}`} aria-hidden="true">
-            <Coffee size={16} strokeWidth={1.9} />
-          </span>
-          <div className="at-table-copy">
-            {selfSeat ? (
-              <>
-                <div className="at-table-title-line">
-                  <strong>{t('You’re at the table')}</strong>
-                  <span className="at-table-timer">{t('{mins}m left', { mins: selfMins })}</span>
-                </div>
-                <p>
-                  {t(selfSeat.tagLabel)}
-                  {selfSeat.note ? ` · “${selfSeat.note}”` : ''}
-                </p>
-              </>
-            ) : friendSeats.length > 0 ? (
-              <>
-                <div className="at-table-title-line">
-                  <strong>
-                    {friendSeats.length === 1
-                      ? t('{name} is at the table', { name: friendSeats[0].displayName })
-                      : t('{count} friends at the table', { count: friendSeats.length })}
-                  </strong>
-                  <span className="at-table-quiet-tag">{t('Open seat')}</span>
-                </div>
-                <p>{t('Pull up a chair while they’re around. 100% penalty-free.')}</p>
-              </>
-            ) : (
-              <>
-                <div className="at-table-title-line">
-                  <strong>{t('At the table')}</strong>
-                  <span className="at-table-quiet-tag">{t('Open seat')}</span>
-                </div>
-                <p>{t('Leave your seat open for 20-45m. No debt, clears silently.')}</p>
-              </>
-            )}
+      {selfSeat && (
+        <div className="at-table-self">
+          <div className="at-table-self-main">
+            <span className="at-table-live-dot" aria-hidden="true" />
+            <div className="at-table-self-copy">
+              <div className="at-table-self-line">
+                <strong>{t('You’re at the table')}</strong>
+                <span className="at-table-timer">{t('{mins}m left', { mins: selfMins })}</span>
+              </div>
+              <p>
+                {t(selfSeat.tagLabel)}
+                {selfSeat.note ? ` · “${selfSeat.note}”` : ''}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            className="at-table-step-btn"
+            disabled={busy}
+            onClick={() => void handleStepAway()}
+          >
+            {t('Step away')}
+          </button>
         </div>
+      )}
 
-        <div className="at-table-actions">
-          {selfSeat ? (
+      {showComposer && (
+        <form className="at-table-composer" onSubmit={handleOpenSeat}>
+          <div className="at-table-composer-head">
+            <div>
+              <strong className="at-table-composer-title">
+                <Coffee size={14} aria-hidden="true" />
+                <span>{t('At the table')}</span>
+              </strong>
+              <p>{t('Leave your seat open for 20-45m. No debt, clears silently.')}</p>
+            </div>
             <button
               type="button"
-              className="at-table-btn is-quiet"
-              disabled={busy}
-              onClick={() => void handleStepAway()}
+              className="at-table-close"
+              aria-label={t('Close')}
+              onClick={() => setDrawerOpen(false)}
             >
-              {t('Step away')}
+              <X size={16} aria-hidden="true" />
             </button>
-          ) : (
-            <button
-              type="button"
-              className={`at-table-btn ${drawerOpen ? 'is-quiet' : 'is-warm'}`}
-              aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen((open) => !open)}
-            >
-              {drawerOpen ? <X size={14} aria-hidden="true" /> : <Coffee size={14} aria-hidden="true" />}
-              <span>{drawerOpen ? t('Close') : t('Sit down')}</span>
-            </button>
-          )}
-        </div>
-      </div>
+          </div>
 
-      {drawerOpen && !selfSeat && (
-        <form className="at-table-drawer" onSubmit={handleOpenSeat}>
           <div className="at-table-tags" role="group" aria-label={t('What are you up for?')}>
             {tags.map((item) => (
               <button
@@ -252,40 +245,52 @@ export const AtTheTableBar = ({
       )}
 
       {friendSeats.length > 0 && (
-        <div className="at-table-friends" role="list" aria-label={t('Friends at the table')}>
-          {friendSeats.map((seat) => {
-            const mins = minutesLeft(seat.activeUntil, nowMs);
-            const isJoining = joiningId === seat.friendshipId;
-            return (
-              <div className="at-table-friend" role="listitem" key={seat.friendshipId}>
-                <div className="at-table-friend-id">
-                  <div className="at-table-friend-avatar">
-                    <UserAvatar person={seat} size="sm" decorative />
-                    <span className="at-table-friend-dot" aria-hidden="true" />
-                  </div>
-                  <div className="at-table-friend-meta">
-                    <div className="at-table-friend-name">
-                      <strong>{seat.displayName}</strong>
-                      <span>{t('{mins}m left', { mins })}</span>
+        <div className="at-table-friends-wrap">
+          {!selfSeat && (
+            <div className="at-table-friends-label">
+              <span className="at-table-live-dot" aria-hidden="true" />
+              <span>
+                {friendSeats.length === 1
+                  ? t('{name} is at the table', { name: friendSeats[0].displayName })
+                  : t('{count} friends at the table', { count: friendSeats.length })}
+              </span>
+            </div>
+          )}
+          <div className="at-table-friends" role="list" aria-label={t('Friends at the table')}>
+            {friendSeats.map((seat) => {
+              const mins = minutesLeft(seat.activeUntil, nowMs);
+              const isJoining = joiningId === seat.friendshipId;
+              return (
+                <div className="at-table-friend" role="listitem" key={seat.friendshipId}>
+                  <div className="at-table-friend-id">
+                    <div className="at-table-friend-avatar">
+                      <UserAvatar person={seat} size="sm" decorative />
+                      <span className="at-table-friend-dot" aria-hidden="true" />
                     </div>
-                    <small>
-                      {t(seat.tagLabel)}
-                      {seat.note ? ` · “${seat.note}”` : ''}
-                    </small>
+                    <div className="at-table-friend-meta">
+                      <div className="at-table-friend-name">
+                        <strong>{seat.displayName}</strong>
+                        <span>{t('{mins}m left', { mins })}</span>
+                      </div>
+                      <small>
+                        {t(seat.tagLabel)}
+                        {seat.note ? ` · “${seat.note}”` : ''}
+                      </small>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    className="at-table-join-btn"
+                    disabled={Boolean(joiningId)}
+                    onClick={() => void handlePullUpChair(seat)}
+                  >
+                    {!seat.warmSeatClaimedToday && <Sparkles size={13} aria-hidden="true" />}
+                    <span>{isJoining ? t('Joining…') : t('Pull up a chair')}</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="at-table-join-btn"
-                  disabled={Boolean(joiningId)}
-                  onClick={() => void handlePullUpChair(seat)}
-                >
-                  {!seat.warmSeatClaimedToday && <Sparkles size={13} aria-hidden="true" />}
-                  <span>{isJoining ? t('Joining…') : t('Pull up a chair')}</span>
-                </button>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </section>
