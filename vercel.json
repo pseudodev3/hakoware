@@ -64,6 +64,7 @@
     {"source": "/terms", "destination": "/terms/index.html"},
     {"source": "/community", "destination": "/community/index.html"},
     {"source": "/contact", "destination": "/contact/index.html"},
+    {"source": "/", "has": [{"type": "query", "key": "invite", "value": "(?<token>[A-Za-z0-9_-]{16,40})"}], "destination": "/api/invite-og?invite=:token"},
     {"source": "/(.*)", "destination": "/index.html"}
   ]
 }
