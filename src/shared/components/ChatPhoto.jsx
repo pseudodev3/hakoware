@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LoaderCircle, Lock, RotateCw, X } from 'lucide-react';
-import { fetchChatPhotoUrl } from '../../lib/chatPhoto';
+import { Check, Download, LoaderCircle, Lock, RotateCw, X } from 'lucide-react';
+import { fetchChatPhotoUrl, saveChatPhoto } from '../../lib/chatPhoto';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './ChatPhoto.css';
 
@@ -23,6 +23,12 @@ export const ChatPhoto = ({
   const [attempt, setAttempt] = useState(0);
   const [e2eeTick, setE2eeTick] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [saveState, setSaveState] = useState('idle');
+  const saveTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!mediaEnvelope) return undefined;
@@ -71,13 +77,36 @@ export const ChatPhoto = ({
   }, [src, attempt, onLoaded, mediaEnvelope, e2eeScopeId, e2eeSenderId, currentUserId, e2eeTick]);
 
   useEffect(() => {
-    if (!lightboxOpen) return undefined;
+    if (!lightboxOpen) {
+      setSaveState('idle');
+      return undefined;
+    }
     const onKey = (event) => {
       if (event.key === 'Escape') setLightboxOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxOpen]);
+
+  const handleSave = async (event) => {
+    event.stopPropagation();
+    if (!url || saveState === 'saving') return;
+    setSaveState('saving');
+    try {
+      const result = await saveChatPhoto(url);
+      if (result?.cancelled) {
+        setSaveState('idle');
+        return;
+      }
+      setSaveState('saved');
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = window.setTimeout(() => setSaveState('idle'), 1800);
+    } catch {
+      setSaveState('error');
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = window.setTimeout(() => setSaveState('idle'), 2200);
+    }
+  };
 
   const ratioStyle = image?.width && image?.height
     ? { aspectRatio: `${image.width} / ${image.height}` }
@@ -145,14 +174,40 @@ export const ChatPhoto = ({
           aria-label={alt}
           onClick={() => setLightboxOpen(false)}
         >
-          <button
-            type="button"
-            className="chat-photo-lightbox-close"
-            aria-label={t('Close')}
-            onClick={() => setLightboxOpen(false)}
-          >
-            <X size={20} />
-          </button>
+          <div className="chat-photo-lightbox-bar" onClick={(event) => event.stopPropagation()}>
+            <button
+              type="button"
+              className={`chat-photo-lightbox-save ${saveState === 'saved' ? 'is-saved' : ''}`}
+              aria-label={t('Save photo')}
+              disabled={saveState === 'saving'}
+              onClick={(event) => void handleSave(event)}
+            >
+              {saveState === 'saving' ? (
+                <LoaderCircle size={16} className="chat-photo-spinner" aria-hidden="true" />
+              ) : saveState === 'saved' ? (
+                <Check size={16} aria-hidden="true" />
+              ) : (
+                <Download size={16} aria-hidden="true" />
+              )}
+              <span>
+                {saveState === 'saving'
+                  ? t('Saving…')
+                  : saveState === 'saved'
+                    ? t('Photo saved')
+                    : saveState === 'error'
+                      ? t('Could not save photo')
+                      : t('Save photo')}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="chat-photo-lightbox-close"
+              aria-label={t('Close')}
+              onClick={() => setLightboxOpen(false)}
+            >
+              <X size={20} />
+            </button>
+          </div>
           <img
             src={url}
             alt={alt}

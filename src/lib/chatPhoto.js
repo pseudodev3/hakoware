@@ -177,3 +177,55 @@ export const fetchChatPhotoUrl = async (imageUrl, e2eeContext = null) => {
     inFlightCache.delete(key);
   }
 };
+
+const extensionForMime = (mime = '') => {
+  const clean = String(mime).toLowerCase();
+  if (clean.includes('png')) return 'png';
+  if (clean.includes('webp')) return 'webp';
+  if (clean.includes('gif')) return 'gif';
+  if (clean.includes('heic')) return 'heic';
+  return 'jpg';
+};
+
+export const saveChatPhoto = async (photoUrl, { filenamePrefix = 'hakoware-photo' } = {}) => {
+  if (!photoUrl) throw new Error('Photo unavailable.');
+  const response = await fetch(photoUrl);
+  if (!response.ok) throw new Error('Could not save photo.');
+  const blob = await response.blob();
+  const mime = blob.type || 'image/jpeg';
+  const ext = extensionForMime(mime);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const filename = `${filenamePrefix}-${stamp}.${ext}`;
+  const file = new File([blob], filename, { type: mime });
+
+  const isTouchMobile = typeof window !== 'undefined' && (
+    window.matchMedia?.('(pointer: coarse)')?.matches ||
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
+  );
+
+  if (isTouchMobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Hakoware photo' });
+        return { method: 'SHARE', cancelled: false };
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') return { method: 'SHARE', cancelled: true };
+      // Fall through to standard download if Web Share is rejected.
+    }
+  }
+
+  const downloadUrl = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = filename;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return { method: 'DOWNLOAD', cancelled: false };
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+  }
+};
