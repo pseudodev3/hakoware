@@ -134,239 +134,210 @@ export const LandingPage = ({ onEnter }) => {
 
       <main id="top">
         <section className="lp-hero" aria-labelledby="lp-hero-title">
-          <div className="lp-container">
-            <div className="lp-hero-editorial">
-              <div className="lp-hero-copy">
-                <p className="lp-kicker">
-                  <Lock size={13} strokeWidth={1.9} aria-hidden="true" />
-                  <span>{t('Table of 8 · End-to-end encrypted')}</span>
-                </p>
-                <h1 id="lp-hero-title">
-                  {t('A small table for the people you actually keep.')}
-                </h1>
+          <div className="lp-container lp-hero-grid">
+            <div className="lp-hero-copy">
+              <p className="lp-kicker">
+                <Lock size={13} strokeWidth={1.9} aria-hidden="true" />
+                <span>{t('Table of 8 · End-to-end encrypted')}</span>
+              </p>
+              <h1 id="lp-hero-title">
+                {t('A small table for the people you actually keep.')}
+              </h1>
+              <p className="lp-lead">
+                {t('Private Duo chats, voice notes, sealed memories, and gentle check-in rhythms for your eight closest friends. No feeds, no algorithms, no noise.')}
+              </p>
+              <div className="lp-hero-cta-row">
+                <button type="button" className="lp-cta-btn" onClick={() => start()}>
+                  <span>{t('Pull up a chair')}</span>
+                  <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
               </div>
-              <div className="lp-hero-aside">
-                <p className="lp-lead">
-                  {t('Private Duo chats, voice notes, sealed memories, and gentle check-in rhythms for your eight closest friends. No feeds, no algorithms, no noise.')}
-                </p>
-                <div className="lp-hero-cta-row">
-                  <button type="button" className="lp-cta-btn" onClick={() => start()}>
-                    <span>{t('Pull up a chair')}</span>
-                    <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
-                  </button>
-                  <span className="lp-hero-footnote">
-                    {t('Free · Encrypted on your device')}
-                  </span>
-                </div>
-              </div>
+              <p className="lp-hero-footnote">
+                {t('Free · Encrypted on your device · Zero ads or tracking.')}
+              </p>
             </div>
 
             <div className="lp-stage" role="region" aria-label={t('Interactive Duo preview')}>
-              <div className="lp-booth lp-booth-wide">
-                <aside className="lp-booth-rail" aria-label={t('Table of 8 seats')}>
-                  <div className="lp-rail-head">
-                    <strong>{t('Your table')}</strong>
-                    <span>3 / 8</span>
-                  </div>
-                  <div className="lp-rail-seats">
-                    <div className="lp-rail-seat is-active">
-                      <span className="lp-rail-avatar is-warm" aria-hidden="true">M</span>
-                      <div>
-                        <strong>Mina</strong>
-                        <small>{t('At the table · 24m')}</small>
-                      </div>
-                    </div>
-                    <div className="lp-rail-seat">
-                      <span className="lp-rail-avatar" aria-hidden="true">K</span>
-                      <div>
-                        <strong>Kenji</strong>
-                        <small>{t('Day 42 · Season 2')}</small>
-                      </div>
-                    </div>
-                    <div className="lp-rail-seat">
-                      <span className="lp-rail-avatar" aria-hidden="true">S</span>
-                      <div>
-                        <strong>Sora</strong>
-                        <small>{t('Low battery · 48h')}</small>
-                      </div>
-                    </div>
-                    <div className="lp-rail-open-slots">
-                      <span>{t('5 open seats waiting')}</span>
+              <div className="lp-booth">
+                <div className="lp-booth-head">
+                  <div className="lp-booth-duo">
+                    <span className="lp-booth-avatar" aria-hidden="true">M</span>
+                    <div>
+                      <strong>{t('Sunday Coffee')}</strong>
+                      <small>{t('You & Mina · Season 1 · Day 18')}</small>
                     </div>
                   </div>
-                  <div className="lp-rail-foot">
+                  <span className="lp-booth-e2ee">
                     <Lock size={11} strokeWidth={2} aria-hidden="true" />
-                    <span>{t('Zero ads or tracking')}</span>
-                  </div>
-                </aside>
+                    <span>{t('Encrypted')}</span>
+                  </span>
+                </div>
 
-                <div className="lp-booth-main">
-                  <div className="lp-booth-head">
-                    <div className="lp-booth-duo">
-                      <span className="lp-booth-avatar" aria-hidden="true">M</span>
-                      <div>
-                        <strong>{t('Sunday Coffee')}</strong>
-                        <small>{t('You & Mina · Season 1 · Day 18')}</small>
-                      </div>
-                    </div>
-                    <span className="lp-booth-e2ee">
-                      <Lock size={11} strokeWidth={2} aria-hidden="true" />
-                      <span>{t('Encrypted')}</span>
-                    </span>
-                  </div>
+                <div className="lp-booth-tabs" role="tablist" aria-label={t('Try a Hakoware moment')}>
+                  {BOOTH_SCENES.map((tab) => {
+                    const Icon = tab.icon;
+                    const active = scene === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className={`lp-booth-tab ${active ? 'is-active' : ''}`}
+                        onClick={() => setScene(tab.id)}
+                      >
+                        <Icon size={14} strokeWidth={1.85} aria-hidden="true" />
+                        <span>{t(tab.label)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  <div className="lp-booth-tabs" role="tablist" aria-label={t('Try a Hakoware moment')}>
-                    {BOOTH_SCENES.map((tab) => {
-                      const Icon = tab.icon;
-                      const active = scene === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          className={`lp-booth-tab ${active ? 'is-active' : ''}`}
-                          onClick={() => setScene(tab.id)}
-                        >
-                          <Icon size={14} strokeWidth={1.85} aria-hidden="true" />
-                          <span>{t(tab.label)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="lp-booth-body" aria-live="polite">
-                    {scene === 'note' && (
-                      <div className="lp-scene">
-                        <div className={`lp-sealed-paper ${noteUnsealed ? 'is-open' : ''}`}>
-                          <span className="lp-paper-from">{t('Sealed note from Mina')}</span>
-                          {!noteUnsealed ? (
-                            <>
-                              <p className="lp-paper-teaser">{t('Waiting on your table. Tap to break the seal before you even sign up.')}</p>
-                              <button
-                                type="button"
-                                className="lp-booth-action is-primary"
-                                onClick={() => setNoteUnsealed(true)}
-                              >
-                                {t('Break the seal')}
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <p className="lp-paper-message">
-                                {t('“Still owe you iced matcha from last week. Saved you a seat here so we stop disappearing for a month.”')}
-                              </p>
-                              {!noteReplied ? (
-                                <button
-                                  type="button"
-                                  className="lp-booth-action is-primary"
-                                  onClick={() => setNoteReplied(true)}
-                                >
-                                  {t('Send quick reply')}
-                                </button>
-                              ) : (
-                                <div className="lp-reply-bubble">
-                                  <p>{t('Thursday afternoon works. You’re buying.')}</p>
-                                  <span><Check size={12} strokeWidth={2.2} aria-hidden="true" /> {t('Checked in · +10 Duo XP')}</span>
-                                </div>
-                              )}
-                            </>
-                          )}
-                        </div>
-                        <div className="lp-scene-foot">
-                          <span>{noteReplied ? t('Seat claimed · Season 1 live') : t('Invite links open the note first')}</span>
-                          {noteUnsealed && (
-                            <button
-                              type="button"
-                              className="lp-reset-link"
-                              onClick={() => { setNoteUnsealed(false); setNoteReplied(false); }}
-                            >
-                              {t('Replay')}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {scene === 'table' && (
-                      <div className="lp-scene">
-                        <div className="lp-open-seat-card">
-                          <div className="lp-seat-top">
-                            <span className="lp-seat-dot" aria-hidden="true" />
-                            <strong>{t('Mina is at the table')}</strong>
-                            <span className="lp-seat-time">{t('24m left')}</span>
-                          </div>
-                          <p className="lp-seat-vibe">{t('Walking, up for a call · “Grabbing coffee near the park”')}</p>
-                          {!joinedSeat ? (
+                <div className="lp-booth-body" aria-live="polite">
+                  {scene === 'note' && (
+                    <div className="lp-scene">
+                      <div className={`lp-sealed-paper ${noteUnsealed ? 'is-open' : ''}`}>
+                        <span className="lp-paper-from">{t('Sealed note from Mina')}</span>
+                        {!noteUnsealed ? (
+                          <>
+                            <p className="lp-paper-teaser">{t('Waiting on your table. Tap to break the seal before you even sign up.')}</p>
                             <button
                               type="button"
                               className="lp-booth-action is-primary"
-                              onClick={() => setJoinedSeat(true)}
+                              onClick={() => setNoteUnsealed(true)}
                             >
-                              {t('Pull up a chair')}
+                              {t('Break the seal')}
                             </button>
-                          ) : (
-                            <div className="lp-warm-seat-reward">
-                              <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                              <span>{t('Warm Seat overlap · +10 Duo XP & 1d debt eased')}</span>
-                            </div>
-                          )}
-                        </div>
-                        <div className="lp-scene-foot">
-                          <span>{t('100% penalty-free. Clears silently when time is up.')}</span>
-                          {joinedSeat && (
-                            <button type="button" className="lp-reset-link" onClick={() => setJoinedSeat(false)}>
-                              {t('Reset')}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {scene === 'care' && (
-                      <div className="lp-scene">
-                        <div className="lp-care-preview">
-                          <div className="lp-care-banner">
-                            <Moon size={15} strokeWidth={1.9} aria-hidden="true" />
-                            <div>
-                              <strong>{t('Low battery · Clock paused 48h')}</strong>
-                              <small>{t('“Recharging, not mad at you.” Zero debt added.')}</small>
-                            </div>
-                          </div>
-
-                          <div className="lp-peace-card">
-                            <div className="lp-peace-head">
-                              <HeartHandshake size={14} strokeWidth={1.9} aria-hidden="true" />
-                              <span>{t('Peace Offering')}</span>
-                            </div>
-                            <p>{t('“I’ve been off lately, can we reset?”')}</p>
-                            {!peaceSent ? (
+                          </>
+                        ) : (
+                          <>
+                            <p className="lp-paper-message">
+                              {t('“Still owe you iced matcha from last week. Saved you a seat here so we stop disappearing for a month.”')}
+                            </p>
+                            {!noteReplied ? (
                               <button
                                 type="button"
-                                className="lp-booth-action"
-                                onClick={() => setPeaceSent(true)}
+                                className="lp-booth-action is-primary"
+                                onClick={() => setNoteReplied(true)}
                               >
-                                {t('Meet halfway')}
+                                {t('Send quick reply')}
                               </button>
                             ) : (
-                              <span className="lp-peace-done">
-                                <Check size={13} strokeWidth={2.2} aria-hidden="true" />
-                                {t('Reset accepted · +10 Duo XP')}
-                              </span>
+                              <div className="lp-reply-bubble">
+                                <p>{t('Thursday afternoon works. You’re buying.')}</p>
+                                <span><Check size={12} strokeWidth={2.2} aria-hidden="true" /> {t('Checked in · +10 Duo XP')}</span>
+                              </div>
                             )}
+                          </>
+                        )}
+                      </div>
+                      <div className="lp-scene-foot">
+                        <span>{noteReplied ? t('Seat claimed · Season 1 live') : t('Invite links open the note first')}</span>
+                        {noteUnsealed && (
+                          <button
+                            type="button"
+                            className="lp-reset-link"
+                            onClick={() => { setNoteUnsealed(false); setNoteReplied(false); }}
+                          >
+                            {t('Replay')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {scene === 'table' && (
+                    <div className="lp-scene">
+                      <div className="lp-open-seat-card">
+                        <div className="lp-seat-top">
+                          <span className="lp-seat-dot" aria-hidden="true" />
+                          <strong>{t('Mina is at the table')}</strong>
+                          <span className="lp-seat-time">{t('24m left')}</span>
+                        </div>
+                        <p className="lp-seat-vibe">{t('Walking, up for a call · “Grabbing coffee near the park”')}</p>
+                        {!joinedSeat ? (
+                          <button
+                            type="button"
+                            className="lp-booth-action is-primary"
+                            onClick={() => setJoinedSeat(true)}
+                          >
+                            {t('Pull up a chair')}
+                          </button>
+                        ) : (
+                          <div className="lp-warm-seat-reward">
+                            <Check size={14} strokeWidth={2.2} aria-hidden="true" />
+                            <span>{t('Warm Seat overlap · +10 Duo XP & 1d debt eased')}</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="lp-scene-foot">
+                        <span>{t('100% penalty-free. Clears silently when time is up.')}</span>
+                        {joinedSeat && (
+                          <button type="button" className="lp-reset-link" onClick={() => setJoinedSeat(false)}>
+                            {t('Reset')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {scene === 'care' && (
+                    <div className="lp-scene">
+                      <div className="lp-care-preview">
+                        <div className="lp-care-banner">
+                          <Moon size={15} strokeWidth={1.9} aria-hidden="true" />
+                          <div>
+                            <strong>{t('Low battery · Clock paused 48h')}</strong>
+                            <small>{t('“Recharging, not mad at you.” Zero debt added.')}</small>
                           </div>
                         </div>
-                        <div className="lp-scene-foot">
-                          <span>{t('Honesty made easier than disappearing.')}</span>
-                          {peaceSent && (
-                            <button type="button" className="lp-reset-link" onClick={() => setPeaceSent(false)}>
-                              {t('Reset')}
+
+                        <div className="lp-peace-card">
+                          <div className="lp-peace-head">
+                            <HeartHandshake size={14} strokeWidth={1.9} aria-hidden="true" />
+                            <span>{t('Peace Offering')}</span>
+                          </div>
+                          <p>{t('“I’ve been off lately, can we reset?”')}</p>
+                          {!peaceSent ? (
+                            <button
+                              type="button"
+                              className="lp-booth-action"
+                              onClick={() => setPeaceSent(true)}
+                            >
+                              {t('Meet halfway')}
                             </button>
+                          ) : (
+                            <span className="lp-peace-done">
+                              <Check size={13} strokeWidth={2.2} aria-hidden="true" />
+                              {t('Reset accepted · +10 Duo XP')}
+                            </span>
                           )}
                         </div>
                       </div>
-                    )}
+                      <div className="lp-scene-foot">
+                        <span>{t('Honesty made easier than disappearing.')}</span>
+                        {peaceSent && (
+                          <button type="button" className="lp-reset-link" onClick={() => setPeaceSent(false)}>
+                            {t('Reset')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="lp-booth-seats" aria-label={t('Table of 8 seats')}>
+                  <div className="lp-seat-dots" aria-hidden="true">
+                    <span className="is-filled is-warm" />
+                    <span className="is-filled" />
+                    <span className="is-filled" />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
                   </div>
+                  <span>{t('3 of 8 seats · Private table')}</span>
                 </div>
               </div>
             </div>
