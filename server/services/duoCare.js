@@ -854,6 +854,14 @@ const sendDuoGift = async (friendship, viewerId, body = {}) => {
   fresh.duoXP = (Number(fresh.duoXP) || 0) + gift.xp;
   await fresh.save();
 
+  await AuraTransaction.create({
+    userId: viewerId,
+    amount: -gift.cost,
+    type: 'DUO_GIFT',
+    description: `Treated Duo to ${gift.label}`,
+    metadata: { friendshipId: fresh._id, giftId: gift.id }
+  }).catch(() => {});
+
   const event = await ContractEvent.create({
     friendshipId: fresh._id,
     userId: viewerId,

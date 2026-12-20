@@ -187,20 +187,37 @@ const recapView = (value) => {
     weekly: {
       checkins: Number(weekly.checkins) || 0,
       voiceNotes: Number(weekly.voiceNotes) || 0,
+      messages: Number(weekly.messages) || 0,
+      miniGames: Number(weekly.miniGames) || 0,
+      warmSeats: Number(weekly.warmSeats) || 0,
+      hangouts: Number(weekly.hangouts) || 0,
       chaosSurvived: Number(weekly.chaosSurvived) || 0,
       chaosFailed: Number(weekly.chaosFailed) || 0,
       xpGained: Number(weekly.xpGained) || 0,
+      dailyRhythm: Array.isArray(weekly.dailyRhythm)
+        ? weekly.dailyRhythm.slice(0, 7).map((entry) => ({
+            dayKey: String(entry?.dayKey || ''),
+            count: Number(entry?.count) || 0
+          }))
+        : [],
       line: weekly.line
     },
     season: {
       checkins: Number(season.checkins) || 0,
       voiceNotes: Number(season.voiceNotes) || 0,
+      messages: Number(season.messages) || 0,
+      miniGames: Number(season.miniGames) || 0,
+      warmSeats: Number(season.warmSeats) || 0,
+      hangouts: Number(season.hangouts) || 0,
+      keepsakes: Number(season.keepsakes) || 0,
       chaosSurvived: Number(season.chaosSurvived) || 0,
       chaosFailed: Number(season.chaosFailed) || 0,
       bankruptcies: Number(season.bankruptcies) || 0,
       xpGained: Number(season.xpGained) || 0,
       number: Number(season.number) || 1,
-      status: season.status || 'PENDING'
+      status: season.status || 'PENDING',
+      startedAt: season.startedAt || null,
+      endsAt: season.endsAt || null
     },
     chaos: chaos ? {
       level: Number(chaos.level) || 0,
@@ -210,7 +227,9 @@ const recapView = (value) => {
     players: Array.isArray(data.players)
       ? data.players.map((player) => ({
           displayName: player?.displayName,
-          username: player?.username || null
+          username: player?.username || null,
+          avatar: player?.avatar || null,
+          avatarFrame: player?.avatarFrame || 'none'
         }))
       : []
   };

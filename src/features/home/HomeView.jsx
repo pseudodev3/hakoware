@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Cake, Clock3, LockOpen, Plus, UserPlus, Users } from 'lucide-react';
+import { Cake, Coffee, Clock3, LockOpen, Plus, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../shared/components/Button';
 import { respondToInvitation } from '../../services/friendshipService';
 import { decryptEnvelope, peekDecryptedEnvelope } from '../../services/e2eeService';
@@ -74,12 +74,34 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
       || state.daysLeft <= 1;
   });
   const [showAllPulse, setShowAllPulse] = useState(false);
+  const [seatDrawerOpen, setSeatDrawerOpen] = useState(false);
+  const [seatClockMs, setSeatClockMs] = useState(() => Date.now());
   const visible = sorted.slice(1, 4);
   const hasNewUpdates = sorted.some((item) => {
     const social = socialContracts[item._id || item.id];
     return social?.firstMutualCheckin || social?.unseenActivity?.length;
   });
   const [respondingInviteId, setRespondingInviteId] = useState(null);
+
+  const selfSeatActive = Boolean(
+    openSeat?.self?.activeUntil && new Date(openSeat.self.activeUntil).getTime() > seatClockMs
+  );
+  const activeFriendSeatCount = (openSeat?.seats || []).filter(
+    (seat) => seat?.activeUntil && new Date(seat.activeUntil).getTime() > seatClockMs
+  ).length;
+
+  useEffect(() => {
+    if (!openSeat?.self?.activeUntil && !(openSeat?.seats || []).length) return undefined;
+    setSeatClockMs(Date.now());
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setSeatClockMs(Date.now());
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [openSeat?.self?.activeUntil, openSeat?.seats]);
+
+  useEffect(() => {
+    if (selfSeatActive && seatDrawerOpen) setSeatDrawerOpen(false);
+  }, [selfSeatActive, seatDrawerOpen]);
 
   const previewedMessageIds = new Set(sorted.slice(0, 4).map((friendship) => socialContracts[friendship._id || friendship.id]?.lastMessage?.id).filter(Boolean));
   // Only the exact latest message is already represented above. Older replies
@@ -261,29 +283,57 @@ export const HomeView = ({ user, friendships, pendingInvitations, pendingOutboun
   }
 
   const readySealedDuos = sorted.filter((item) => (item.story?.readyCapsuleCount || 0) > 0);
+  const isAllCaughtUp = hot.length === 0 && !hasNewUpdates && pendingInvitations.length === 0;
+  const headerSubtitle = hot.length
+    ? t('Your people are waiting.')
+    : hasNewUpdates
+      ? t('Pick up where you left off.')
+      : isAllCaughtUp
+        ? t('All caught up. Enjoy your day, or pull up a chair.')
+        : t('Keep a little time for your people.');
+
   return (
     <div className="home-view circle-first-home crew-home">
       <div className="home-top-bar">
-        <div className="home-return-heading"><h1>{t('Good to see you, {name}.', { name: user.displayName || user.username })}</h1><p>{hot.length ? t('Your people are waiting.') : hasNewUpdates ? t('Pick up where you left off.') : t('Keep a little time for your people.')}</p></div>
+        <div className="home-return-heading">
+          <h1>{t('Good to see you, {name}.', { name: user.displayName || user.username })}</h1>
+          <p>{headerSubtitle}</p>
+        </div>
         <div className="home-quick-actions" role="group" aria-label="Quick actions">
-          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}><Plus size={14} aria-hidden="true" /><span>{t('Save a seat')}</span></button>
-          <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}><Users size={14} aria-hidden="true" /><span>{t('Table ({count}/8)', { count: friendships.length })}</span></button>
+          <button type="button" className="home-quick-pill is-primary" onClick={onAddFriend}>
+            <Plus size={14} aria-hidden="true" />
+            <span>{t('Save a seat')}</span>
+          </button>
+          {!selfSeatActive && (
+            <button
+              type="button"
+              className={`home-quick-pill is-seat ${seatDrawerOpen ? 'is-open' : ''}`}
+              aria-expanded={seatDrawerOpen}
+              onClick={() => setSeatDrawerOpen((open) => !open)}
+            >
+              <Coffee size={14} aria-hidden="true" />
+              <span>{t('Sit down')}</span>
+              {activeFriendSeatCount > 0 && !seatDrawerOpen && (
+                <i className="home-quick-dot" aria-hidden="true" />
+              )}
+            </button>
+          )}
+          <button type="button" className="home-quick-pill" onClick={() => onNavigate('contracts')}>
+            <Users size={14} aria-hidden="true" />
+            <span>{t('Table ({count}/8)', { count: friendships.length })}</span>
+          </button>
         </div>
       </div>
       <AtTheTableBar
         openSeat={openSeat}
         friendships={friendships}
+        drawerOpen={seatDrawerOpen}
+        onDrawerOpenChange={setSeatDrawerOpen}
         onOpenSeatChange={onOpenSeatChange}
         onOpenFriend={onOpenFriend}
         onRefresh={onRefresh}
         showToast={showToast}
       />
-      {hot.length === 0 && !hasNewUpdates && pendingInvitations.length === 0 && (
-        <div className="home-caught-up" role="status">
-          <strong>{t('You’re all caught up with your people.')}</strong>
-          <span>{t('Close the app and go enjoy your day, or pin a real-life hangout next time you talk.')}</span>
-        </div>
-      )}
       <InstallAppBanner />
       {(() => {
         const upcoming = sorted

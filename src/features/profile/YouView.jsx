@@ -25,6 +25,8 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
   const [busy, setBusy] = useState(null);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(user.displayName || '');
+  const [auraFilter, setAuraFilter] = useState('all');
+  const [showAllAura, setShowAllAura] = useState(false);
   const avatarInputRef = useRef(null);
   const nameInputRef = useRef(null);
   const userId = user.uid || user.id || user._id;
@@ -60,6 +62,24 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
   );
   const totalDuoXP = friendships.reduce((sum, item) => sum + (item.duoXP || 0), 0);
   const reputation = aura.reputation || { name: 'Spark', lifetimeEarned: aura.totalEarned || 0, nextRankAt: null, progress: 0 };
+  const allHistory = useMemo(() => (Array.isArray(aura.history) ? aura.history : []), [aura.history]);
+  const filteredHistory = useMemo(() => {
+    if (auraFilter === 'earned') return allHistory.filter((item) => Number(item.amount) >= 0);
+    if (auraFilter === 'spent') return allHistory.filter((item) => Number(item.amount) < 0);
+    return allHistory;
+  }, [allHistory, auraFilter]);
+  const visibleHistory = showAllAura ? filteredHistory : filteredHistory.slice(0, 10);
+  const formatTxDate = (value) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    }).format(date);
+  };
 
   const startEditName = () => {
     setNameDraft(user.displayName || '');
@@ -237,7 +257,7 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
           <div className="profile-aura-row">
             <div className="aura-balance-copy">
               <p className="eyebrow">{t('Aura')}</p>
-              <div className="aura-balance-line"><strong>{aura.balance}</strong><span>{t('spendable on themes & Duo gifts')}</span></div>
+              <div className="aura-balance-line"><strong>{aura.balance.toLocaleString()}</strong><span>{t('spendable on themes & Duo rituals')}</span></div>
               <small>{isZh ? `通过见面、桌游与打卡获得 · 累计 ${reputation.lifetimeEarned}` : `Earned from hangouts, games & check-ins · ${reputation.lifetimeEarned} lifetime`}</small>
             </div>
             <div className="aura-rank">
@@ -248,17 +268,71 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
           </div>
         </section>
 
-        {(aura.history || []).length > 0 && (
+        {allHistory.length > 0 && (
           <section className="you-section you-secondary-section">
-            <div className="you-section-heading"><div><h2>{t('Recent Aura')}</h2></div></div>
-            <div className="transaction-list">
-              {aura.history.slice(0, 6).map((transaction) => (
-                <div className="transaction-row" key={transaction._id}>
-                  <div><strong>{transaction.description}</strong><span>{new Date(transaction.createdAt).toLocaleDateString(lang === 'zh' ? 'zh-CN' : undefined)}</span></div>
-                  <b className={transaction.amount >= 0 ? 'positive' : 'negative'}>{transaction.amount >= 0 ? '+' : ''}{transaction.amount}</b>
-                </div>
-              ))}
+            <div className="you-aura-history-head">
+              <div>
+                <h2>{t('Recent Aura')}</h2>
+                <p className="you-aura-totals">
+                  <span className="is-earned">+{Number(aura.totalEarned || 0).toLocaleString()} {t('earned')}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="is-spent">-{Number(aura.totalSpent || 0).toLocaleString()} {t('spent')}</span>
+                </p>
+              </div>
+              <div className="you-aura-filters" role="group" aria-label={t('Filter Aura history')}>
+                {[
+                  { id: 'all', label: t('All') },
+                  { id: 'earned', label: t('Earned') },
+                  { id: 'spent', label: t('Spent') }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={auraFilter === opt.id ? 'is-active' : ''}
+                    aria-pressed={auraFilter === opt.id}
+                    onClick={() => { setAuraFilter(opt.id); setShowAllAura(false); }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {visibleHistory.length === 0 ? (
+              <p className="you-empty">
+                {auraFilter === 'spent' ? t('No Aura spent yet.') : t('No Aura activity yet.')}
+              </p>
+            ) : (
+              <>
+                <div className="transaction-list">
+                  {visibleHistory.map((transaction) => {
+                    const amount = Number(transaction.amount) || 0;
+                    return (
+                      <div className="transaction-row" key={transaction._id}>
+                        <div>
+                          <strong>{transaction.description}</strong>
+                          <span>{formatTxDate(transaction.createdAt)}</span>
+                        </div>
+                        <b className={amount >= 0 ? 'positive' : 'negative'}>
+                          {amount >= 0 ? '+' : ''}{amount.toLocaleString()}
+                        </b>
+                      </div>
+                    );
+                  })}
+                </div>
+                {filteredHistory.length > 10 && (
+                  <button
+                    type="button"
+                    className="you-aura-more-btn"
+                    onClick={() => setShowAllAura((open) => !open)}
+                  >
+                    {showAllAura
+                      ? t('Show less')
+                      : t('Show all ({count})', { count: filteredHistory.length })}
+                  </button>
+                )}
+              </>
+            )}
           </section>
         )}
       </section>

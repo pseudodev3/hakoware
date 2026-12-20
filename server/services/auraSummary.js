@@ -148,7 +148,7 @@ const buildAuraSummary = async (userId) => {
   user = await User.findById(user._id);
 
   const [history, earned, spent, reputationEarned, count] = await Promise.all([
-    AuraTransaction.find({ userId: user._id }).sort({ createdAt: -1 }).limit(40).select('_id amount description createdAt').lean(),
+    AuraTransaction.find({ userId: user._id }).sort({ createdAt: -1 }).limit(100).select('_id amount description createdAt').lean(),
     AuraTransaction.aggregate([
       { $match: { userId: user._id, amount: { $gt: 0 }, type: { $ne: 'BANK_LOAN' } } },
       { $group: { _id: null, total: { $sum: '$amount' } } }

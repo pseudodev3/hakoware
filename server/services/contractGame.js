@@ -756,6 +756,10 @@ const buildRecap = async (friendship) => {
   const summarize = (items) => ({
     checkins: items.filter((event) => ['CHECKIN', 'VOICE_CHECKIN'].includes(event.type)).length,
     voiceNotes: items.filter((event) => event.type === 'VOICE_CHECKIN').length,
+    messages: items.filter((event) => ['MESSAGE', 'IMAGE_MESSAGE', 'CARE_POSTCARD'].includes(event.type)).length,
+    miniGames: items.filter((event) => event.type === 'MINIGAME_COMPLETED').length,
+    warmSeats: items.filter((event) => event.type === 'WARM_SEAT_OVERLAP').length,
+    hangouts: items.filter((event) => event.type === 'IRL_HANGOUT').length,
     chaosSurvived: items.filter((event) => event.type === 'CHAOS_SURVIVED').length,
     chaosFailed: items.filter((event) => event.type === 'CHAOS_FAILED').length,
     bounties: items.filter((event) => event.type.startsWith('BOUNTY_')).length,
@@ -764,21 +768,42 @@ const buildRecap = async (friendship) => {
     auraChanged: items.reduce((sum, event) => sum + (event.aura || 0), 0)
   });
 
+  const dayKeyFor = (date) => new Date(date).toISOString().slice(0, 10);
+  const rhythmTypes = new Set(['CHECKIN', 'VOICE_CHECKIN', 'MESSAGE', 'IMAGE_MESSAGE', 'CARE_POSTCARD', 'MINIGAME_COMPLETED', 'WARM_SEAT_OVERLAP', 'IRL_HANGOUT']);
+  const countsByDay = new Map();
+  for (const event of events) {
+    if (!rhythmTypes.has(event.type) || !event.createdAt) continue;
+    const key = dayKeyFor(event.createdAt);
+    countsByDay.set(key, (countsByDay.get(key) || 0) + 1);
+  }
+  const dailyRhythm = Array.from({ length: 7 }, (_, idx) => {
+    const date = new Date(now.getTime() - (6 - idx) * DAY);
+    const key = dayKeyFor(date);
+    return { dayKey: key, count: countsByDay.get(key) || 0 };
+  });
+
   const weekly = summarize(events);
-  const season = summarize(seasonEvents);
+  const seasonRaw = summarize(seasonEvents);
+  const season = {
+    ...seasonRaw,
+    warmSeats: Math.max(seasonRaw.warmSeats, Number(friendship.warmSeatCount) || 0),
+    hangouts: Math.max(seasonRaw.hangouts, Array.isArray(friendship.irlHangouts) ? friendship.irlHangouts.length : 0),
+    keepsakes: Array.isArray(friendship.keepsakes) ? friendship.keepsakes.length : 0
+  };
   let line = 'Still alive. Still under contract.';
   if (weekly.chaosFailed > 0) line = 'The contract briefly became a crime scene.';
   else if (weekly.chaosSurvived >= 2) line = 'Chaos tried. You were worse.';
   else if (weekly.checkins >= 7) line = 'Disturbingly consistent.';
-  else if (weekly.checkins === 0) line = 'Communication was apparently optional.';
+  else if (weekly.checkins === 0 && weekly.messages === 0) line = 'Communication was apparently optional.';
   else if (weekly.voiceNotes >= 3) line = 'Apparently texting was not enough.';
+  else if (weekly.warmSeats >= 2) line = 'Found each other at the table.';
 
   const duo = duoStateFromXP(friendship.duoXP || 0);
   return {
     friendshipId: friendship._id,
     template: getTemplate(friendship.templateId),
     duo,
-    weekly: { ...weekly, line, from: weekStart, to: now },
+    weekly: { ...weekly, dailyRhythm, line, from: weekStart, to: now },
     season: {
       ...season,
       number: friendship.season?.number || 1,
