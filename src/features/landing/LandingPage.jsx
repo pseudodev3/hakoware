@@ -125,7 +125,7 @@ export const LandingPage = ({ onEnter }) => {
             <button type="button" className="lp-text-btn" onClick={() => onEnter('login')}>
               {t('Log in')}
             </button>
-            <button type="button" className="lp-cta-btn is-compact" onClick={() => start()}>
+            <button type="button" className="lp-cta-btn is-compact lp-nav-cta" onClick={() => start()}>
               {t('Save a seat')}
             </button>
           </div>
