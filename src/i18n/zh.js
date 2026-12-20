@@ -1524,5 +1524,10 @@ export const ZH_STRINGS = {
   'Pick one friend. Save them a seat.': '选一位好友，为 TA 留个座位。',
   'Leave them a sealed note, send the link, and your private Duo booth opens the moment they reply.': '写下一张封存纸条并发送链接，TA 回复的那一刻，你们的私密双人桌即刻开启。',
   'Hakoware · Made for real friends, not feeds.': 'Hakoware · 为真朋友而生，而非信息流。',
-  'Explore, legal, and support': '探索、法律条款与支持'
+  'Explore, legal, and support': '探索、法律条款与支持',
+  'Free · Encrypted on your device': '免费 · 本机端到端加密',
+  'At the table · 24m': '正在餐桌边 · 24 分钟',
+  'Day 42 · Season 2': '第 42 天 · 第 2 赛季',
+  '5 open seats waiting': '还有 5 个空位等待好友',
+  'Zero ads or tracking': '零广告零追踪'
 };
