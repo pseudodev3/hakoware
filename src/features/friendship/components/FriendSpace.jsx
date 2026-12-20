@@ -3,7 +3,7 @@ import { AlertCircle, ArrowDown, ArrowLeft, Bell, BellOff, Bookmark, Cake, Check
 import { applyComposerFormatShortcut } from '../../../lib/chatFormat';
 import { isRealtimeConnected, subscribeRealtime } from '../../../lib/realtimeClient';
 import { useAuth } from '../../../contexts/AuthContext';
-import { acceptPeaceOffering, activateDuoPause, coverPartnerTab, deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, leaveCoffeeOnTable, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, resumeDuoPause, saveDuoKeepsake, seedContractTimeline, sendContractMessage, sendPeaceOffering, setDuoMood, toggleDuoMute } from '../../../services/friendshipService';
+import { acceptPeaceOffering, activateDuoPause, coverPartnerTab, deleteContractMessage, editContractMessage, getContractTimeline, getDuoStory, markContractTimelineRead, peekContractTimeline, pingDuoPresence, reactToContractMessage, resumeDuoPause, saveDuoKeepsake, seedContractTimeline, sendContractMessage, sendPeaceOffering, toggleDuoMute } from '../../../services/friendshipService';
 import { decryptEnvelope, encryptForPeer, getDuoSafetyNumber, getE2eeSnapshot, getPeerE2eeKey, unlockE2eeWithSecret } from '../../../services/e2eeService';
 import { formatPresenceStatus } from '../../../lib/chatPresence';
 import { QUICK_REACTION_EMOJIS } from '../../../lib/customEmoji';
@@ -65,13 +65,6 @@ const computeUnreadAnchor = (social) => {
   return oldest?.id || null;
 };
 const WARM_REACTIONS = QUICK_REACTION_EMOJIS;
-const MOOD_COASTERS = [
-  { id: 'COZY', label: 'Cozy', emoji: '☕', tone: 'tangerine' },
-  { id: 'HEADS_DOWN', label: 'Heads down', emoji: '🎧', tone: 'sky' },
-  { id: 'NEED_LAUGH', label: 'Need a laugh', emoji: '✨', tone: 'berry' },
-  { id: 'LOW_BATTERY', label: 'Low battery', emoji: '🌙', tone: 'honey' },
-  { id: 'UP_FOR_COFFEE', label: 'Up to chat', emoji: '🌿', tone: 'matcha' }
-];
 const LOW_BATTERY_SIGNALS = [
   'Recharging, not mad at you',
   'Heads down for a couple days, back soon',
@@ -128,8 +121,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpe
   const [muted, setMuted] = useState(() => Boolean(peekContractTimeline(id)?.muted));
   const [muteBusy, setMuteBusy] = useState(false);
   const [postcardOpen, setPostcardOpen] = useState(false);
-  const [coffeeBusy, setCoffeeBusy] = useState(false);
-  const [coffeeSent, setCoffeeSent] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [keepingId, setKeepingId] = useState(null);
@@ -146,8 +137,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpe
   const [jumpHighlightId, setJumpHighlightId] = useState(null);
   const initialCachedRoom = peekContractTimeline(id);
   const [presence, setPresence] = useState(() => initialCachedRoom?.presence || null);
-  const [moodPickerOpen, setMoodPickerOpen] = useState(false);
-  const [moodBusy, setMoodBusy] = useState(false);
   const [careTrayOpen, setCareTrayOpen] = useState(false);
   const [pauseTrayOpen, setPauseTrayOpen] = useState(false);
   const [pauseSignal, setPauseSignal] = useState(LOW_BATTERY_SIGNALS[0]);
@@ -1132,45 +1121,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpe
     setSearchCursor(nextIdx);
     jumpToMessage(searchMatches[nextIdx]);
   };
-  const handleQuickCoffee = async () => {
-    if (coffeeBusy || coffeeSent) return;
-    setCoffeeBusy(true);
-    try {
-      const result = await leaveCoffeeOnTable(id);
-      if (aliveRef.current && result?.item) {
-        scrollRef.current = { bottom: true };
-        nearBottomRef.current = true;
-        setRoom((previous) => ({ ...previous, items: mergeItems(previous.items, [result.item]) }));
-        setCoffeeSent(true);
-      }
-      void load();
-    } catch (err) {
-      if (aliveRef.current) setError(err.message || 'Could not send a warm coffee right now.');
-    } finally {
-      if (aliveRef.current) setCoffeeBusy(false);
-    }
-  };
-  const handleSelectMood = async (moodId) => {
-    if (moodBusy) return;
-    if (moodId === 'LOW_BATTERY') {
-      setMoodPickerOpen(false);
-      setMiniGameOpen(false);
-      setPauseTrayOpen(true);
-      return;
-    }
-    setMoodBusy(true);
-    setMoodPickerOpen(false);
-    try {
-      const result = await setDuoMood(id, moodId);
-      if (aliveRef.current && result?.moods) {
-        setRoom((previous) => ({ ...previous, moods: result.moods }));
-      }
-    } catch (err) {
-      if (aliveRef.current) setError(err.message || 'Could not update mood coaster.');
-    } finally {
-      if (aliveRef.current) setMoodBusy(false);
-    }
-  };
   const handleActivatePause = async () => {
     if (pauseBusy) return;
     setPauseBusy(true);
@@ -1771,7 +1721,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpe
                 className="friend-header-menu-item"
                 onClick={() => runHeaderAction(() => {
                   openPanel('chat');
-                  setMoodPickerOpen(false);
                   setMiniGameOpen(false);
                   setPauseTrayOpen(false);
                   setPeaceTrayOpen(false);
@@ -1981,32 +1930,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpe
       <div className="friend-ritual-strip">
         <div className="friend-ritual-row">
           <div className="friend-mood-group">
-            {room.moods?.partner && (
-              <span className={`friend-mood-chip is-partner tone-${room.moods.partner.tone}`}>
-                <span aria-hidden="true">{room.moods.partner.emoji}</span>
-                <span>{(partner?.displayName || t('Friend')).trim().split(/\s+/)[0]}: {t(room.moods.partner.label)}</span>
-              </span>
-            )}
-            <button
-              type="button"
-              className={`friend-mood-chip is-mine ${room.moods?.mine ? `tone-${room.moods.mine.tone}` : ''}`}
-              aria-expanded={moodPickerOpen}
-              disabled={moodBusy}
-              onClick={() => { setMiniGameOpen(false); setPauseTrayOpen(false); setMoodPickerOpen((v) => !v); }}
-            >
-              <span aria-hidden="true">{room.moods?.mine ? room.moods.mine.emoji : '☕'}</span>
-              <span>{room.moods?.mine ? t('You: {label}', { label: t(room.moods.mine.label) }) : t('Mood')}</span>
-            </button>
-            <button
-              type="button"
-              className={`friend-coffee-chip ${coffeeSent ? 'is-sent' : ''}`}
-              disabled={coffeeBusy || coffeeSent}
-              onClick={() => void handleQuickCoffee()}
-              title={t('Send a gentle thinking-of-you coffee (no reply needed)')}
-            >
-              <Coffee size={13} aria-hidden="true" />
-              <span>{coffeeSent ? t('Thinking of you sent') : coffeeBusy ? t('Sending…') : t('Thinking of you')}</span>
-            </button>
             {room.plans?.pendingHangout && !room.plans.pendingHangout.initiatedByMe ? (
               <button type="button" className="friend-plan-chip is-confirm" onClick={() => openPanel('plans')}>
                 <Check size={13} aria-hidden="true" />
@@ -2024,7 +1947,7 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpe
               type="button"
               className={`friend-reflection-toggle ${room.miniGame?.finished ? 'is-unlocked' : room.miniGame?.myTurn ? 'is-waiting-you' : ''}`}
               aria-expanded={miniGameOpen}
-              onClick={() => { setMoodPickerOpen(false); setPauseTrayOpen(false); setMiniGameOpen((v) => !v); }}
+              onClick={() => { setPauseTrayOpen(false); setMiniGameOpen((v) => !v); }}
             >
               <Gamepad2 size={13} aria-hidden="true" />
               <span>
@@ -2039,27 +1962,6 @@ export const FriendSpace = ({ friendship, currentUserId, socialState, partnerOpe
             </button>
           </div>
         </div>
-        {moodPickerOpen && (
-          <div className="friend-mood-picker" role="group" aria-label={t('Mood')}>
-            {MOOD_COASTERS.map((option) => (
-              <button
-                type="button"
-                key={option.id}
-                className={`friend-mood-option tone-${option.tone} ${room.moods?.mine?.id === option.id ? 'is-selected' : ''}`}
-                disabled={moodBusy}
-                onClick={() => void handleSelectMood(option.id)}
-              >
-                <span aria-hidden="true">{option.emoji}</span>
-                <span>{option.id === 'LOW_BATTERY' ? t('Low battery · 48h') : t(option.label)}</span>
-              </button>
-            ))}
-            {room.moods?.mine && (
-              <button type="button" className="friend-mood-clear" disabled={moodBusy} onClick={() => void handleSelectMood(null)}>
-                {t('Clear')}
-              </button>
-            )}
-          </div>
-        )}
         {careTrayOpen && (
           <div className="friend-pause-tray" role="region" aria-label={t('Care & repair')}>
             <div className="friend-pause-tray-head">

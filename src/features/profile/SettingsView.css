@@ -59,6 +59,18 @@
   font-weight: 600;
   color: var(--accent-text);
 }
+.settings-row-chevron {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  transition: transform 150ms var(--ease-out), color 140ms var(--ease-out);
+}
+.settings-row-chevron.is-open {
+  transform: rotate(90deg);
+  color: var(--text-primary);
+}
+.account-logout-row.is-danger-row .settings-row-chevron {
+  color: var(--aura-red);
+}
 
 .settings-section {
   display: flex;

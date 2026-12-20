@@ -6,7 +6,6 @@ import { getYouSnapshot, peekYouSnapshot } from '../../services/prefetchService'
 import { prepareAvatarImage } from '../../lib/avatarImage';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { DuoIdentity } from '../../shared/components/DuoIdentity';
-import { PageHeading } from '../../shared/components/PageHeading';
 import { TableInviteCard } from '../../shared/components/TableInviteCard';
 import { ProfileShowcase } from './ProfileShowcase';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -126,8 +125,6 @@ export const YouView = ({ friendships, showToast, onNavigate }) => {
 
   return (
     <div className="you-view">
-      <PageHeading title={t('You')} />
-
       <section className="profile-section" aria-label={t('Your profile')}>
         <div className="profile-identity" data-profile-decoration={user.profileDecoration || 'none'}>
           <div className="profile-avatar-control">

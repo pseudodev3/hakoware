@@ -12,7 +12,6 @@ import {
   syncE2eePasswordBackup,
   unlockE2eeWithSecret
 } from '../../services/e2eeService';
-import { PageHeading } from '../../shared/components/PageHeading';
 import { UserAvatar } from '../../shared/components/UserAvatar';
 import { ChatSizeSettings } from './ChatSizeSettings';
 import { GameSoundSettings } from './GameSoundSettings';
@@ -231,8 +230,6 @@ export const SettingsView = ({ showToast, onNavigate }) => {
 
   return (
     <div className="settings-view">
-      <PageHeading title={t('Settings')} />
-
       <button
         type="button"
         className="settings-profile-link"
@@ -243,10 +240,7 @@ export const SettingsView = ({ showToast, onNavigate }) => {
           <strong>{user?.displayName || t('Your profile')}</strong>
           <small>{user?.username ? `@${user.username}` : t('Profile, look & Aura')}</small>
         </span>
-        <span className="settings-profile-cta">
-          <span>{t('Profile')}</span>
-          <ChevronRight size={16} aria-hidden="true" />
-        </span>
+        <ChevronRight size={16} className="settings-row-chevron" aria-hidden="true" />
       </button>
 
       <section className="settings-section" aria-label={t('Display & language')}>
@@ -352,16 +346,6 @@ export const SettingsView = ({ showToast, onNavigate }) => {
         <div className="settings-section-head">
           <h2>{t('Privacy & safety')}</h2>
         </div>
-        {user?.publicMask && (
-          <div className="quiet-identity-card" aria-label={t('Your quiet veil')}>
-            <UserAvatar person={user.publicMask} size="md" decorative />
-            <div className="quiet-identity-copy">
-              <span className="quiet-identity-label">{t('Your quiet veil')}</span>
-              <strong>{user.publicMask.displayName}</strong>
-              <small>{t('Strangers at the Stranger Table or Card Table see only this veil. Your real name and photo unlock only when you both save a seat.')}</small>
-            </div>
-          </div>
-        )}
         <button
           className="account-logout-row"
           type="button"
@@ -379,9 +363,7 @@ export const SettingsView = ({ showToast, onNavigate }) => {
                   : t('Setting up encryption keys for your chats.')}
             </small>
           </span>
-          <span className="account-logout-label">
-            {e2eeOpen ? t('Close') : e2ee.status === 'locked' ? t('Unlock') : t('Manage')}
-          </span>
+          <ChevronRight size={16} className={`settings-row-chevron ${e2eeOpen ? 'is-open' : ''}`} aria-hidden="true" />
         </button>
 
         {e2eeOpen && (
@@ -504,7 +486,7 @@ export const SettingsView = ({ showToast, onNavigate }) => {
               <strong>{t('Founder console')}</strong>
               <small>{t('Live metrics, Aura refill & admin tools.')}</small>
             </span>
-            <span className="account-logout-label">{t('Open')}</span>
+            <ChevronRight size={16} className="settings-row-chevron" aria-hidden="true" />
           </Link>
         )}
 
@@ -519,7 +501,7 @@ export const SettingsView = ({ showToast, onNavigate }) => {
             <strong>{t('Change password')}</strong>
             <small>{t('Update your password and sign out other devices.')}</small>
           </span>
-          <span className="account-logout-label">{passwordOpen ? t('Close') : t('Update')}</span>
+          <ChevronRight size={16} className={`settings-row-chevron ${passwordOpen ? 'is-open' : ''}`} aria-hidden="true" />
         </button>
 
         {passwordOpen && (
@@ -573,7 +555,6 @@ export const SettingsView = ({ showToast, onNavigate }) => {
             <strong>{t('Sign out')}</strong>
             <small>{t('End this session on this device.')}</small>
           </span>
-          <span className="account-logout-label">{t('Sign out')}</span>
         </button>
 
         <button
@@ -587,7 +568,7 @@ export const SettingsView = ({ showToast, onNavigate }) => {
             <strong>{t('Delete account')}</strong>
             <small>{t('Permanently remove your account, Duos, messages, and photos.')}</small>
           </span>
-          <span className="account-logout-label">{deleteOpen ? t('Close') : t('Delete')}</span>
+          <ChevronRight size={16} className={`settings-row-chevron ${deleteOpen ? 'is-open' : ''}`} aria-hidden="true" />
         </button>
 
         {deleteOpen && (
