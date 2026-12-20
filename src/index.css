@@ -6,22 +6,6 @@
   src: url('/fonts/public-sans-latin.woff2') format('woff2');
 }
 
-@font-face {
-  font-family: 'Fraunces';
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/fonts/fraunces-latin.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Bricolage Grotesque';
-  font-style: normal;
-  font-weight: 400 800;
-  font-display: swap;
-  src: url('/fonts/bricolage-grotesque-latin.woff2') format('woff2');
-}
-
 :root, :root[data-theme='dark'] {
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
@@ -192,8 +176,8 @@
 
 :root {
   --bg-primary: var(--bg-dark);
-  --font-display: 'Bricolage Grotesque', 'Public Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-  --font-main: 'Public Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Public Sans', 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-main: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Public Sans', 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
   --font-mono: var(--font-main);
   --radius-xs: 8px;
   --radius-sm: 12px;
@@ -269,10 +253,9 @@ h1, h2, h3 {
 .lp-final-section h2,
 .duo-identity h2 {
   font-family: var(--font-display);
-  font-variation-settings: 'opsz' 72;
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -.032em;
+  font-weight: 680;
+  line-height: 1.08;
+  letter-spacing: -.026em;
 }
 
 .eyebrow {
