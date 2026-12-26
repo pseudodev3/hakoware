@@ -57,7 +57,7 @@
 .chat-photo-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 2100;
+  z-index: var(--z-lightbox);
   display: grid;
   place-items: center;
   padding: max(20px, var(--safe-area-top)) 16px max(20px, var(--safe-area-bottom));
@@ -69,7 +69,7 @@
   max-width: min(94vw, 980px);
   max-height: 86dvh;
   object-fit: contain;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
 }
 .chat-photo-lightbox-bar {
@@ -87,18 +87,18 @@
   gap: 7px;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   border: 1px solid rgba(255, 255, 255, .18);
   background: rgba(24, 20, 17, .86);
-  color: #faf4ea;
+  color: var(--lightbox-ink);
   font-size: .84rem;
   font-weight: 620;
   white-space: nowrap;
-  transition: transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+  transition: transform var(--duration-micro) var(--ease-out), background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 .chat-photo-lightbox-save.is-saved {
   border-color: rgba(134, 239, 172, .45);
-  color: #86efac;
+  color: var(--lightbox-saved);
 }
 .chat-photo-lightbox-save:active:not(:disabled) {
   transform: scale(.96);
@@ -114,8 +114,8 @@
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, .18);
   background: rgba(24, 20, 17, .86);
-  color: #faf4ea;
-  transition: transform var(--duration-micro) var(--ease-out), background-color 140ms var(--ease-out);
+  color: var(--lightbox-ink);
+  transition: transform var(--duration-micro) var(--ease-out), background-color var(--transition-fast);
 }
 .chat-photo-lightbox-close:active {
   transform: scale(.93);

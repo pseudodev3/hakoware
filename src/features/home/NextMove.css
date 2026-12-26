@@ -1,7 +1,7 @@
 .next-move { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px 24px; align-items:center; padding:18px 0; border-block:1px solid var(--border-subtle); }
 .next-move.is-first { padding:18px 0; background:transparent; border:0; border-block:1px solid var(--border-subtle); border-radius:0; }
 .next-move-label { display:block; color:var(--accent-text); font-size:.75rem; font-weight:620; margin-bottom:5px; }
-.next-move h2 { font-family:var(--font-display); font-variation-settings:'SOFT' 40,'opsz' 48; font-size:1.3rem; line-height:1.2; font-weight:620; letter-spacing:-.025em; overflow-wrap:anywhere; }
+.next-move h2 { font-family:var(--font-display); font-size:1.25rem; line-height:1.22; font-weight:660; letter-spacing:-.025em; overflow-wrap:anywhere; }
 .next-move p { max-width:56ch; margin-top:6px; color:var(--text-secondary); font-size:.875rem; line-height:1.55; }
 .next-move-progress { display:flex; flex-wrap:wrap; gap:6px 16px; grid-column:1; }
 .next-move-progress span { display:inline-flex; align-items:center; gap:6px; padding:2px 0; color:var(--text-muted); font-size:.78rem; font-weight:540; }

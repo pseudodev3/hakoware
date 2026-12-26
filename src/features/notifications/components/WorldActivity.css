@@ -14,7 +14,7 @@
 .world-event-actor { display:flex; align-items:center; gap:10px; margin-top:18px; color:var(--text-secondary); font-size:.8125rem; }
 .world-event-actor .user-avatar { width:30px; height:30px; border-radius:50%; }
 .world-event-veil { padding:2px 8px; border-radius:999px; font-size:.6875rem; font-weight:560; color:var(--text-muted); background:var(--surface-soft-strong); border:1px solid var(--border-subtle); }
-.world-event h3 { font-family:var(--font-display); font-variation-settings:'SOFT' 40,'opsz' 48; font-size:1.25rem; font-weight:540; line-height:1.26; letter-spacing:-.025em; margin-top:14px; overflow-wrap:anywhere; text-wrap:balance; }
+.world-event h3 { font-family:var(--font-display); font-size:1.25rem; font-weight:640; line-height:1.26; letter-spacing:-.025em; margin-top:14px; overflow-wrap:anywhere; text-wrap:balance; }
 .world-event > p { margin-top:10px; font-size:.8125rem; line-height:1.65; color:var(--text-secondary); }
 .world-event > button { display:inline-flex; align-items:center; gap:7px; min-height:44px; margin-top:8px; color:var(--accent-text); font-size:.8125rem; font-weight:600; transition:transform var(--duration-micro) var(--ease-out); }
 .world-event > button:active { transform:scale(.96); }
@@ -22,7 +22,7 @@
 .world-new:active,.world-older:active { transform:scale(.96); }
 .world-new { background:var(--accent-soft); }
 .world-empty { padding:32px 18px; display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center; color:var(--text-muted); }
-.world-empty h3 { font-family:var(--font-display); font-variation-settings:'SOFT' 40,'opsz' 48; font-size:1.25rem; font-weight:540; color:var(--text-primary); }
+.world-empty h3 { font-family:var(--font-display); font-size:1.25rem; font-weight:640; color:var(--text-primary); }
 .world-empty p { font-size:.8125rem; line-height:1.65; max-width:30ch; }
 .world-loading,.world-caught-up { text-align:center; padding:24px 10px; color:var(--text-muted); font-size:.75rem; }
 .activity-view-tabs { display:flex; gap:20px; margin:0 20px 10px; padding:0; background:transparent; border-bottom:1px solid var(--border-subtle); border-radius:0; }

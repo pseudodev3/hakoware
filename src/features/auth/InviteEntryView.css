@@ -173,7 +173,7 @@
   width: 100%;
   min-width: 0;
   padding: 12px 14px;
-  border-radius: 13px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-active);
   background: var(--surface-input);
   color: var(--text-primary);
@@ -181,7 +181,7 @@
   line-height: 1.55;
   resize: vertical;
   outline: none;
-  transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .invite-reply-form textarea:focus {

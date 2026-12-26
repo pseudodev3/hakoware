@@ -46,10 +46,9 @@
 
 .lp-hero h1 {
   font-family: var(--font-display);
-  font-variation-settings: 'opsz' 96;
   font-size: clamp(3rem, 5.4vw, 4.95rem);
-  font-weight: 760;
-  line-height: 1.01;
+  font-weight: 740;
+  line-height: 1.02;
   letter-spacing: -.035em;
 }
 

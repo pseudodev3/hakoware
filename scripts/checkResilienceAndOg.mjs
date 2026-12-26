@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { URL } from 'node:url';
 import { renderInviteOgHtml } from '../api/invite-og.js';
 
 test('Auth restore only treats HTTP 401 as invalid session (keeps token on 502/503/network/timeout)', async () => {

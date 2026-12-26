@@ -14,6 +14,7 @@
     "check:seo": "node scripts/checkSeo.mjs",
     "check:checkout-links": "node scripts/checkCheckoutLinks.mjs",
     "check:ui-polish": "node scripts/checkUiPolish.mjs",
+    "check:design-system": "node --test scripts/checkDesignSystem.mjs",
     "check:duel-feedback": "node scripts/checkDuelFeedback.mjs",
     "check:game-sounds": "node --test scripts/checkGameSounds.mjs",
     "check:chat-viewport": "node --test scripts/checkChatViewport.mjs",
