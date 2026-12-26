@@ -36,7 +36,7 @@
 .you-duo-overview.is-empty .you-duo-summary > div:first-child { border-left:0; padding-left:0; }
 @media(max-width:760px) { .you-duo-overview { grid-template-columns:minmax(0,1fr); gap:20px; } .you-duo-overview .you-duo-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } .you-duo-overview .you-duo-summary > div { border-top:0; border-left:1px solid var(--border-subtle); padding:4px 0 4px 12px; } .you-duo-overview .you-duo-summary > div:first-child { border-left:0; padding-left:0; } }
 .you-duo-summary dt { font-size:.75rem; color:var(--text-muted); }
-.you-duo-summary dd { font-family:var(--font-display); font-variation-settings:'SOFT' 40,'opsz' 48; font-size:1.625rem; font-weight:540; letter-spacing:-.025em; line-height:1.2; margin:6px 0 0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.you-duo-summary dd { font-family:var(--font-display); font-size:1.55rem; font-weight:660; letter-spacing:-.025em; line-height:1.2; margin:6px 0 0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .you-grudges .you-section-heading h3 { font-size:1.125rem; font-weight:620; letter-spacing:-.02em; margin-top:8px; }
 .you-privacy-area,.account-section { display:flex; flex-direction:column; gap:10px; }
 .you-privacy-area .you-section-heading,.account-section .you-section-heading { margin-bottom:6px; }
@@ -49,14 +49,14 @@
 .profile-avatar-camera { position:absolute; bottom:-2px; right:-2px; width:28px; height:28px; display:grid; place-items:center; border:3px solid var(--surface-card); border-radius:50%; color:var(--accent-ink); background:var(--accent); box-shadow:var(--shadow-sm); }
 .profile-avatar-input { display:none; }
 .identity-copy { flex:1; min-width:0; }
-.identity-copy h2 { font-family:var(--font-display); font-variation-settings:'opsz' 48; font-size:1.95rem; font-weight:720; letter-spacing:-.03em; overflow-wrap:anywhere; }
+.identity-copy h2 { font-family:var(--font-display); font-size:1.875rem; font-weight:700; letter-spacing:-.03em; overflow-wrap:anywhere; }
 .identity-copy > p { font-size:.875rem; color:var(--text-muted); margin-top:4px; overflow-wrap:anywhere; }
 .identity-photo-actions { display:flex; gap:12px; margin-top:4px; }
 .identity-photo-actions button { min-width:44px; min-height:40px; font-size:.8125rem; font-weight:580; color:var(--accent-text); }
 .identity-photo-actions .remove { color:var(--text-muted); }
 .profile-aura-row { display:grid; grid-template-columns:1.2fr 1fr; gap:28px; align-items:center; padding:0 0 26px; border-bottom:1px solid var(--border-subtle); }
 .aura-balance-line { display:flex; gap:12px; align-items:baseline; margin-top:4px; }
-.aura-balance-line strong { font-family:var(--font-display); font-variation-settings:'opsz' 96; font-size:clamp(3rem,5vw,4.35rem); line-height:1.02; letter-spacing:-.04em; font-weight:760; color:var(--aura-gold); font-variant-numeric:tabular-nums; }
+.aura-balance-line strong { font-family:var(--font-display); font-size:clamp(2.85rem,4.8vw,4.15rem); line-height:1.02; letter-spacing:-.04em; font-weight:740; color:var(--aura-gold); font-variant-numeric:tabular-nums; }
 .aura-balance-line span { color:var(--text-muted); font-size:.8125rem; }
 .aura-balance-copy > small { display:block; font-size:.8125rem; color:var(--text-muted); margin-top:8px; line-height:1.5; }
 .aura-rank { position:relative; padding:4px 0 4px 24px; border-left:1px solid var(--border-subtle); background:transparent; }
@@ -68,7 +68,7 @@
 .aura-rank-progress > i { display:block; height:100%; background:var(--aura-gold); border-radius:inherit; }
 .you-section { padding-top:4px; }
 .you-section-heading { margin-bottom:14px; }
-.you-section-heading h2 { margin-top:4px; font-family:var(--font-display); font-variation-settings:'opsz' 48; font-size:1.55rem; font-weight:720; letter-spacing:-.025em; }
+.you-section-heading h2 { margin-top:4px; font-family:var(--font-display); font-size:1.45rem; font-weight:700; letter-spacing:-.025em; }
 .privacy-row,.account-logout-row { width:100%; display:flex; align-items:center; gap:14px; padding:14px 4px; min-height:64px; border:0; border-bottom:1px solid var(--border-subtle); border-radius:0; background:transparent; text-align:left; transition:background-color 140ms var(--ease-out), color 140ms var(--ease-out); }
 .privacy-row:active,.account-logout-row:active { opacity:.82; }
 .privacy-icon,.account-logout-icon { width:28px; height:28px; flex:0 0 auto; display:grid; place-items:center; border-radius:0; background:transparent; color:var(--text-secondary); }
@@ -120,7 +120,7 @@
 .quiet-identity-card { display:flex; align-items:flex-start; gap:16px; padding:14px 0 14px 18px; border-left:2px solid var(--aura-green); background:transparent; }
 .quiet-identity-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .quiet-identity-label { font-size:.75rem; font-weight:660; color:var(--aura-green); }
-.quiet-identity-copy strong { font-family:var(--font-display); font-variation-settings:'opsz' 48; font-size:1.3rem; font-weight:720; letter-spacing:-.02em; color:var(--text-primary); }
+.quiet-identity-copy strong { font-family:var(--font-display); font-size:1.25rem; font-weight:700; letter-spacing:-.02em; color:var(--text-primary); }
 .quiet-identity-copy small { font-size:.8125rem; line-height:1.6; color:var(--text-secondary); max-width:56ch; }
 @media(hover:hover) and (pointer:fine) {
   .grudge-card:hover { background:var(--surface-soft); }

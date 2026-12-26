@@ -11,7 +11,7 @@
 .aura-bank-credit { min-width:0; }
 .aura-bank-tier { display:inline-flex; align-items:center; gap:6px; color:var(--aura-gold); font-size:.78rem; font-weight:620; padding:0; border:0; border-radius:0; }
 .aura-bank-number-label { display:block; margin-top:23px; color:var(--text-secondary); font-size:.8125rem; }
-.aura-bank-credit-number { display:block; margin-top:8px; font-family:var(--font-display); font-variation-settings:'SOFT' 40,'opsz' 72; font-size:clamp(3.25rem,6vw,5rem); line-height:1.05; font-weight:550; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+.aura-bank-credit-number { display:block; margin-top:8px; font-family:var(--font-display); font-size:clamp(3.25rem,6vw,5rem); line-height:1.05; font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
 .aura-bank-credit-number small { margin-left:10px; font-family:var(--font-main); font-size:1rem; color:var(--text-secondary); letter-spacing:0; font-weight:450; }
 .aura-bank-credit > p { margin-top:12px; font-size:.8125rem; color:var(--text-secondary); line-height:1.5; }
 .aura-bank-wallet { min-width:0; align-self:end; border-left:1px solid var(--border-subtle); padding-left:24px; padding-bottom:3px; }

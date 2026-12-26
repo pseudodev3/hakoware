@@ -1,10 +1,10 @@
 /* Calm studio action controls: crisp hairlines, high contrast, GPU micro-press. */
 button:is(.btn,.duel-primary,.people-primary,.next-move-action,.lp-action,.lp-demo-play,.card-primary-action) {
   display:inline-flex; align-items:center; justify-content:center; gap:9px;
-  min-height:46px; max-width:100%; padding:10px 20px; border:1px solid transparent; border-radius:13px;
-  font-size:.9375rem; line-height:1.35; font-weight:660; letter-spacing:-.015em; text-align:center;
+  min-height:46px; max-width:100%; padding:10px 20px; border:1px solid transparent; border-radius:var(--radius-md);
+  font-size:.9375rem; line-height:1.35; font-weight:650; letter-spacing:-.015em; text-align:center;
   cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent;
-  transition:background-color 140ms var(--ease-out),border-color 140ms var(--ease-out),color 140ms var(--ease-out),transform var(--duration-micro) var(--ease-out);
+  transition:background-color var(--transition-fast),border-color var(--transition-fast),color var(--transition-fast),transform var(--duration-micro) var(--ease-out);
 }
 button.btn-primary {
   background:var(--text-primary);
@@ -31,8 +31,8 @@ button:is(.duel-primary,.people-primary).is-danger {
   border-color:transparent;
 }
 button.btn-ghost { color:var(--text-secondary); background:transparent; }
-button.btn-sm,button.lp-action-compact { min-height:40px; padding:8px 15px; font-size:.8125rem; border-radius:11px; }
-button.btn-lg,button.lp-action:not(.lp-action-compact) { min-height:50px; padding:13px 24px; font-size:.9375rem; border-radius:14px; }
+button.btn-sm,button.lp-action-compact { min-height:40px; padding:8px 15px; font-size:.8125rem; border-radius:var(--radius-sm); }
+button.btn-lg,button.lp-action:not(.lp-action-compact) { min-height:48px; padding:12px 24px; font-size:.9375rem; border-radius:var(--radius-md); }
 button:is(.btn,.duel-primary,.people-primary,.next-move-action,.lp-action,.lp-demo-play,.card-primary-action):disabled { opacity:.42; cursor:not-allowed; }
 .btn-spinner { width:16px; height:16px; border:2px solid currentColor; border-right-color:transparent; border-radius:var(--radius-full); animation:button-spin .75s linear infinite; }
 .btn-spinner-icon { animation:button-spin .9s linear infinite; }

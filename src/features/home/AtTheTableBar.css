@@ -1,9 +1,10 @@
 .at-table-bar {
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--surface-highlight), var(--shadow-sm);
   overflow: hidden;
   animation: at-table-in 180ms var(--ease-out) both;
 }
@@ -228,13 +229,13 @@
   min-width: 0;
   height: 38px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--surface-input);
   color: var(--text-primary);
   font-size: 0.875rem;
   outline: none;
-  transition: border-color 140ms var(--ease-out);
+  transition: border-color var(--transition-fast);
 }
 
 .at-table-note:focus {

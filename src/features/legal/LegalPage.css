@@ -57,11 +57,10 @@
   max-width: 18ch;
   margin-top: 12px;
   font-family: var(--font-display);
-  font-variation-settings: 'SOFT' 40, 'opsz' 96;
   font-size: clamp(2.65rem, 6.5vw, 4.5rem);
   line-height: 1.04;
   letter-spacing: -.03em;
-  font-weight: 560;
+  font-weight: 700;
 }
 
 .legal-hero > p {

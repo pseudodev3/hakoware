@@ -108,13 +108,13 @@ export const Modal = ({
         initial: { opacity: 0, transform: 'translateY(0) scale(1)' },
         animate: { opacity: 1, transform: 'translateY(0) scale(1)' },
         exit: { opacity: 0, transform: 'translateY(0) scale(1)' },
-        transition: { duration: .14, ease: [0.2, 0, 0, 1] }
+        transition: { duration: .14, ease: [0.16, 1, 0.3, 1] }
       }
     : {
-        initial: { opacity: 0, transform: 'translateY(8px) scale(.95)' },
+        initial: { opacity: 0, transform: 'translateY(10px) scale(.97)' },
         animate: { opacity: 1, transform: 'translateY(0) scale(1)' },
-        exit: { opacity: 0, transform: 'translateY(4px) scale(.97)' },
-        transition: { duration: .2, ease: [0.2, 0, 0, 1] }
+        exit: { opacity: 0, transform: 'translateY(6px) scale(.985)', transition: { duration: .15, ease: [0.4, 0, 1, 1] } },
+        transition: { duration: .24, ease: [0.16, 1, 0.3, 1] }
       };
 
   const modal = (
